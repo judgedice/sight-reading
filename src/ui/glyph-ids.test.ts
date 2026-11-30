@@ -38,6 +38,8 @@ const SPEC_06_IDS = [
   'progress',
   'history',
   'practice',
+  // Added for Guitar chords (PLAN R87): a chord box.
+  'chords',
   'skip',
   'retry',
   'caution',

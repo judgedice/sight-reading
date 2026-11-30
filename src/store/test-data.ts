@@ -1,4 +1,5 @@
 /** Builders and in-memory fakes for store tests. Not imported by production code. */
+import { CHART_SCHEMA_VERSION, type ChartDoc } from './charts.ts';
 import type { AttemptRecord, AttemptScore, Calibration, JsonValue, PlayerProfile } from '../core/types.ts';
 import type { KeyValue, StoreRepos } from '../core/platform.ts';
 import { defaultAppSettings } from './defaults.ts';
@@ -145,3 +146,26 @@ export function memoryRepos(kv: MemoryKv = new MemoryKv()): StoreRepos {
     clearAll: async () => { profile = undefined; attempts.clear(); cals.clear(); kv.map.clear(); },
   };
 }
+
+/** A saved Guitar chords chart for the store and backup tests (typed content only). */
+export function sampleChart(id: string, over: Partial<ChartDoc> = {}): ChartDoc {
+  return {
+    schemaVersion: CHART_SCHEMA_VERSION,
+    id,
+    title: `Chart ${id}`,
+    createdAt: '2026-03-01T10:00:00.000Z',
+    updatedAt: '2026-03-01T10:00:00.000Z',
+    profile: 'comping',
+    style: 'jazz',
+    page: { width: 1000, height: 1400, hasImage: true },
+    reading: 'done',
+    systems: [{ index: 0, band: { x: 10, y: 20, w: 900, h: 60 }, barlines: [300, 600], firstBar: 1 }],
+    chords: [
+      { id: 'a', symbol: 'Em7b5', systemIndex: 0, barIndex: 0, box: { x: 20, y: 30, w: 50, h: 30 }, confidence: 0.9, raw: 'Eo', suggestions: [{ display: 'Eø', score: 0.9 }] },
+      { id: 'b', symbol: 'A7', systemIndex: 0, barIndex: null, box: null, confidence: null, raw: '', suggestions: [] },
+    ],
+    pins: { a: 'x-7-8-5-8-x' },
+    ...over,
+  };
+}
+

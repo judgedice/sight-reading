@@ -37,11 +37,11 @@ afterEach(() => {
 const text = (sel: string): string => document.querySelector(sel)?.textContent ?? '';
 
 describe('App shell', () => {
-  it('renders Home with the app bar, three tabs and a settings link', () => {
+  it('renders Home with the app bar, four tabs and a settings link', () => {
     mounted = mount(<App location={fakeLocation('')} dev={false} />);
     expect(document.querySelector('[data-testid=screen-home]')).not.toBeNull();
     const tabs = Array.from(document.querySelectorAll('.app-tab'));
-    expect(tabs.map((t) => t.textContent)).toEqual([copy('nav.home'), copy('nav.progress'), copy('nav.history')]);
+    expect(tabs.map((t) => t.textContent)).toEqual([copy('nav.home'), copy('nav.progress'), copy('nav.history'), copy('nav.guitarChords')]);
     expect(tabs[0]?.getAttribute('aria-current')).toBe('page');
     expect(tabs[1]?.hasAttribute('aria-current')).toBe(false);
     expect(document.querySelector('.app-gear')?.getAttribute('aria-label')).toBe(copy('nav.settings'));
@@ -79,8 +79,8 @@ describe('App shell', () => {
         gear: document.querySelector('.app-gear') !== null,
       };
     };
-    for (const hash of ['', '#/progress', '#/history', '#/settings', '#/credits', '#/calibrate']) {
-      expect(chromeAt(hash), hash).toEqual({ chrome: 'full', header: true, tabs: 3, gear: true });
+    for (const hash of ['', '#/progress', '#/history', '#/chords', '#/chords/c1', '#/settings', '#/credits', '#/calibrate']) {
+      expect(chromeAt(hash), hash).toEqual({ chrome: 'full', header: true, tabs: 4, gear: true });
     }
     // Onboarding: the brand and nothing else (Back belongs to the screen's steps).
     expect(chromeAt('#/welcome')).toEqual({ chrome: 'onboarding', header: true, tabs: 0, gear: false });
@@ -96,7 +96,7 @@ describe('App shell', () => {
   it('the brand links to Practice on full chrome and the tabs carry an icon for the phone bar', () => {
     mounted = mount(<App location={fakeLocation('#/progress')} dev={false} />);
     expect(document.querySelector('a.app-brand')?.getAttribute('href')).toBe('#/');
-    expect(document.querySelectorAll('.app-tab svg')).toHaveLength(3);
+    expect(document.querySelectorAll('.app-tab svg')).toHaveLength(4);
   });
 
   it('wraps each screen in the change-motion container, keyed by route', () => {

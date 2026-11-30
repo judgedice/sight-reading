@@ -195,6 +195,7 @@ export async function boot(root: Root): Promise<void> {
       configs,
       scales: appScales(configs),
       manifest: corpus.manifest,
+      chartPages: store.pages,
       workerFactory: (): WorkerLike => createDspWorker(),
       ...(nat ? { createCaptureChannel: nat.createCaptureChannel, nativeCalibration: nat.calibration } : {}),
       settings: { ...defaultAppSettings(), ...savedSettings },

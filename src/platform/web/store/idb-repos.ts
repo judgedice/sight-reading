@@ -4,11 +4,12 @@ import type { AppSettings, AttemptQuery, AttemptRecord, AttemptSummary, Calibrat
 import type { KeyValue, StoreRepos } from '../../../core/platform.ts';
 import { defaultAppSettings } from '../../../store/defaults.ts';
 import { summarizeAttempt } from '../../../store/summary.ts';
+import type { PageBlobs } from '../../../store/charts.ts';
 import { KV_SETTINGS } from '../../../store/keys.ts';
 import { normaliseSettings } from '../../../store/settings-read.ts';
 
 export const DB_NAME = 'srt';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 /** `debug` payloads on attempts are dropped after this many days (01 section 11). */
 export const DEBUG_RETENTION_DAYS = 7;
 
@@ -21,6 +22,8 @@ interface SrtDb extends DBSchema {
   };
   calibrations: { key: string; value: Calibration };
   kv: { key: string; value: JsonValue };
+  /** Guitar chords page pictures, one Blob per chart id (version 2). */
+  pages: { key: string; value: Blob };
 }
 
 type Db = IDBPDatabase<SrtDb>;
@@ -35,6 +38,9 @@ function upgrade(db: Db, oldVersion: number): void {
     attempts.createIndex('byInstrument', 'instrumentId');
     db.createObjectStore('calibrations', { keyPath: 'routeKey' });
     db.createObjectStore('kv');
+  }
+  if (oldVersion < 2) {
+    db.createObjectStore('pages');
   }
 }
 
@@ -62,6 +68,20 @@ export class IdbKeyValue implements KeyValue {
   }
   async keys(): Promise<string[]> {
     return this.db.getAllKeys('kv');
+  }
+}
+
+/** The page pictures of saved Guitar chords charts (PLAN R87). Not part of a backup. */
+export class IdbPages implements PageBlobs {
+  constructor(private readonly db: Db) {}
+  get(id: string): Promise<Blob | undefined> {
+    return this.db.get('pages', id);
+  }
+  async put(id: string, page: Blob): Promise<void> {
+    await this.db.put('pages', page as Blob, id);
+  }
+  async delete(id: string): Promise<void> {
+    await this.db.delete('pages', id);
   }
 }
 
@@ -140,8 +160,8 @@ export class IdbRepos implements StoreRepos {
   };
 
   async clearAll(): Promise<void> {
-    const tx = this.db.transaction(['profile', 'attempts', 'calibrations', 'kv'], 'readwrite');
-    await Promise.all([tx.objectStore('profile').clear(), tx.objectStore('attempts').clear(), tx.objectStore('calibrations').clear(), tx.objectStore('kv').clear()]);
+    const tx = this.db.transaction(['profile', 'attempts', 'calibrations', 'kv', 'pages'], 'readwrite');
+    await Promise.all([tx.objectStore('profile').clear(), tx.objectStore('attempts').clear(), tx.objectStore('calibrations').clear(), tx.objectStore('kv').clear(), tx.objectStore('pages').clear()]);
     await tx.done;
   }
 
@@ -167,11 +187,12 @@ export class IdbRepos implements StoreRepos {
 export interface OpenedStore {
   repos: IdbRepos;
   kv: IdbKeyValue;
+  pages: IdbPages;
   close(): void;
 }
 
 /** Opens (and creates or upgrades) the database. Uses the global `indexedDB`. */
 export async function openStore(name: string = DB_NAME): Promise<OpenedStore> {
   const db = await openDB<SrtDb>(name, DB_VERSION, { upgrade: (d, old) => upgrade(d, old) });
-  return { repos: new IdbRepos(db), kv: new IdbKeyValue(db), close: () => db.close() };
+  return { repos: new IdbRepos(db), kv: new IdbKeyValue(db), pages: new IdbPages(db), close: () => db.close() };
 }

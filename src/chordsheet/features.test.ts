@@ -58,6 +58,8 @@ describe('split of touching glyphs', () => {
     const parts = splitTouching([blob(0, 0, rows)], 6);
     expect(parts).toHaveLength(2);
     expect(parts.map((p) => p.w)).toEqual([5, 6]);
+    // A glyph that is merely wide, with no valley, stays whole.
+    expect(splitTouching([blob(0, 0, Array.from({ length: 10 }, () => '###########'))], 6)).toHaveLength(1);
   });
 
   it('leaves a normal letter and a wide delta alone', () => {

@@ -12,6 +12,5 @@ export { createPageReader, ReadCancelled, type PageReader, type PageReaderOption
 export { readPageGray, type ReadDeps, type ReadHooks } from './pipeline.ts';
 export { serveReader, type WorkerScopeLike } from './worker-core.ts';
 export { guitarGrammar } from './guitar-grammar.ts';
-export { basicGrammar } from './basic-grammar.ts';
 export { glyphModel } from './glyph-model.ts';
 export { extractEmbeddedJpegs } from './pdf-images.ts';

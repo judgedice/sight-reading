@@ -72,10 +72,13 @@ export function decodeGlyphs(probs: readonly Float32Array[], classes: readonly s
   const geo = Math.exp(top1logp / probs.length);
   for (const s of fuzzy) {
     // A fuzzy match is weaker evidence than a beam the grammar accepted outright, which keeps its own score.
-    if (!merged.has(s.display)) merged.set(s.display, s.score * 0.8 * Math.min(1, 0.5 + geo));
+    if (!merged.has(s.display)) merged.set(s.display, s.score * 0.7 * Math.min(1, 0.5 + geo));
   }
+  // A note name is the glyph the reader gets right most often: a suggestion that swaps a confidently read root loses half.
+  let rootConfidence = 0;
+  for (let k = 0; k < classes.length; k++) if (classes[k] === top1[0]) rootConfidence = first[k]!;
   const suggestions = [...merged]
-    .map(([display, score]) => ({ display, score: Math.round(score * 1000) / 1000 }))
+    .map(([display, score]) => ({ display, score: Math.round((rootConfidence >= 0.8 && display[0] !== top1[0] ? score * 0.5 : score) * 1000) / 1000 }))
     .sort((a, b) => b.score - a.score)
     .slice(0, 5);
   const best = suggestions[0];
@@ -84,7 +87,7 @@ export function decodeGlyphs(probs: readonly Float32Array[], classes: readonly s
   return {
     raw: rawText,
     suggestions,
-    chosen: best !== undefined && confidence >= 0.15 ? best.display : null,
+    chosen: best !== undefined && confidence >= 0.1 ? best.display : null,
     confidence: Math.round(confidence * 1000) / 1000,
     looksLikeChord: rootP >= 0.4,
   };

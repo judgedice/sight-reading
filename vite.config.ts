@@ -63,6 +63,14 @@ function licenceFiles(): Plugin {
   };
 }
 
+/**
+ * Files the service worker's install step must not fetch (the corpus is cached at run time by policy.ts). The native
+ * shell's chunk is never loaded in a browser. The page reader (src/chordsheet: the worker, the pdf.js fallback and the
+ * chunks that hold them) is a lazy feature: it is cached by the `hashed` route the first time the section opens, not for
+ * every visitor at install. Everything it loads sits under assets/, so offline use works after the first use.
+ */
+export const precacheIgnores = ['corpus/**', 'sw.js', 'assets/native-*.js', 'assets/chordsheet-*.js', 'assets/pdfjs-*.js', 'assets/reader.worker-*.js'];
+
 /** `vexflow-src/x.js` → one VexFlow source module (tsconfig.json paths; src/notation/font/vexflow-bravura.ts). */
 export const vexflowSrcAlias = {
   find: /^vexflow-src\//,
@@ -88,7 +96,7 @@ export default defineConfig({
         // cached at run time by policy.ts, not in the install step.
         globPatterns: ['**/*.{js,css,html,woff2,png,svg}', 'manifest.webmanifest'],
         // The native shell's chunk (platform/native/boot.ts) is never loaded in a browser: it is not precached.
-        globIgnores: ['corpus/**', 'sw.js', 'assets/native-*.js'],
+        globIgnores: precacheIgnores,
       },
     }),
   ],
@@ -99,7 +107,14 @@ export default defineConfig({
       output: {
         // The Tauri shell's own chunk (src/app/main.tsx imports platform/native/boot.ts on demand) gets a name the
         // service worker's precache list can leave out.
-        chunkFileNames: (chunk) => (chunk.facadeModuleId?.includes('/src/platform/native/boot.') ? 'assets/native-[hash].js' : 'assets/[name]-[hash].js'),
+        // The page reader's chunks (src/chordsheet and pdf.js) get names the precache list can leave out as well.
+        chunkFileNames: (chunk) => {
+          const id = chunk.facadeModuleId ?? '';
+          if (id.includes('/src/platform/native/boot.')) return 'assets/native-[hash].js';
+          if (!chunk.isEntry && chunk.moduleIds.some((m) => m.includes('/src/chordsheet/'))) return 'assets/chordsheet-[name]-[hash].js';
+          if (id.includes('/node_modules/pdfjs-dist/')) return 'assets/pdfjs-[name]-[hash].js';
+          return 'assets/[name]-[hash].js';
+        },
       },
     },
   },

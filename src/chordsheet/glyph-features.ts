@@ -91,8 +91,51 @@ export function estimatePageCap(candidates: readonly { blobs: readonly Blob[] }[
   let bestV = -1;
   for (const [k, v] of hist) {
     const score = v + 0.5 * ((hist.get(k - 1) ?? 0) + (hist.get(k + 1) ?? 0));
-    if (score > bestV) ((bestV = score), (bestK = k));
+    if (score > bestV) {
+      bestV = score;
+      bestK = k;
+    }
   }
   const near = heights.filter((h) => Math.abs(h / bin - bestK) <= 1.5);
   return near.reduce((a, h) => a + h, 0) / near.length;
+}
+
+/** True when an inked row in the lower middle of the glyph spans over half its width: the bar of an A (a caret accent has none). */
+export function hasCrossbar(g: Glyph): boolean {
+  const { mask, w, h } = glyphMask(g);
+  for (let y = Math.floor(0.5 * h); y <= Math.ceil(0.8 * h) && y < h; y++) {
+    let run = 0;
+    let best = 0;
+    for (let x = 0; x < w; x++) {
+      run = mask[y * w + x] === 1 ? run + 1 : 0;
+      if (run > best) best = run;
+    }
+    if (best >= 0.5 * w) return true;
+  }
+  return false;
+}
+
+/**
+ * True when the glyph has a solid core: a square of half a capital's height that is ink all over. Letter strokes are
+ * thinner than that; a notehead (even with a stem or a ledger line on it) is not.
+ */
+export function hasSolidCore(g: Glyph, cap: number): boolean {
+  const { mask, w, h } = glyphMask(g);
+  const side = Math.max(4, Math.round(0.5 * cap));
+  if (w < side || h < side) return false;
+  const sat = new Uint32Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) {
+      row += mask[y * w + x]!;
+      sat[(y + 1) * (w + 1) + x + 1] = sat[y * (w + 1) + x + 1]! + row;
+    }
+  }
+  for (let y = 0; y + side <= h; y++) {
+    for (let x = 0; x + side <= w; x++) {
+      const sum = sat[(y + side) * (w + 1) + x + side]! - sat[y * (w + 1) + x + side]! - sat[(y + side) * (w + 1) + x]! + sat[y * (w + 1) + x]!;
+      if (sum === side * side) return true;
+    }
+  }
+  return false;
 }

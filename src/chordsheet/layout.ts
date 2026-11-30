@@ -76,7 +76,12 @@ export function estimateSkew(ink: Uint8Array, w: number, h: number): number {
       }
       let e = x;
       while (e < w && ink[o + e] === 1) e++;
-      if (e - x >= minRun) for (let k = x; k < e; k += step) (xs.push(k), ys.push(y));
+      if (e - x >= minRun) {
+        for (let k = x; k < e; k += step) {
+          xs.push(k);
+          ys.push(y);
+        }
+      }
       x = e;
     }
   }
@@ -98,12 +103,18 @@ export function estimateSkew(ink: Uint8Array, w: number, h: number): number {
   let bestScore = -1;
   for (let a = -8; a <= 8.0001; a += 0.25) {
     const sc = score(a * deg);
-    if (sc > bestScore) ((bestScore = sc), (best = a));
+    if (sc > bestScore) {
+      bestScore = sc;
+      best = a;
+    }
   }
   const coarse = best;
   for (let a = coarse - 0.25; a <= coarse + 0.2501; a += 0.025) {
     const sc = score(a * deg);
-    if (sc > bestScore) ((bestScore = sc), (best = a));
+    if (sc > bestScore) {
+      bestScore = sc;
+      best = a;
+    }
   }
   return best * deg;
 }
@@ -146,7 +157,10 @@ export function detectStaves(ink: Uint8Array, w: number, h: number): RawStaff[] 
       sw += rowScore[k]!;
       sy += rowScore[k]! * k;
       top = Math.max(top, rowScore[k]!);
-      if (rowMax[k]! >= 0) ((xMin = Math.min(xMin, rowMin[k]!)), (xMax = Math.max(xMax, rowMax[k]!)));
+      if (rowMax[k]! >= 0) {
+        xMin = Math.min(xMin, rowMin[k]!);
+        xMax = Math.max(xMax, rowMax[k]!);
+      }
     }
     lines.push({ y: sy / sw, score: top, thick: last - y + 1, xMin, xMax });
     y = last + 1;
@@ -214,8 +228,8 @@ export function detectBarlines(ink: Uint8Array, w: number, h: number, st: RawSta
     }
     let e = x;
     while (e < w && (full[e] || (e + 1 < w && full[e + 1] && e - x < 1.2 * d))) e++;
-    const near = Math.max(2, Math.round(0.3 * d));
-    const far = Math.max(near + 2, Math.round(0.9 * d));
+    const near = Math.max(2, Math.round(0.25 * d));
+    const far = Math.max(near + 2, Math.round(0.6 * d));
     const noteBeside = Math.max(sideInk(x - far, x - near), sideInk(e - 1 + near, e - 1 + far)) > 0.1;
     if (!noteBeside) {
       const width = e - x;

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { basicGrammar } from './basic-grammar.ts';
 import { decodeGlyphs } from './decode.ts';
 import { GLYPH_CLASSES } from './glyph-classes.ts';
 import { guitarGrammar } from './guitar-grammar.ts';
@@ -13,10 +12,8 @@ function glyph(cls: string, p = 0.95, alts: Record<string, number> = {}): Float3
 }
 const seq = (s: string, p = 0.95): Float32Array[] => [...s].map((c) => glyph(c, p));
 
-describe.each([
-  ['guitar grammar', guitarGrammar],
-  ['basic grammar', basicGrammar],
-])('decodeGlyphs with the %s', (_n, grammar) => {
+describe('decodeGlyphs', () => {
+  const grammar = guitarGrammar;
   it('reads confident glyphs as the symbol itself', () => {
     const r = decodeGlyphs(seq('Cb7'), GLYPH_CLASSES, grammar);
     expect(r.raw).toBe('C♭7');
@@ -73,12 +70,5 @@ describe('guitarGrammar', () => {
     expect(s[0]!.display).toBe('B♭Δ');
     expect(s[0]!.score).toBeLessThan(1);
     expect(guitarGrammar.suggest('C7')[0]).toEqual({ display: 'C7', score: 1 });
-  });
-});
-
-describe('basicGrammar', () => {
-  it('accepts common symbols and refuses garbage', () => {
-    for (const ok of ['C', 'F♯m7♭5', 'B♭Δ7', 'Eø', 'A7alt', 'C/E', 'D7(♭9)']) expect(basicGrammar.parse(ok), ok).not.toBeNull();
-    for (const bad of ['H7', 'C7x', 'C(7', '']) expect(basicGrammar.parse(bad), bad).toBeNull();
   });
 });

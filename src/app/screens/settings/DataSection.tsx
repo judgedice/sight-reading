@@ -156,7 +156,7 @@ export function DataSection() {
         </>
       ) : null}
       <Group>
-      <Row label={copy('settings.data.export')} inline>
+      <Row label={copy('settings.data.export')} hint={copy('settings.data.exportCharts')} inline>
         <Button label={copy('settings.data.export')} variant="secondary" icon="download" onClick={() => void exportData()} />
       </Row>
 
@@ -203,6 +203,7 @@ export function DataSection() {
       >
         <Card>
           <p>{text('settings.data.importBody')}</p>
+          <p>{copy('settings.data.importCharts')}</p>
           <div className="set-actions">
             <Button label={text('action.cancel')} variant="secondary" onClick={closePending} />
             <Button
@@ -219,6 +220,7 @@ export function DataSection() {
       <Modal open={pending?.kind === 'delete'} title={text('settings.data.deleteTitle')} onClose={closePending}>
         <Card>
           <p>{text('settings.data.deleteBody')}</p>
+          <p>{copy('settings.data.deleteCharts')}</p>
           <label htmlFor="set-delete-confirm" className="set-label">
             {text('settings.data.deleteHint')}
           </label>

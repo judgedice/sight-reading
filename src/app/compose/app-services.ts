@@ -38,6 +38,8 @@ import { adoptingLegacyCalibrations, createCalibrationServices, type Calibration
 import { calibrationStatus as computeCalStatus, KV_CAL_LAST_FAILURE, type CalFailure, type CalStatus } from './calibration-status.ts';
 import { countTries, reachedBarOne } from './tries.ts';
 import { readBeatLineOffset } from '../../store/settings-read.ts';
+import { createChartStore, memoryPages, type PageBlobs } from '../../store/charts.ts';
+import { chordsScreenOverrides, type ChordsServices } from '../screens/chords/index.ts';
 import { createValue, derived, fromStore, jsonEqual, type Value } from './values.ts';
 
 /** Backend members beyond the frozen seam (WebAudioBackend has them). */
@@ -55,6 +57,8 @@ export interface AppRuntime {
   /** `config/scales.json`, validated (PLAN ruling 68). Absent or null: no Scales entry. */
   scales?: ScalesConfig | null;
   manifest: CorpusManifest;
+  /** The page pictures of saved Guitar chords charts (PLAN R87). Absent: kept in memory for the session. */
+  chartPages?: PageBlobs;
   workerFactory: () => WorkerLike;
   createCaptureChannel?: () => { port1: MessagePortLike; port2: unknown };
   /** The native calibration service (AUDIO-DESIGN section 5); absent on the web, where nothing changes. */
@@ -779,6 +783,14 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     },
   };
 
+  // Guitar chords (PLAN R87): the section and the page reader are lazy chunks; this only builds their services.
+  const chordsServices: ChordsServices = {
+    charts: createChartStore(kv, rt.chartPages ?? memoryPages()),
+    loadReader: () => import('../screens/chords/reader.ts').then((m) => m.loadReaderPort()),
+    newId: () => platform.idGen(),
+    now: () => platform.clockWall(),
+  };
+
   // ---- route table ---------------------------------------------------------------------------------
   const withProvider = <S>(Provider: ComponentType<{ value: S; children?: ReactNode }>, value: S, Screen: ScreenComponent): ScreenComponent =>
     function Bound(props: ScreenProps) {
@@ -793,6 +805,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     ...progressScreenOverrides({ configs: cfg, profile, playNote, stopSounds }),
     ...historyScreenOverrides(history),
     ...matchScreenOverrides(matchServices),
+    ...chordsScreenOverrides(chordsServices),
     ...creditsScreenOverrides({ configs: cfg, loadAttributions, ...(rt.rightsContact ? { rightsContact: rt.rightsContact } : {}) }),
     welcome: withProvider(OnboardingServicesProvider, onboarding, OnboardingScreen),
     calibrate: withProvider(CalibrationServicesProvider, calibration, CalibrationScreen),

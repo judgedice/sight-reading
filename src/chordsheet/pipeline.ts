@@ -4,7 +4,8 @@
  */
 import { labelBlobs, mergeGlyphs, segmentBand, splitTouching, type Candidate, type Glyph } from './candidates.ts';
 import { decodeGlyphs } from './decode.ts';
-import { estimatePageCap, glyphFeatures, textLine } from './glyph-features.ts';
+import { REJECT } from './glyph-classes.ts';
+import { estimatePageCap, glyphFeatures, hasCrossbar, hasSolidCore, textLine } from './glyph-features.ts';
 import { mlpPredict, type MlpWeights } from './mlp.ts';
 import { analyseLayout, boxToPage, systemsToPage } from './layout.ts';
 import type { ChordGrammar, ChordItem, GrayImage, PageReading, ReadProgress } from './types.ts';
@@ -19,6 +20,8 @@ export class ReadCancelled extends Error {
 export interface ReadDeps {
   readonly grammar: ChordGrammar;
   readonly model: MlpWeights;
+  /** Replaces the network's glyph probabilities (tests that need glyphs the network was not trained on). */
+  readonly classify?: (features: Float32Array) => Float32Array;
 }
 
 export interface ReadHooks {
@@ -29,7 +32,7 @@ export interface ReadHooks {
   now?(): number;
 }
 
-/** A filled, wider-than-tall blob as the first glyph of a candidate is a notehead, never a note name. */
+/** A filled, wider-than-tall blob as the first glyph of a candidate is a notehead, never a note name (see also hasSolidCore). */
 function isNotehead(g: Glyph): boolean {
   const area = g.blobs.reduce((a, b) => a + b.area, 0);
   return g.box.w >= 1.15 * g.box.h && area / (g.box.w * g.box.h) >= 0.55;
@@ -76,9 +79,19 @@ export function readPageGray(gray: GrayImage, pageIndex: number, deps: ReadDeps,
     for (const c of sys.candidates) {
       check();
       const glyphs = mergeGlyphs(splitTouching(c.blobs, cap));
-      if (isNotehead(glyphs[0]!)) continue;
+      if (isNotehead(glyphs[0]!) || hasSolidCore(glyphs[0]!, cap)) continue;
       const line = textLine(glyphs, cap);
-      const probs = glyphs.map((g) => mlpPredict(deps.model, glyphFeatures(g, line)));
+      const probs = glyphs.map((g) => {
+        const p = (deps.classify ?? ((f: Float32Array) => mlpPredict(deps.model, f)))(glyphFeatures(g, line));
+        // An A without a crossbar is an accent mark (a caret over a note), whatever the network thinks.
+        const a = deps.model.classes.indexOf('A');
+        const reject = deps.model.classes.indexOf(REJECT);
+        if (a >= 0 && reject >= 0 && p[a]! > 0.3 && !hasCrossbar(g)) {
+          p[reject] = p[reject]! + p[a]!;
+          p[a] = 0.0001;
+        }
+        return p;
+      });
       const dec = decodeGlyphs(probs, deps.model.classes, deps.grammar);
       done++;
       progress('recognise', 0.4 + 0.6 * (done / Math.max(1, all.length)));

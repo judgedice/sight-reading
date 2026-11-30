@@ -162,6 +162,7 @@ The service worker caches the app shell and every corpus file it has fetched, so
 | `src/dsp/`, `src/follow/` | pitch and onset detection, live score following, final alignment |
 | `src/grade/`, `src/tips/` | scoring, XP and rank, error patterns, tips |
 | `src/guitar/` | chord symbols to guitar fingerings: symbol parser and fuzzy matcher, voicing generator, fingering planner, chord-box model |
+| `src/chordsheet/` | page reading for guitar chords: PDF or photo to pages, staff and chord-symbol detection, a small glyph classifier, worker client (browser only, loaded on demand; `pnpm exec tsx tools/chordsheet/make-fixture.ts` writes generated test pages, `tools/chordsheet/train-glyphs.ts` retrains the classifier) |
 | `src/corpus/`, `src/notation/` | excerpt selection and transposition, VexFlow rendering and the feedback overlay |
 | `src/session/`, `src/calibration/` | the try state machine, the Match a note service, latency calibration and gates |
 | `src/platform/web/` | Web Audio backend, storage, service worker, iOS accommodations |

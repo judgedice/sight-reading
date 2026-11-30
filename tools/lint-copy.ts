@@ -44,7 +44,8 @@ export function lintCopy(keys: readonly string[], sources: readonly string[]): C
 }
 
 function main(): void {
-  const en = JSON.parse(readFileSync('src/ui/copy/en.json', 'utf8')) as Record<string, string>;
+  // The Guitar chords section keeps its own catalogue (src/ui/copy/chords.json) so its text loads with its lazy chunk.
+  const en = { ...(JSON.parse(readFileSync('src/ui/copy/en.json', 'utf8')) as Record<string, string>), ...(JSON.parse(readFileSync('src/ui/copy/chords.json', 'utf8')) as Record<string, string>) };
   const files = walk('src').filter((f) => SRC_FILE.test(f) && !TEST_FILE.test(f.split('\\').join('/')) && !f.endsWith('copy.ts'));
   const r = lintCopy(Object.keys(en), files.map((f) => readFileSync(f, 'utf8')));
   for (const k of r.unused) process.stdout.write(`unused copy key: ${k}\n`);

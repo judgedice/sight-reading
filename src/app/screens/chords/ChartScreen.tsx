@@ -1,0 +1,309 @@
+import { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
+import type { Voicing } from '../../../guitar/index.ts';
+import { chordsCopy } from '../../../ui/copy/chords.ts';
+import { Banner } from '../../../ui/components/containers/Banner.tsx';
+import { Button } from '../../../ui/components/form/Button.tsx';
+import { SegmentedControl } from '../../../ui/components/form/SegmentedControl.tsx';
+import { Glyph } from '../../../ui/primitives/index.ts';
+import type { ChartBox, ChartProfile, ChartSymbolStyle } from '../../../store/charts.ts';
+import { Link } from '../../router.tsx';
+import { ChartGrid } from './ChartGrid.tsx';
+import { ChordEditor } from './ChordEditor.tsx';
+import { ChordRow } from './ChordRow.tsx';
+import { appendTyped, buildPlan, insertChord, lines, moveChord, pinShape, placeOnPage, removeChord, setProfile, setStyle, setSymbol, setTitle, unpinShape, type Row } from './model.ts';
+import { PageView } from './PageView.tsx';
+import { useChordsServices } from './services.ts';
+import { TypedEntry } from './TypedEntry.tsx';
+import { useChart } from './use-chart.ts';
+
+type View = 'page' | 'chart';
+/** What the editor is open on: a chord, or a new chord not yet in the list. */
+type Editing = { kind: 'chord'; id: string } | { kind: 'new'; id: string; at: number; systemIndex: number; barIndex: number | null; box: ChartBox | null };
+
+const PROFILES: readonly ChartProfile[] = ['comping', 'simple', 'full'];
+const STYLES: readonly ChartSymbolStyle[] = ['jazz', 'plain'];
+
+/** `#/chords/:id`: one chart, as the page beside its chords, or as the printable grid. */
+export function ChartScreen({ id }: { id: string }) {
+  const svc = useChordsServices();
+  const { state, imageUrl, update, saveFailed } = useChart(id);
+  const [view, setView] = useState<View>('page');
+  const [printing, setPrinting] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [zoom, setZoom] = useState('1');
+  const [shapesFor, setShapesFor] = useState<string | null>(null);
+  const [announce, setAnnounce] = useState('');
+
+  const doc = state.status === 'ready' ? state.doc : null;
+  const built = useMemo(() => (doc ? buildPlan(doc) : null), [doc]);
+  const rows: readonly Row[] = built?.rows ?? [];
+
+  // Print always prints the grid, whichever view is open (the beforeprint event fires for the print button and for Ctrl+P).
+  useEffect(() => {
+    const before = (): void => flushSync(() => setPrinting(true));
+    const after = (): void => setPrinting(false);
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+    };
+  }, []);
+
+  // A change of chart starts from a clean screen.
+  useEffect(() => {
+    setActiveId(null);
+    setEditing(null);
+    setShapesFor(null);
+    setAdding(false);
+    setView('page');
+  }, [id]);
+
+  if (state.status === 'loading') {
+    return (
+      <div className="ch" data-testid="screen-chords-chart">
+        <p className="ch-note" role="status">
+          {chordsCopy('chords.chart.loading')}
+        </p>
+      </div>
+    );
+  }
+  if (!doc || !built) {
+    return (
+      <div className="ch" data-testid="screen-chords-chart">
+        <Link to="/chords" className="ch-back">
+          <Glyph id="chevron-left" size={22} />
+          <span>{chordsCopy('chords.chart.back')}</span>
+        </Link>
+        <p className="ch-note" role="status">
+          {chordsCopy('chords.chart.missing')}
+        </p>
+      </div>
+    );
+  }
+
+  const shown: View = printing ? 'chart' : view;
+  const rowAt = (rid: string): Row | undefined => rows.find((r) => r.chord.id === rid);
+  const total = built.plan;
+  const hasPlayable = rows.some((r) => r.parsed);
+  const unsureCount = rows.filter((r) => r.unsure).length;
+  const showGuess = doc.reading === 'done' && unsureCount + rows.filter((r) => r.chord.confidence !== null).length > 0;
+
+  const onPin = (row: Row, v: Voicing): void => {
+    update((d, now) => pinShape(d, row.chord.id, v.id, now));
+    setAnnounce(chordsCopy('chords.row.pinnedAnnounce', { n: row.number, frets: v.id.split('-').join(' ') }));
+  };
+  const onUnpin = (row: Row): void => {
+    update((d, now) => unpinShape(d, row.chord.id, now));
+    setAnnounce(chordsCopy('chords.row.unpinnedAnnounce', { n: row.number }));
+  };
+  const onDelete = (row: Row): void => {
+    update((d, now) => removeChord(d, row.chord.id, now));
+    setAnnounce(chordsCopy('chords.row.deleted', { n: row.number }));
+    setEditing(null);
+    if (activeId === row.chord.id) setActiveId(null);
+  };
+  const onMove = (row: Row, delta: -1 | 1): void => {
+    update((d, now) => moveChord(d, row.chord.id, delta, now));
+    setAnnounce(chordsCopy('chords.row.moved', { n: row.number + delta }));
+  };
+  const startNew = (at: number, systemIndex: number, barIndex: number | null, box: ChartBox | null): void => {
+    setEditing({ kind: 'new', id: svc.newId(), at, systemIndex, barIndex, box });
+  };
+  const applyEditor = (plain: string): void => {
+    const e = editing;
+    if (!e) return;
+    if (e.kind === 'chord') {
+      update((d, now) => setSymbol(d, e.id, plain, now));
+    } else {
+      update((d, now) => insertChord(d, { id: e.id, symbol: plain, systemIndex: e.systemIndex, barIndex: e.barIndex, box: e.box, confidence: null, raw: '', suggestions: [] }, e.at, now));
+      setActiveId(e.id);
+    }
+    setEditing(null);
+    setAdding(false);
+  };
+
+  // "Add a chord" in the list: after the active chord, in its place on the sheet; else at the end.
+  const addFromList = (): void => {
+    const idx = activeId ? doc.chords.findIndex((c) => c.id === activeId) : doc.chords.length - 1;
+    const at = idx < 0 ? doc.chords.length : idx + 1;
+    const ref = doc.chords[idx];
+    startNew(at, ref?.systemIndex ?? 0, ref?.barIndex ?? null, null);
+  };
+  const editingRow = editing?.kind === 'chord' ? rowAt(editing.id) : undefined;
+
+  const printTitle = doc.title.trim() === '' ? chordsCopy('chords.chart.untitled') : doc.title;
+  const pageShown = shown === 'page';
+  const list = (
+    <section className="ch-listpane" aria-labelledby="ch-list-h">
+      <div className="ch-listhead">
+        <h2 id="ch-list-h" className="ch-h2">
+          {chordsCopy('chords.list.chords')}
+        </h2>
+        <Button label={chordsCopy('chords.add.chord')} variant="secondary" size="compact" icon="plus" onClick={addFromList} />
+      </div>
+      {rows.length === 0 ? <p className="ch-note">{chordsCopy('chords.chart.noChords')}</p> : null}
+      {lines(rows).map((line) => (
+        <div key={line.systemIndex} className="ch-line" role="group" aria-label={chordsCopy('chords.row.line', { n: line.systemIndex + 1 })}>
+          <h3 className="ch-line-h">{chordsCopy('chords.row.line', { n: line.systemIndex + 1 })}</h3>
+          <ul className="ch-rows">
+            {line.rows.map((row) => (
+              <ChordRow
+                key={row.chord.id}
+                row={row}
+                active={activeId === row.chord.id}
+                isFirst={row.number === 1}
+                isLast={row.number === rows.length}
+                shapesOpen={shapesFor === row.chord.id}
+                onActivate={() => setActiveId(row.chord.id)}
+                onEdit={() => setEditing({ kind: 'chord', id: row.chord.id })}
+                onMove={(d) => onMove(row, d)}
+                onDelete={() => onDelete(row)}
+                onToggleShapes={() => setShapesFor(shapesFor === row.chord.id ? null : row.chord.id)}
+                onPin={(v) => onPin(row, v)}
+                onUnpin={() => onUnpin(row)}
+              />
+            ))}
+          </ul>
+        </div>
+      ))}
+      <TypedEntry autoFocus={doc.reading !== 'done' && doc.chords.length === 0} onAdd={(typed) => update((d, now) => ({ ...appendTyped(d, typed, svc.newId), updatedAt: now }))} />
+    </section>
+  );
+
+  return (
+    <div className="ch" data-testid="screen-chords-chart" data-view={shown}>
+      <div className="ch-bar">
+        <Link to="/chords" className="ch-back">
+          <Glyph id="chevron-left" size={22} />
+          <span>{chordsCopy('chords.chart.back')}</span>
+        </Link>
+      </div>
+      <header className="ch-head">
+        <label className="ui-visually-hidden" htmlFor="ch-title">
+          {chordsCopy('chords.chart.titleLabel')}
+        </label>
+        <input id="ch-title" className="ch-title-input" type="text" value={doc.title} placeholder={chordsCopy('chords.chart.untitled')} onChange={(e) => update((d, now) => setTitle(d, e.target.value, now))} />
+        <h1 className="ch-print-title">{chordsCopy('chords.print.title', { title: printTitle })}</h1>
+      </header>
+
+      <div className="ch-controls">
+        <div className="ch-control">
+          <span className="ch-control-label">{chordsCopy('chords.chart.view')}</span>
+          <SegmentedControl<View>
+            ariaLabel={chordsCopy('chords.chart.view')}
+            value={view}
+            onChange={setView}
+            options={[
+              { value: 'page', label: chordsCopy('chords.chart.view.page') },
+              { value: 'chart', label: chordsCopy('chords.chart.view.chart') },
+            ]}
+          />
+        </div>
+        <div className="ch-control">
+          <span className="ch-control-label">{chordsCopy('chords.chart.profile')}</span>
+          <SegmentedControl<ChartProfile>
+            ariaLabel={chordsCopy('chords.chart.profile')}
+            value={doc.profile}
+            onChange={(p) => update((d, now) => setProfile(d, p, now))}
+            options={PROFILES.map((p) => ({ value: p, label: chordsCopy(`chords.chart.profile.${p}`), tooltip: chordsCopy(`chords.chart.profile.${p}.hint`) }))}
+          />
+        </div>
+        <div className="ch-control">
+          <span className="ch-control-label">{chordsCopy('chords.chart.style')}</span>
+          <SegmentedControl<ChartSymbolStyle>
+            ariaLabel={chordsCopy('chords.chart.style')}
+            value={doc.style}
+            onChange={(s) => update((d, now) => setStyle(d, s, now))}
+            options={STYLES.map((s) => ({ value: s, label: chordsCopy(`chords.chart.style.${s}`) }))}
+          />
+        </div>
+        <Button label={chordsCopy('chords.chart.print')} variant="secondary" icon="download" onClick={() => window.print()} />
+      </div>
+
+      {hasPlayable ? (
+        <p className="ch-meta ch-summary" data-testid="chart-summary">
+          {chordsCopy('chords.chart.travel', { n: total.totalTravel })} {chordsCopy('chords.chart.travelMax', { n: total.maxShift })}
+        </p>
+      ) : null}
+      {total.ignoredPins.length > 0 ? <Banner tone="info" text={chordsCopy('chords.chart.ignoredPin')} /> : null}
+      {saveFailed ? <Banner tone="caution" text={chordsCopy('chords.add.error.save')} /> : null}
+      {doc.reading === 'cancelled' && doc.chords.length === 0 ? <Banner tone="info" text={chordsCopy('chords.notice.cancelled')} /> : null}
+      {doc.reading === 'failed' && doc.chords.length === 0 ? <Banner tone="caution" text={chordsCopy('chords.notice.failed')} /> : null}
+      {doc.reading === 'empty' && doc.chords.length === 0 ? <Banner tone="info" text={chordsCopy('chords.notice.empty')} /> : null}
+      {doc.page && !doc.page.hasImage ? <Banner tone="info" text={chordsCopy('chords.notice.noImage')} /> : null}
+      {showGuess ? <p className="ch-note ch-guess">{chordsCopy('chords.notice.guess')}</p> : null}
+
+      <p className="ui-visually-hidden" role="status" aria-live="polite">
+        {announce}
+      </p>
+
+      {pageShown ? (
+        <div className="ch-layout" data-has-page={imageUrl ? 'true' : undefined}>
+          {imageUrl ? (
+            <section className="ch-pagepane" aria-labelledby="ch-page-h">
+              <div className="ch-listhead">
+                <h2 id="ch-page-h" className="ch-h2">
+                  {chordsCopy('chords.page.heading')}
+                </h2>
+                <Button
+                  label={adding ? chordsCopy('chords.page.addBoxCancel') : chordsCopy('chords.page.addBox')}
+                  variant={adding ? 'primary' : 'secondary'}
+                  size="compact"
+                  aria-pressed={adding}
+                  onClick={() => setAdding(!adding)}
+                />
+              </div>
+              <SegmentedControl
+                ariaLabel={chordsCopy('chords.page.zoom')}
+                value={zoom}
+                onChange={setZoom}
+                options={[
+                  { value: '1', label: chordsCopy('chords.page.zoom.fit') },
+                  { value: '2', label: chordsCopy('chords.page.zoom.2') },
+                  { value: '3', label: chordsCopy('chords.page.zoom.3') },
+                ]}
+              />
+              {adding ? (
+                <p className="ch-note" role="status">
+                  {chordsCopy('chords.page.addBoxOn')}
+                </p>
+              ) : null}
+              <PageView
+                doc={doc}
+                rows={rows}
+                imageUrl={imageUrl}
+                activeId={activeId}
+                adding={adding}
+                zoom={Number(zoom)}
+                onSelect={setActiveId}
+                onOpen={(cid) => setEditing({ kind: 'chord', id: cid })}
+                onAddAt={(x, y) => {
+                  const p = placeOnPage(doc, x, y);
+                  startNew(p.at, p.systemIndex, p.barIndex, p.box);
+                }}
+              />
+            </section>
+          ) : null}
+          {list}
+        </div>
+      ) : (
+        <ChartGrid rows={rows} />
+      )}
+
+      {editing ? (
+        <ChordEditor
+          row={editingRow ?? null}
+          number={editingRow ? editingRow.number : editing.kind === 'new' ? editing.at + 1 : 0}
+          style={doc.style}
+          onApply={applyEditor}
+          onDelete={() => editingRow && onDelete(editingRow)}
+          onCancel={() => setEditing(null)}
+        />
+      ) : null}
+    </div>
+  );
+}

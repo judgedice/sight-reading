@@ -1,0 +1,102 @@
+import { fingerText, fretText, toChordDiagram, type Voicing } from '../../../guitar/index.ts';
+import { chordsCopy } from '../../../ui/copy/chords.ts';
+import { Button } from '../../../ui/components/form/Button.tsx';
+import { ChordBox } from './ChordBox.tsx';
+import { noShapeText, voicingText, type Row } from './model.ts';
+
+export interface ChordRowProps {
+  row: Row;
+  active: boolean;
+  isFirst: boolean;
+  isLast: boolean;
+  shapesOpen: boolean;
+  onActivate(): void;
+  onEdit(): void;
+  onMove(delta: -1 | 1): void;
+  onDelete(): void;
+  onToggleShapes(): void;
+  onPin(voicing: Voicing): void;
+  onUnpin(): void;
+}
+
+/** One chord of the list: its symbol, its chord box and fret pattern, and the buttons to edit, reorder, delete and choose a shape. */
+export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate, onEdit, onMove, onDelete, onToggleShapes, onPin, onUnpin }: ChordRowProps) {
+  const name = row.display || chordsCopy('chords.row.unset');
+  const v = row.step?.voicing ?? null;
+  const alternatives = row.step?.alternatives ?? [];
+  const n = row.number;
+  return (
+    <li
+      className="ch-row"
+      id={`chord-row-${row.chord.id}`}
+      data-testid="chord-row"
+      data-active={active ? 'true' : undefined}
+      data-unsure={row.unsure ? 'true' : undefined}
+      onFocusCapture={onActivate}
+      onClick={onActivate}
+    >
+      <div className="ch-row-head">
+        <span className="ch-row-num">{chordsCopy('chords.row.number', { n })}</span>
+        <span className="ch-row-symbol" data-testid="chord-symbol">
+          {name}
+        </span>
+        {row.barNumber !== null ? <span className="ch-meta">{chordsCopy('chords.row.bar', { n: row.barNumber })}</span> : null}
+        {row.unsure ? <span className="ch-tag ch-tag-unsure">{chordsCopy('chords.row.unsure')}</span> : null}
+        {row.pinned ? <span className="ch-tag">{chordsCopy('chords.row.pinned')}</span> : null}
+      </div>
+      <div className="ch-row-body">
+        {v && row.parsed ? (
+          <>
+            <ChordBox diagram={toChordDiagram(v)} label={voicingText(v, row.parsed)} className="ch-box-list" />
+            <div className="ch-shape">
+              <span className="ch-frets" data-testid="chord-frets">
+                {fretText(v)}
+              </span>
+              <span className="ch-meta">{chordsCopy('chords.row.fingers', { fingers: fingerText(v) })}</span>
+            </div>
+          </>
+        ) : (
+          <p className="ch-note">{noShapeText(row)}</p>
+        )}
+      </div>
+      <div className="ch-row-actions">
+        <Button label={chordsCopy('chords.row.edit')} aria-label={chordsCopy('chords.row.editLabel', { n, name })} variant="quiet" size="compact" onClick={onEdit} />
+        <Button label={chordsCopy('chords.row.up')} aria-label={chordsCopy('chords.row.upLabel', { n })} variant="quiet" size="compact" disabled={isFirst} onClick={() => onMove(-1)} />
+        <Button label={chordsCopy('chords.row.down')} aria-label={chordsCopy('chords.row.downLabel', { n })} variant="quiet" size="compact" disabled={isLast} onClick={() => onMove(1)} />
+        <Button label={chordsCopy('chords.row.delete')} aria-label={chordsCopy('chords.row.deleteLabel', { n, name })} variant="quiet" size="compact" onClick={onDelete} />
+        {row.parsed && v ? (
+          <Button
+            label={shapesOpen ? chordsCopy('chords.row.shapesHide') : chordsCopy('chords.row.shapes')}
+            aria-label={chordsCopy('chords.row.shapesLabel', { n, name })}
+            aria-expanded={shapesOpen}
+            variant="tonal"
+            size="compact"
+            onClick={onToggleShapes}
+          />
+        ) : null}
+        {row.pinned ? <Button label={chordsCopy('chords.row.unpin')} aria-label={chordsCopy('chords.row.unpinLabel', { n, name })} variant="secondary" size="compact" onClick={onUnpin} /> : null}
+      </div>
+      {shapesOpen && row.parsed ? (
+        alternatives.length === 0 ? (
+          <p className="ch-note">{chordsCopy('chords.row.noAlternatives')}</p>
+        ) : (
+          <ul className="ch-alts" aria-label={chordsCopy('chords.row.shapesLabel', { n, name })}>
+            {alternatives.map((alt) => (
+              <li key={alt.id} className="ch-alt" data-testid="chord-alt">
+                <ChordBox diagram={toChordDiagram(alt)} label={voicingText(alt, row.parsed!)} className="ch-box-alt" />
+                <span className="ch-frets">{fretText(alt)}</span>
+                <Button
+                  label={chordsCopy('chords.row.useShape')}
+                  aria-label={chordsCopy('chords.row.useShapeLabel', { frets: fretText(alt), n, name })}
+                  variant="secondary"
+                  size="compact"
+                  onClick={() => onPin(alt)}
+                />
+              </li>
+            ))}
+          </ul>
+        )
+      ) : null}
+    </li>
+  );
+}

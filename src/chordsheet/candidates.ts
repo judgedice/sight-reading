@@ -110,7 +110,7 @@ function isAnchor(b: Blob, d: number): boolean {
 
 /** Small marks that belong to a symbol when beside one: dots, hyphens, degree rings, x-height letters. */
 function isAttachable(b: Blob, d: number): boolean {
-  return b.w <= 1.4 * d && b.h <= 1.5 * d && b.w >= 2 && b.h >= 1 && b.area >= 3 && !isHeadLike(b, d);
+  return b.w <= 2 * d && b.h <= 1.5 * d && b.w >= 2 && b.h >= 1 && b.area >= 3 && !isHeadLike(b, d);
 }
 
 /**
@@ -190,50 +190,50 @@ export function mergeGlyphs(blobs: readonly Blob[]): Glyph[] {
 }
 
 /**
- * Cuts blobs that are too wide to be one letter (two or three glyphs touching after blur or ink spread) at the columns
- * with the least ink. `cap` is the capital height of the page's chord font.
+ * Cuts blobs that are too wide to be one glyph (two or three glyphs touching after blur, ink spread or tight spacing) at
+ * a valley: the column with the least ink, and only if it carries under 30% of the blob's busiest column. The first blob
+ * of a symbol is held to a tighter width, because a root letter that touches its flat or sharp sign is the common case.
+ * `cap` is the capital height of the page's chord font. Pieces are cut again while they are still too wide.
  */
 export function splitTouching(blobs: readonly Blob[], cap: number): Blob[] {
   const out: Blob[] = [];
-  for (const b of blobs) {
-    if (b.w <= 1.45 * cap || b.h < 0.5 * cap) {
-      out.push(b);
-      continue;
-    }
-    const cols = new Float32Array(b.w);
-    for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) cols[x]! += b.mask[y * b.w + x]!;
-    const n = Math.max(2, Math.round(b.w / (0.75 * cap)));
-    const cuts: number[] = [0];
-    for (let k = 1; k < n; k++) {
-      const centre = Math.round((k * b.w) / n);
-      const half = Math.max(2, Math.round(b.w / n / 4));
-      let best = centre;
-      for (let x = Math.max(cuts[cuts.length - 1]! + 2, centre - half); x <= Math.min(b.w - 2, centre + half); x++) if (cols[x]! < cols[best]! || (cols[x]! === cols[best]! && Math.abs(x - centre) < Math.abs(best - centre))) best = x;
-      cuts.push(best);
-    }
-    cuts.push(b.w);
-    for (let i = 0; i + 1 < cuts.length; i++) {
-      const x0 = cuts[i]!;
-      const x1 = cuts[i + 1]!;
-      let y0 = b.h;
-      let y1 = -1;
-      let area = 0;
-      for (let y = 0; y < b.h; y++) {
-        for (let x = x0; x < x1; x++) {
-          if (b.mask[y * b.w + x] === 1) {
-            area++;
-            if (y < y0) y0 = y;
-            if (y > y1) y1 = y;
-          }
+  blobs.forEach((b, i) => out.push(...cut(b, cap, i === 0 ? 1.12 : 1.5, 0)));
+  return out;
+}
+
+function cut(b: Blob, cap: number, limit: number, depth: number): Blob[] {
+  if (b.w <= limit * cap || b.h < 0.5 * cap || depth >= 3) return [b];
+  const cols = new Float32Array(b.w);
+  let max = 0;
+  for (let x = 0; x < b.w; x++) {
+    for (let y = 0; y < b.h; y++) cols[x]! += b.mask[y * b.w + x]!;
+    if (cols[x]! > max) max = cols[x]!;
+  }
+  const lo = Math.max(2, Math.floor(0.3 * cap));
+  let best = -1;
+  for (let x = lo; x <= b.w - lo; x++) if (best < 0 || cols[x]! < cols[best]! || (cols[x]! === cols[best]! && Math.abs(x - b.w / 2) < Math.abs(best - b.w / 2))) best = x;
+  if (best < 0 || cols[best]! > 0.3 * max) return [b];
+  const piece = (x0: number, x1: number): Blob | null => {
+    let y0 = b.h;
+    let y1 = -1;
+    let area = 0;
+    for (let y = 0; y < b.h; y++) {
+      for (let x = x0; x < x1; x++) {
+        if (b.mask[y * b.w + x] === 1) {
+          area++;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
         }
       }
-      if (area === 0) continue;
-      const w = x1 - x0;
-      const h = y1 - y0 + 1;
-      const mask = new Uint8Array(w * h);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) mask[y * w + x] = b.mask[(y + y0) * b.w + x + x0]!;
-      out.push({ x: b.x + x0, y: b.y + y0, w, h, area, mask });
     }
-  }
-  return out;
+    if (area === 0) return null;
+    const w = x1 - x0;
+    const h = y1 - y0 + 1;
+    const mask = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) mask[y * w + x] = b.mask[(y + y0) * b.w + x + x0]!;
+    return { x: b.x + x0, y: b.y + y0, w, h, area, mask };
+  };
+  const left = piece(0, best);
+  const right = piece(best, b.w);
+  return [...(left ? cut(left, cap, 1.5, depth + 1) : []), ...(right ? cut(right, cap, 1.5, depth + 1) : [])];
 }

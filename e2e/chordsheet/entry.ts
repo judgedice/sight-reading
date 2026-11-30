@@ -36,7 +36,19 @@ w.chordsheetTest = {
     const t1 = performance.now();
     const progress: ReadProgress[] = [];
     const reading = await reader.read(page, { onProgress: (p) => progress.push(p) });
-    return { truth: made.truth, reading, progress, source: page.source, loadMs: t1 - t0, readMs: performance.now() - t1, size: [page.width, page.height] };
+    // Boxes are in the loaded page's pixels; a photo larger than the loader's limit is scaled, so scale the truth too.
+    const k = page.width / (plan as { width: number }).width;
+    const truth = made.truth.map((t) => ({ ...t, box: { x: t.box.x * k, y: t.box.y * k, w: t.box.w * k, h: t.box.h * k } }));
+    return { truth, reading, progress, source: page.source, loadMs: t1 - t0, readMs: performance.now() - t1, size: [page.width, page.height] };
+  },
+  /** Any uploaded file (bytes as base64): the same path a person's upload takes. */
+  async readFile(b64: string, name: string, type: string): Promise<{ source: string; width: number; height: number; reading: PageReading; loadMs: number; readMs: number }> {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const t0 = performance.now();
+    const page = await toPage(new File([bytes], name, { type }));
+    const t1 = performance.now();
+    const reading = await reader.read(page);
+    return { source: page.source, width: page.width, height: page.height, reading, loadMs: t1 - t0, readMs: performance.now() - t1 };
   },
   /** Starts a read, aborts it, and reports what happened; then reads again to show the reader recovers. */
   async cancel(plan: unknown, style: unknown): Promise<{ cancelled: boolean; name: string; nextOk: boolean; items: number }> {
@@ -105,6 +117,9 @@ function onePagePdf(jpeg: Uint8Array, wPx: number, hPx: number): Uint8Array {
   const total = chunks.reduce((a, c) => a + c.length, 0);
   const out = new Uint8Array(total);
   let o = 0;
-  for (const c of chunks) (out.set(c, o), (o += c.length));
+  for (const c of chunks) {
+    out.set(c, o);
+    o += c.length;
+  }
   return out;
 }

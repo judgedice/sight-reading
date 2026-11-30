@@ -6,11 +6,19 @@ import { glyphModel } from './glyph-model.ts';
 import { ReadCancelled, readPageGray } from './pipeline.ts';
 import { LOW_CONFIDENCE } from './types.ts';
 
-const deps = { grammar: guitarGrammar, model: glyphModel() };
+const model = glyphModel();
+/** The block glyphs of the pixel painter are not letters, so the items test reads every glyph as a confident C. */
+const allC = (): Float32Array => {
+  const v = new Float32Array(model.classes.length).fill(0.001);
+  v[model.classes.indexOf('C')] = 0.95;
+  return v;
+};
+const deps = { grammar: guitarGrammar, model, classify: allC };
 
 describe('readPageGray on a generated page', () => {
   const plan = planPage({ seed: 21, width: 1600 });
-  const page = paintPagePixels(plan, { seed: 21, noise: 3, shading: 0.1, rotateDeg: 0.8 });
+  const page = paintPagePixels(plan, { seed: 21, noise: 3, shading: 0.1 });
+  const tilted = paintPagePixels(plan, { seed: 21, noise: 3, shading: 0.1, rotateDeg: 0.8 });
 
   it('returns systems in reading order with geometry a screen can draw', () => {
     const r = readPageGray(page.gray, 0, deps);
@@ -22,9 +30,17 @@ describe('readPageGray on a generated page', () => {
       expect(s.barlines.length).toBe(plan.systems[i]!.barlines.length - 1);
       expect(s.spacing).toBeGreaterThan(8);
     });
-    expect(r.systems.map((s) => s.firstBar)).toEqual([1, 4, 7, 10, 13, 16]);
-    expect(r.skewDegrees).toBeGreaterThan(0.5);
-    expect(r.skewDegrees).toBeLessThan(1.1);
+    expect(r.systems.map((s) => s.firstBar)).toEqual([1, 5, 9, 13, 17, 21]);
+  });
+
+  it('estimates the skew of a tilted photo and maps boxes back to the original pixels', () => {
+    const r = readPageGray(tilted.gray, 0, deps);
+    expect(r.skewDegrees).toBeGreaterThan(0.6);
+    expect(r.skewDegrees).toBeLessThan(1.0);
+    expect(r.systems).toHaveLength(plan.systems.length);
+    // The first system's staff in page pixels sits where the tilted page drew it.
+    expect(Math.abs(r.systems[0]!.lines[0]!.left.y - tilted.staffTops[0]!)).toBeLessThan(4);
+    expect(r.systems[0]!.lines[0]!.right.y).toBeGreaterThan(r.systems[0]!.lines[0]!.left.y);
   });
 
   it('gives each item a box inside the page, a bar index and a confidence, in reading order', () => {

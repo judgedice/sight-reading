@@ -26,6 +26,9 @@ const specs: readonly Spec[] = [
   { id: 'progress', pattern: '/progress', titleKey: 'nav.progress', tab: 'progress', chrome: 'full', devOnly: false },
   { id: 'history', pattern: '/history', titleKey: 'nav.history', tab: 'history', chrome: 'full', devOnly: false },
   { id: 'history.attempt', pattern: '/history/:attemptId', titleKey: 'nav.history', tab: 'history', chrome: 'full', devOnly: false },
+  // Guitar chords (R87): its own section, loaded as its own lazy chunk by the composition root.
+  { id: 'chords', pattern: '/chords', titleKey: 'nav.guitarChords', tab: 'chords', chrome: 'full', devOnly: false },
+  { id: 'chords.chart', pattern: '/chords/:id', titleKey: 'nav.guitarChords', tab: 'chords', chrome: 'full', devOnly: false },
   { id: 'settings', pattern: '/settings', titleKey: 'settings.title', tab: null, chrome: 'full', devOnly: false },
   {
     id: 'settings',
@@ -78,4 +81,5 @@ export const TABS: readonly { id: TabId; path: string; labelKey: CopyKey; glyph:
   { id: 'practice', path: '/', labelKey: 'nav.home', glyph: 'practice' },
   { id: 'progress', path: '/progress', labelKey: 'nav.progress', glyph: 'progress' },
   { id: 'history', path: '/history', labelKey: 'nav.history', glyph: 'history' },
+  { id: 'chords', path: '/chords', labelKey: 'nav.guitarChords', glyph: 'chords' },
 ];

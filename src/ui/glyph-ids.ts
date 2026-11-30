@@ -60,6 +60,7 @@ export const ICON_FAMILY_IDS = [
   'progress',
   'history',
   'practice',
+  'chords',
   'skip',
   'retry',
   'caution',

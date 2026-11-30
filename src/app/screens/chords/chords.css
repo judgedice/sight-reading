@@ -1,0 +1,746 @@
+/* Guitar chords (PLAN R87). Tokens only; rem for every length. The chart view has its own print rules at the end. */
+
+.ch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 72rem;
+  margin: 0 auto;
+  padding-bottom: var(--space-6);
+}
+
+.ch-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ch-h1,
+.ch-print-title {
+  margin: 0;
+  font-family: var(--type-h1-family);
+  font-size: var(--type-h1-size);
+  line-height: var(--type-h1-line);
+  font-weight: var(--type-h1-weight);
+}
+
+.ch-h2 {
+  margin: 0;
+  font-family: var(--type-h2-family);
+  font-size: var(--type-h2-size);
+  line-height: var(--type-h2-line);
+  font-weight: var(--type-h2-weight);
+}
+
+.ch-line-h {
+  margin: 0 0 var(--space-2);
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-line);
+  font-weight: var(--type-label-weight);
+  color: var(--text-muted);
+}
+
+.ch-lead,
+.ch-note,
+.ch-privacy {
+  margin: 0;
+  max-width: 44rem;
+}
+
+.ch-lead {
+  color: var(--text-muted);
+}
+
+.ch-note,
+.ch-meta {
+  color: var(--text-muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.ch-privacy {
+  margin-top: var(--space-3);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  font-weight: var(--type-label-weight);
+}
+
+.ch-error {
+  margin: var(--space-3) 0 0;
+  color: var(--danger);
+  font-weight: var(--type-label-weight);
+}
+
+.ch-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.ch-drop {
+  padding: var(--space-4);
+  margin: calc(-1 * var(--space-2));
+  border: 0.125rem dashed var(--border-strong);
+  border-radius: var(--radius-m);
+}
+
+.ch-drop[data-dragging='true'] {
+  border-color: var(--text);
+  background: var(--selected);
+}
+
+.ch-reading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: flex-start;
+  margin-top: var(--space-3);
+}
+
+.ch-reading-page {
+  display: block;
+  max-width: min(100%, 16rem);
+  max-height: 20rem;
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--paper);
+}
+
+.ch-reading-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 14rem;
+}
+
+.ch-progress-label {
+  font-weight: var(--type-label-weight);
+}
+
+.ch-progress {
+  width: min(100%, 22rem);
+  height: 0.75rem;
+  accent-color: var(--text);
+}
+
+/* ---- Saved charts ---- */
+
+.ch-saved {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ch-saved-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.ch-saved-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.ch-saved-link {
+  min-height: var(--target-min);
+  display: inline-flex;
+  align-items: center;
+  color: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Chart header and controls ---- */
+
+.ch-bar {
+  display: flex;
+}
+
+.ch-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-min);
+  margin-inline-start: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-s);
+  color: var(--text);
+  font-weight: var(--type-label-weight);
+  text-decoration: none;
+}
+
+.ch-back:hover {
+  background: var(--surface-2);
+}
+
+.ch-title-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--target-min);
+  padding: 0 var(--space-2);
+  border: 0.0625rem solid transparent;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--type-h1-family);
+  font-size: var(--type-h1-size);
+  line-height: var(--type-h1-line);
+  font-weight: var(--type-h1-weight);
+}
+
+.ch-title-input:hover,
+.ch-title-input:focus {
+  border-color: var(--border-strong);
+}
+
+.ch-print-title {
+  display: none;
+}
+
+.ch-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+
+.ch-control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ch-control-label,
+.ch-label {
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  font-weight: var(--type-label-weight);
+  color: var(--text-muted);
+}
+
+.ch-summary {
+  margin: 0;
+}
+
+/* ---- Page and list ---- */
+
+.ch-layout {
+  display: grid;
+  gap: var(--space-5);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 64em) {
+  .ch-layout[data-has-page='true'] {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+
+  .ch-pagepane {
+    position: sticky;
+    top: 5rem;
+  }
+}
+
+.ch-pagepane,
+.ch-listpane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ch-listhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.ch-sheet-scroll {
+  overflow: auto;
+  max-height: 80dvh;
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--paper);
+}
+
+.ch-sheet {
+  position: relative;
+  width: calc(100% * var(--ch-zoom, 1));
+}
+
+@media (max-width: 47.99em) {
+  .ch-sheet {
+    min-width: 34rem;
+  }
+}
+
+.ch-sheet-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  user-select: none;
+}
+
+.ch-overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.ch-sheet[data-adding='true'] .ch-overlay {
+  cursor: crosshair;
+  outline: 0.1875rem dashed var(--brass);
+  outline-offset: -0.1875rem;
+}
+
+/* A box is two rings, ink inside and page colour outside, so it shows on white paper and on a dark photo. Unsure boxes
+   are dashed and hatched and carry a question mark: the difference never rests on colour. */
+.ch-pbox {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--brass-wash);
+  outline: 0.125rem solid var(--text);
+  outline-offset: 0.0625rem;
+  filter: drop-shadow(0 0 0.0625rem var(--bg)) drop-shadow(0 0 0.0625rem var(--bg));
+  cursor: pointer;
+}
+
+/* The symbol stays visible inside: the rings are outside the box. */
+.ch-pbox[data-unsure='true'] {
+  outline-style: dashed;
+  outline-width: 0.1875rem;
+  background: repeating-linear-gradient(135deg, var(--brass-wash) 0 0.25rem, transparent 0.25rem 0.5rem);
+}
+
+.ch-pbox[data-active='true'] {
+  outline: 0.25rem solid var(--brass);
+  outline-offset: 0.125rem;
+}
+
+.ch-pbox:focus-visible {
+  outline: 0.25rem solid var(--focus-ring);
+  outline-offset: 0.25rem;
+}
+
+.ch-pbox-q,
+.ch-pbox-n {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding: 0 0.125rem;
+  box-sizing: border-box;
+  border: 0.0625rem solid var(--text);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--type-caption-size);
+  line-height: 1;
+  font-weight: 700;
+}
+
+.ch-pbox-q {
+  top: -0.875rem;
+  right: -0.625rem;
+  border-radius: var(--radius-full);
+}
+
+.ch-pbox-n {
+  top: -0.875rem;
+  left: -0.625rem;
+  border-radius: var(--radius-xs);
+}
+
+.ch-line {
+  margin-bottom: var(--space-3);
+}
+
+.ch-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+}
+
+.ch-row[data-unsure='true'] {
+  border-style: dashed;
+}
+
+.ch-row[data-active='true'] {
+  border-color: var(--text);
+  box-shadow: inset 0.25rem 0 0 var(--brass);
+}
+
+.ch-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+}
+
+.ch-row-num {
+  color: var(--text-muted);
+  font-size: var(--type-small-size);
+}
+
+.ch-row-symbol {
+  font-family: var(--type-h2-family);
+  font-size: var(--type-h2-size);
+  line-height: var(--type-h2-line);
+  font-weight: 600;
+}
+
+.ch-tag {
+  padding: 0 var(--space-2);
+  border: 0.0625rem solid var(--text);
+  border-radius: var(--radius-s);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: 600;
+}
+
+.ch-tag-unsure {
+  border-style: dashed;
+}
+
+.ch-row-body {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.ch-shape {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ch-frets {
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.ch-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+
+.ch-alts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) 0 0;
+  list-style: none;
+  border-top: 0.0625rem solid var(--border);
+}
+
+.ch-alt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+/* ---- The chord box ---- */
+
+.ch-box {
+  display: block;
+  height: auto;
+  flex: none;
+}
+
+.ch-box-list {
+  width: 7rem;
+}
+
+.ch-box-alt {
+  width: 5.5rem;
+}
+
+.ch-box-grid {
+  width: 100%;
+  max-width: 6rem;
+}
+
+.ch-box-line {
+  stroke: var(--text-muted);
+  stroke-width: 1.1;
+}
+
+.ch-box-nut,
+.ch-box-dot {
+  fill: var(--text);
+}
+
+.ch-box-mark {
+  stroke: var(--text);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.ch-box-finger {
+  fill: var(--surface);
+  font-family: var(--font-ui);
+  font-weight: 700;
+}
+
+.ch-box-fret {
+  fill: var(--text);
+  font-family: var(--font-ui);
+  font-weight: 600;
+}
+
+/* ---- The chart grid: four bars to a row ---- */
+
+.ch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 48em) {
+  .ch-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.ch-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  break-inside: avoid;
+}
+
+.ch-cell-bar {
+  color: var(--text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: 600;
+}
+
+.ch-cell-chords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ch-cell-chord {
+  display: flex;
+  flex: 1 1 4.5rem;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+}
+
+.ch-cell-symbol {
+  font-family: var(--type-h3-family);
+  font-size: var(--type-h3-size);
+  line-height: var(--type-h3-line);
+  font-weight: 700;
+}
+
+.ch-cell-chord .ch-frets {
+  font-size: var(--type-caption-size);
+}
+
+/* ---- Editor and typed entry ---- */
+
+.ch-editor,
+.ch-typed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ch-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-3);
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.ch-input[aria-invalid='true'] {
+  border-color: var(--danger);
+  border-width: 0.125rem;
+}
+
+.ch-input:focus-visible,
+.ch-title-input:focus-visible {
+  outline: 0.125rem solid var(--focus-ring);
+  outline-offset: 0.125rem;
+}
+
+.ch-textarea {
+  resize: vertical;
+}
+
+.ch-result {
+  margin: 0;
+  min-height: 1.5rem;
+  font-weight: var(--type-label-weight);
+}
+
+.ch-result[data-state='error'],
+.ch-note[data-state='error'] {
+  color: var(--danger);
+}
+
+.ch-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ch-suggest-label {
+  color: var(--text-muted);
+  font-size: var(--type-small-size);
+}
+
+.ch-editor-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.ch-spacer {
+  flex: 1;
+}
+
+.ch-guess {
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 0.25rem solid var(--brass);
+  background: var(--brass-wash);
+  color: var(--text);
+}
+
+.ch :focus-visible {
+  outline-color: var(--focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ch * {
+    scroll-behavior: auto;
+    transition: none;
+    animation: none;
+  }
+}
+
+:root[data-motion='reduced'] .ch * {
+  scroll-behavior: auto;
+  transition: none;
+  animation: none;
+}
+
+/* ---- Print: the chart grid, black on white, one or two pages ---- */
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: white;
+  }
+
+  .app-bar,
+  .app-tabs,
+  .app-skip-link,
+  .ch-bar,
+  .ch-controls,
+  .ch-title-input,
+  .ch-summary,
+  .ch-guess,
+  .ui-visually-hidden,
+  .ch-pagepane,
+  .ch-listpane,
+  [role='status'] {
+    display: none;
+  }
+
+  .app-main {
+    max-width: none;
+    padding: 0;
+  }
+
+  .ch {
+    --bg: white;
+    --surface: white;
+    --text: black;
+    --text-muted: black;
+    --border-strong: black;
+    gap: var(--space-2);
+    max-width: none;
+    padding: 0;
+    color: black;
+  }
+
+  .ch-print-title {
+    display: block;
+    font-size: var(--type-h2-size);
+  }
+
+  .ch-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .ch-cell {
+    padding: var(--space-1) var(--space-2);
+  }
+}

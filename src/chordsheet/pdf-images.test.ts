@@ -29,7 +29,10 @@ function pdfWith(spec: Spec = {}): Uint8Array {
   const bytes = parts.map((p) => (typeof p === 'string' ? Uint8Array.from(p, (c) => c.charCodeAt(0)) : p));
   const out = new Uint8Array(bytes.reduce((a, b) => a + b.length, 0));
   let o = 0;
-  for (const b of bytes) (out.set(b, o), (o += b.length));
+  for (const b of bytes) {
+    out.set(b, o);
+    o += b.length;
+  }
   return out;
 }
 

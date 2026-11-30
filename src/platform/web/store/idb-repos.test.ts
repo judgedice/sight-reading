@@ -1,11 +1,13 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
+import { openDB } from 'idb';
+import { createChartStore } from '../../../store/charts.ts';
 import { exportAll, importAll } from '../../../store/export-import.ts';
 import { KV_PERSIST_REQUESTED } from '../../../store/keys.ts';
 import { defaultAppSettings } from '../../../store/defaults.ts';
 import { acknowledgeStorageLoss, checkStorage, type InstallMirror } from '../../../store/storage-loss.ts';
-import { makeAttempt, makeCalibration, makeProfile, makeScore } from '../../../store/test-data.ts';
+import { makeAttempt, makeCalibration, makeProfile, makeScore, sampleChart } from '../../../store/test-data.ts';
 import { LocalStorageMirror } from './local-mirror.ts';
 import { openStore, type OpenedStore } from './idb-repos.ts';
 import { requestPersistOnce } from './persist.ts';
@@ -196,5 +198,49 @@ describe('persist', () => {
   it('is a no-op without the API and swallows a rejection', async () => {
     expect(await requestPersistOnce(s.kv, undefined)).toBeNull();
     expect(await requestPersistOnce(s.kv, { persist: async () => { throw new Error('no'); } })).toBe(false);
+  });
+});
+
+describe('Guitar chords page pictures (database version 2, PLAN R87)', () => {
+  it('stores a Blob per chart and returns it', async () => {
+    const blob = new Blob(['page bytes'], { type: 'image/jpeg' });
+    await s.pages.put('c1', blob);
+    const back = await s.pages.get('c1');
+    expect(back?.size).toBe(blob.size);
+    expect(back?.type).toBe('image/jpeg');
+    await s.pages.delete('c1');
+    expect(await s.pages.get('c1')).toBeUndefined();
+  });
+
+  it('clearAll (Delete all data and import) removes the pictures and the charts', async () => {
+    const charts = createChartStore(s.kv, s.pages);
+    await charts.save(sampleChart('c1'), new Blob(['x']));
+    expect(await charts.list()).toHaveLength(1);
+    await s.repos.clearAll();
+    expect(await charts.list()).toHaveLength(0);
+    expect(await s.pages.get('c1')).toBeUndefined();
+  });
+
+  it('upgrades a version 1 database without touching its data', async () => {
+    s.close();
+    globalThis.indexedDB = new IDBFactory();
+    // A version 1 database as the shipped app left it: four stores, one setting.
+    const v1 = await openDB('old', 1, {
+      upgrade(db) {
+        db.createObjectStore('profile', { keyPath: 'id' });
+        const a = db.createObjectStore('attempts', { keyPath: 'id' });
+        a.createIndex('byTime', 'createdAt');
+        a.createIndex('byExcerpt', 'excerptId');
+        a.createIndex('byInstrument', 'instrumentId');
+        db.createObjectStore('calibrations', { keyPath: 'routeKey' });
+        db.createObjectStore('kv');
+      },
+    });
+    await v1.put('kv', 'kept', 'some-key');
+    v1.close();
+    s = await openStore('old');
+    expect(await s.kv.get('some-key')).toBe('kept');
+    await s.pages.put('c1', new Blob(['x']));
+    expect(await s.pages.get('c1')).toBeDefined();
   });
 });

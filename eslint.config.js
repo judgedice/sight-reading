@@ -117,7 +117,7 @@ const allowedImports = {
   'platform-native': ['core', 'dsp', 'calibration', 'store', 'platform-shared'],
   notation: ['core', 'theory', 'instruments'],
   ui: ['core'],
-  app: ['session', 'notation', 'ui', 'store', 'core', 'instruments', 'chordsheet'],
+  app: ['session', 'notation', 'ui', 'store', 'core', 'instruments', 'chordsheet', 'guitar'],
   testkit: elementTypes.filter((t) => !['app', 'ui', 'notation', 'testkit'].includes(t)),
 };
 
@@ -257,6 +257,11 @@ export default tseslint.config(
         ...restrictedPropertyEntries.filter((e) => !(e.property === 'performance')),
       ],
     },
+  },
+  // The page-reader worker times its own stages with the worker's clock; nothing else in chordsheet/ may.
+  {
+    files: ['**/src/chordsheet/reader.worker.ts'],
+    rules: { 'no-restricted-globals': 'off', 'no-restricted-properties': 'off' },
   },
   // 05 W10: no oscillator in the metronome module (applies even inside platform/web).
   {

@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { createPageReader, ReadCancelled, type WorkerLike } from './client.ts';
 import { paintPagePixels } from '../../tools/chordsheet/paint-pixels.ts';
 import { planPage } from '../../tools/chordsheet/page-plan.ts';
-import { basicGrammar } from './basic-grammar.ts';
+import { guitarGrammar } from './guitar-grammar.ts';
 import type { PageImage } from './types.ts';
 import { serveReader, type WorkerScopeLike } from './worker-core.ts';
 import type { FromWorker, ToWorker } from './worker-protocol.ts';
 
 /** An in-process worker: the real server on one end of a pair of queues, delivered asynchronously. */
-function fakeWorker(grammar = basicGrammar): { worker: WorkerLike; state: { terminated: number; created: number } } {
+function fakeWorker(grammar = guitarGrammar): { worker: WorkerLike; state: { terminated: number; created: number } } {
   const state = { terminated: 0, created: 0 };
   const inbound: ((e: { data: ToWorker }) => void)[] = [];
   const outbound: ((e: { data: FromWorker }) => void)[] = [];
@@ -86,10 +86,28 @@ describe('createPageReader', () => {
     reader.dispose();
   });
 
-  it('turns a worker failure into a rejected read', async () => {
-    const bad = { ...basicGrammar, suggest: () => { throw new Error('matcher failed'); } };
-    const reader = createPageReader({ createWorker: () => fakeWorker(bad).worker });
+  it('turns an error message from the worker into a rejected read', async () => {
+    let listener: ((e: { data: FromWorker }) => void) | undefined;
+    const worker: WorkerLike = {
+      postMessage: (m) => void queueMicrotask(() => listener?.({ data: { type: 'error', id: m.id, message: 'matcher failed' } })),
+      terminate: () => undefined,
+      addEventListener: ((type: string, l: never) => {
+        if (type === 'message') listener = l;
+      }) as WorkerLike['addEventListener'],
+    };
+    const reader = createPageReader({ createWorker: () => worker });
+    await expect(reader.read(pageOf(4))).rejects.toThrow('matcher failed');
+    // The reader is free again for the next page.
     await expect(reader.read(pageOf(4))).rejects.toThrow('matcher failed');
     reader.dispose();
+  });
+
+  it('the worker server answers a bad message with an error, not silence', async () => {
+    const sent: FromWorker[] = [];
+    let handler: ((e: { data: ToWorker }) => void) | undefined;
+    serveReader({ postMessage: (m) => void sent.push(m), addEventListener: (_t, l) => void (handler = l) }, guitarGrammar);
+    handler?.({ data: { type: 'read', id: 7, pageIndex: 0, width: 10, height: 10, gray: -1 as unknown as ArrayBuffer } });
+    expect(sent[0]).toEqual({ type: 'ready' });
+    expect(sent[1]).toMatchObject({ type: 'error', id: 7 });
   });
 });

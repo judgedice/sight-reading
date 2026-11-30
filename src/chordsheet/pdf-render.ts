@@ -4,7 +4,6 @@
  * Not wired: the JPEG 2000 and JBIG2 decoders (WebAssembly) and the standard font files, so a PDF that needs them renders
  * without those images or fonts. No network access happens here: the worker comes from the app's own assets.
  */
-/// <reference path="./assets.d.ts" />
 import { rgbaToGray } from './gray.ts';
 import type { PageImage } from './types.ts';
 
