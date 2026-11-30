@@ -16,7 +16,16 @@ Branch `claude/native-tauri`, started from `claude/modest-hopper-enh3o5` at `4b8
 ## In progress
 
 - Native app: waiting for the owner's first run on a Mac (`docs/native/TRY-ON-MAC.md`).
-- Guitar chords section (PLAN R87), requested 2026-11-30: senior engineer on `src/guitar/` (chord symbol parser, voicings, progression optimizer); mid-level engineer on `src/chordsheet/` (reading chord symbols from an uploaded page on the device). Next: the screen and navigation entry (route, page view with editable chord boxes, chord diagrams, swap shape), storage of saved charts, e2e in the browser and the shell, then verification and CI. The owner's sample page is copyrighted: never commit it or anything transcribed from it.
+- Guitar chords section (PLAN R87): built and verified here; waiting for the owner to try it.
+
+## Guitar chords (R87), state on 2026-11-30
+
+- Code: `src/guitar/` (symbols, voicings, optimizer; pure), `src/chordsheet/` (page reading in a worker; small glyph classifier, no wasm; pdf.js only as a fallback for PDFs that are not a single scan), `src/app/screens/chords/` (routes `#/chords`, `#/chords/:id`; own lazy chunk and copy catalogue), `src/store/charts.ts` (IndexedDB v2, `pages` Blob store; chart data in kv, in backups without page images), native print command `print_page`.
+- Verified here: 5151 unit tests, `pnpm test:e2e` 107 passed, `e2e/chordsheet` 9 passed (flag `E2E_CHORDSHEET`), shell scenario `chords` in `tools/native/e2e-linux.sh`, gates 194 of 195, initial chunk still 73.5 KB.
+- Reading accuracy: generated pages 88% exact and 94% in the top three (every wrong reading flagged); in the Linux shell 30 of 30 on the clean generated style; the owner's own sample page 33 of 33 with one extra flagged box, checked locally through the built app. That page guided layout fixes, so it is a best case. Bar positions are best effort.
+- The owner's sample is a page of a copyrighted book. It is not in the repository and must never be; fixtures are generated (`tools/chordsheet/make-fixture.ts`).
+- Not verified: macOS, iOS, Android; printing output on any system; phones narrower than 360 px; photos that are curved, keystoned or handwritten; fonts beyond those generated and the one real page.
+- Known limits: no custom fret entry for a chord (only the offered shapes); triads are voiced as 6, m7, 7sus; vector PDFs need Safari 17.4 or later on Apple systems; no left-handed mirror; the Credits screen does not yet list pdf.js (licence file is in `LICENSES/`).
 
 ## Final verification (commit `738a4dd`, Linux container)
 
