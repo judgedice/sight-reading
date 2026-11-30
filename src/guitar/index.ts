@@ -1,0 +1,17 @@
+/**
+ * `guitar/` public surface: chord symbols to optimised guitar fingerings. Pure: no DOM, no platform code.
+ *   symbol.ts     parseChordSymbol, formatChordSymbol, the token set
+ *   suggest.ts    fuzzy matcher for misread symbols
+ *   voicings.ts   generateVoicings (shells, guide tones, drop 2, drop 3)
+ *   fingering.ts  assignFingers
+ *   plan.ts       planFingerings (Viterbi over the progression) and its cost function
+ *   diagram.ts    chord-box model and text rendering
+ */
+export type * from './types.ts';
+export { CHORD_TOKENS, formatChordSymbol, isParseError, normaliseChordText, parseChordSymbol, spokenChordName, type ChordToken, type ChordTokenKind } from './symbol.ts';
+export { CONFUSIONS, misreadDistance, rankChordSymbols, suggestChordSymbols, SUGGEST_ROOTS, SUGGEST_SUFFIXES, type ChordSuggestion } from './suggest.ts';
+export { chordTones, DEGREES, type ChordTones, type DegreeInfo, type Substitute, type ToneStatus } from './tones.ts';
+export { assignFingers, type Fingering } from './fingering.ts';
+export { DEFAULT_FRET_COUNT, DEFAULT_MAX_SPAN, degreeNoteName, generateVoicings, STANDARD_TUNING, VOICING_FAMILIES, voicingId } from './voicings.ts';
+export { moveCost, planFingerings, PROFILES, shapeCost, type Profile } from './plan.ts';
+export { describePlan, describeVoicing, DIAGRAM_ROWS, fingerText, fretText, toChordDiagram } from './diagram.ts';

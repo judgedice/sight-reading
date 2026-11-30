@@ -9,6 +9,7 @@ import { beatsToScoreSeconds, beatsToTicks, makeMeter, ticksToBeats, ticksToScor
 import type { Meter } from '../../src/core/types.ts';
 import { FOLLOW_SCENARIOS } from './follow-scenarios.ts';
 import { GRADE_SCENARIOS } from './grade-scenarios.ts';
+import { GUITAR_SCENARIOS } from './guitar-scenarios.ts';
 
 export interface ScenarioResult {
   id: string;
@@ -74,6 +75,8 @@ for (let s = 1; s <= 4; s++) SCENARIOS.push({ id: `emitter-${s}`, run: () => emi
 SCENARIOS.push(...GRADE_SCENARIOS);
 // P10b: finalAlign over fixtures/follow (02 §4.9 case 15).
 SCENARIOS.push(...FOLLOW_SCENARIOS);
+// guitar/: chord parser, fuzzy matcher, voicings and the fingering planner.
+SCENARIOS.push(...GUITAR_SCENARIOS);
 
 /** Runs every scenario and returns the canonical JSON the byte-identity check compares. */
 export function runAll(): string {

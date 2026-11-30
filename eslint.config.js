@@ -81,6 +81,8 @@ const elementTypes = [
   'follow',
   'grade',
   'tips',
+  'guitar',
+  'chordsheet',
   'calibration',
   'store',
   'session',
@@ -104,6 +106,10 @@ const allowedImports = {
   follow: ['core', 'theory', 'rules'],
   grade: ['core', 'theory', 'rules'],
   tips: ['core'],
+  guitar: ['core', 'theory'],
+  // Page reading: browser-only pixel and worker code that talks to the chord grammar in guitar/. Not pure (it uses
+  // createImageBitmap and Worker), so it is not listed in tsconfig.core.json; the analysis files in it are DOM-free.
+  chordsheet: ['core', 'guitar'],
   store: ['core'],
   session: ['core', 'theory', 'instruments', 'rules', 'corpus', 'dsp', 'calibration', 'follow', 'grade', 'tips', 'store'],
   'platform-shared': ['core', 'dsp', 'calibration', 'store'],
@@ -111,7 +117,7 @@ const allowedImports = {
   'platform-native': ['core', 'dsp', 'calibration', 'store', 'platform-shared'],
   notation: ['core', 'theory', 'instruments'],
   ui: ['core'],
-  app: ['session', 'notation', 'ui', 'store', 'core', 'instruments'],
+  app: ['session', 'notation', 'ui', 'store', 'core', 'instruments', 'chordsheet'],
   testkit: elementTypes.filter((t) => !['app', 'ui', 'notation', 'testkit'].includes(t)),
 };
 
@@ -184,6 +190,8 @@ export default tseslint.config(
         { type: 'follow', pattern: '**/src/follow' },
         { type: 'grade', pattern: '**/src/grade' },
         { type: 'tips', pattern: '**/src/tips' },
+        { type: 'guitar', pattern: '**/src/guitar' },
+        { type: 'chordsheet', pattern: '**/src/chordsheet' },
         { type: 'calibration', pattern: '**/src/calibration' },
         { type: 'store', pattern: '**/src/store' },
         { type: 'session', pattern: '**/src/session' },

@@ -14,6 +14,7 @@
     "src/follow",
     "src/grade",
     "src/tips",
+    "src/guitar",
     "src/calibration",
     "src/store",
     "src/session"
