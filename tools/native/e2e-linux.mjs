@@ -422,7 +422,9 @@ async function dataScenario() {
 // recorded in every launch and none is allowed.
 async function chordsScenario() {
   const fixDir = join(workDir, 'chords-fixtures');
-  execFileSync('pnpm', ['exec', 'tsx', 'tools/native/make-chord-fixtures.ts', fixDir], { cwd: ROOT, stdio: ['ignore', 'inherit', 'inherit'] });
+  // The per-scenario XDG dirs are for the app's profile. The generator's browser lives in the machine's own cache.
+  const { XDG_CACHE_HOME: _c, XDG_DATA_HOME: _d, XDG_CONFIG_HOME: _g, ...genEnv } = process.env;
+  execFileSync('pnpm', ['exec', 'tsx', 'tools/native/make-chord-fixtures.ts', fixDir], { cwd: ROOT, env: genEnv, stdio: ['ignore', 'inherit', 'inherit'] });
   const truthFile = join(fixDir, 'truth.json');
   const fixture = JSON.parse(readFileSync(truthFile, 'utf8'));
   const SYMBOLS = fixture.truth.length;
