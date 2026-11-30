@@ -15,7 +15,8 @@ Branch `claude/native-tauri`, started from `claude/modest-hopper-enh3o5` at `4b8
 
 ## In progress
 
-Nothing. Waiting for the owner's first run on a Mac (`docs/native/TRY-ON-MAC.md`).
+- Native app: waiting for the owner's first run on a Mac (`docs/native/TRY-ON-MAC.md`).
+- Guitar chords section (PLAN R87), requested 2026-11-30: senior engineer on `src/guitar/` (chord symbol parser, voicings, progression optimizer); mid-level engineer on `src/chordsheet/` (reading chord symbols from an uploaded page on the device). Next: the screen and navigation entry (route, page view with editable chord boxes, chord diagrams, swap shape), storage of saved charts, e2e in the browser and the shell, then verification and CI. The owner's sample page is copyrighted: never commit it or anything transcribed from it.
 
 ## Final verification (commit `738a4dd`, Linux container)
 

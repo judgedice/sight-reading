@@ -171,6 +171,12 @@ A native build is developed on its own branch. Design: `docs/native/AUDIO-DESIGN
 85. **`PlatformKind` gains `'desktop'` and `'android'`.** Additive: stored records with `'web'` or `'ios'` stay valid. The native shell reports `'desktop'`, `'ios'` or `'android'`.
 86. **Ranked rules are unchanged on native; the loopback floor is lower.** A ranked try still needs a stored, measured calibration for its route (rulings 16 and 17 as written). Reported latency never ranks. On native the route key is built from device ids, rate and buffer sizes, so one measurement lasts; a stored record is marked stale when the reported latency moves by more than 2 ms. The native composition passes `calibration.loopback.minRtlMs` as 3 ms (15 ms on web), because native routes can measure below 15 ms. Status: the 3 ms floor is the build's choice, owner to confirm after the first measurements on real hardware.
 
+## Guitar chords (R87)
+
+The owner asked to upload lead sheets and see optimized guitar fingerings for the chords, as its own section of the app.
+
+87. **Guitar chords is a separate section, fed by the player's own pages.** A new entry in the navigation opens it. The player uploads a PDF or a photo of a lead sheet; the app reads the chord symbols on the device as well as it can and shows them as an editable list over the page ("read, then I correct": the owner's choice; no online reader, nothing is uploaded). For the chord list it shows fretboard diagrams with fingerings chosen for the whole progression: compact 3 and 4 note jazz comping shapes on the middle strings, picked so the hand moves as little as possible from chord to chord (the owner's choice), with other shapes offered per chord. Uploaded pages are the player's own material: they stay on the device, are never part of the corpus (rulings 4 and 25 are about served excerpts and are unchanged), and no uploaded page or anything transcribed from one is committed to the repository; tests use generated pages. The section has no microphone, score, XP or rank. Code: `src/guitar/` (symbols, voicings, optimizer, pure) and `src/chordsheet/` (page reading). Built on the native branch as shared code, so it runs in the web build and in the shell.
+
 ## What the owner should know
 
 - Early, late, and wrong-note marks appear within about 150 ms of the note. Sharp and flat marks appear about 260 to 350 ms after the note starts, because pitch needs roughly 100 ms of steady tone after the attack before it can be measured to the cent.
