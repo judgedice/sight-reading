@@ -29,6 +29,7 @@
     "allow-save-file",
     "allow-open-licence",
     "allow-keep-awake",
+    "allow-print-page",
     {
       "identifier": "opener:allow-open-url",
       "allow": [

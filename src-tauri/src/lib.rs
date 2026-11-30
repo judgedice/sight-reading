@@ -59,6 +59,7 @@ pub fn run() {
             files::save_file,
             files::open_licence,
             files::keep_awake,
+            files::print_page,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Sightread");

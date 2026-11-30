@@ -39,14 +39,42 @@ export function sniffKind(head: Uint8Array): Kind {
 
 const MIME: Record<Kind, string> = { pdf: 'application/pdf', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', unknown: '' };
 
-/** Decodes an image file to a page; `source` says where the bytes came from. */
-export async function decodePageImage(blob: Blob, index: number, source: PageImage['source'], maxLongSide: number): Promise<PageImage> {
-  let bitmap: ImageBitmap;
+interface Decoded {
+  readonly source: CanvasImageSource;
+  readonly width: number;
+  readonly height: number;
+  release(): void;
+}
+
+/**
+ * The picture's pixels with the photo's orientation applied. `createImageBitmap` first; an engine that refuses it or its
+ * `from-image` option (WebKit before version 17, which iOS 15 and 16 still run) gets the picture element instead, which
+ * applies the orientation itself. Rejects with LoadPageError.
+ */
+async function decodeImage(blob: Blob): Promise<Decoded> {
   try {
-    bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+    const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+    return { source: bitmap, width: bitmap.width, height: bitmap.height, release: () => bitmap.close() };
+  } catch {
+    // fall through to the picture element
+  }
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    if (img.naturalWidth < 1 || img.naturalHeight < 1) throw new Error('empty picture');
+    return { source: img, width: img.naturalWidth, height: img.naturalHeight, release: () => undefined };
   } catch {
     throw new LoadPageError('decode-failed', 'This browser could not read that picture.');
+  } finally {
+    URL.revokeObjectURL(url);
   }
+}
+
+/** Decodes an image file to a page; `source` says where the bytes came from. */
+export async function decodePageImage(blob: Blob, index: number, source: PageImage['source'], maxLongSide: number): Promise<PageImage> {
+  const bitmap = await decodeImage(blob);
   const scale = Math.min(1, maxLongSide / Math.max(bitmap.width, bitmap.height));
   const width = Math.max(1, Math.round(bitmap.width * scale));
   const height = Math.max(1, Math.round(bitmap.height * scale));
@@ -57,8 +85,8 @@ export async function decodePageImage(blob: Blob, index: number, source: PageIma
   if (!ctx) throw new LoadPageError('decode-failed', 'No 2D canvas to read the picture.');
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, width, height);
-  ctx.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
+  ctx.drawImage(bitmap.source, 0, 0, width, height);
+  bitmap.release();
   const gray = { width, height, data: rgbaToGray(ctx.getImageData(0, 0, width, height).data, width, height) };
   // The original file can be shown as it is when nothing was scaled (the browser applies the same photo orientation).
   const display =

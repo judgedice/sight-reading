@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createChartStore, memoryPages } from '../../../store/charts.ts';
 import { MemoryKv } from '../../../store/test-data.ts';
+import { setNativePagePrinter } from '../../../ui/print-page.ts';
 import { act, click, mount, type Mounted } from '../../../ui/primitives/test-render.ts';
 import { RouterProvider, type LocationSource } from '../../router.tsx';
 import { routeTable } from '../../routes.tsx';
@@ -22,6 +23,8 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
+  setNativePagePrinter(null);
+  vi.restoreAllMocks();
   current?.unmount();
   current = null;
   nav.mockReset();
@@ -325,6 +328,38 @@ describe('chart', () => {
     expect(document.querySelectorAll('[data-testid=chart-cell]')).toHaveLength(4);
     expect(document.querySelectorAll('[data-testid=chart-chord] svg')).toHaveLength(7);
     expect(q('.ch-print-title').textContent).toBe('Seed, guitar chords');
+  });
+
+  it('Print is window.print() on the web, and in the shell the engine prints the grid, shown first and kept until the player touches the page', async () => {
+    const { svc, charts } = setup();
+    await seedChart(charts, 'Eø A7 | C-7 F7');
+    await render(svc, <ChartScreen id="c1" />);
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    click(byText('button', 'Print the chart'));
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('page');
+
+    const seen: (string | null)[] = [];
+    setNativePagePrinter(async () => {
+      seen.push(q('[data-testid=screen-chords-chart]').getAttribute('data-view'));
+    });
+    click(byText('button', 'Print the chart'));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 60));
+    });
+    expect(seen).toEqual(['chart']);
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('chart');
+    act(() => void window.dispatchEvent(new Event('pointerdown')));
+    expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('page');
+
+    // An engine that cannot print (mobile) falls back to the webview's own.
+    setNativePagePrinter(() => Promise.reject(new Error('not-available')));
+    click(byText('button', 'Print the chart'));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 60));
+    });
+    expect(print).toHaveBeenCalledTimes(2);
   });
 
   it('says so when the chart is not on this device', async () => {

@@ -46,7 +46,9 @@ jobs:
           name: smoke-linux
           path: tools/native/artifacts/*.png
           if-no-files-found: warn
-      - name: End-to-end test (real UI on the fake audio device)
+      # The chords scenario draws its generated lead-sheet pages (tools/chordsheet) in Chromium.
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: End-to-end test (real UI on the fake audio device; every scenario: main, timing, data, chords)
         run: pnpm native:e2e:linux
       - uses: actions/upload-artifact@v4
         if: failure()

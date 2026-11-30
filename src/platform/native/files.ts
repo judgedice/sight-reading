@@ -4,12 +4,15 @@
  * - `createNativeFileSaver`: the saver the save seam (`core/save-file.ts`) uses inside the shell. The engine shows the
  *   system save dialog and writes the file; the page never names a path. Mobile answers `not-available`, which
  *   rejects like any failed save, so the screens show their export failure.
+ * - `createNativePagePrinter`: the printer the print seam (`ui/print-page.ts`) uses inside the shell. `window.print()` does
+ *   nothing in WKWebView, so the engine opens the system print dialog (desktop; mobile answers `not-available`).
  * - `NativeWakeLock`: `navigator.wakeLock` is missing in WKWebView and WebKitGTK, so the keep-awake controller gets a
  *   wake lock that asks the engine (an OS sleep assertion on desktop, the screen flag on mobile).
  * - `classifyLink` and `installLinkHandler`: a webview ignores `target=_blank`. http(s) links to other origins open in the
  *   system browser (the capability allows only http and https); the licence texts of the bundle open in a window of
  *   their own (desktop).
  */
+import type { PagePrinter } from '../../core/print-page.ts';
 import type { SaveOutcome } from '../../core/save-file.ts';
 import type { Invoke } from './files-ipc.ts';
 
@@ -45,6 +48,13 @@ export function createNativeFileSaver(invoke: Invoke): (name: string, data: stri
     const reply = await invoke('save_file', encodeSaveRequest(name, mime, data));
     if (reply === 'saved' || reply === 'cancelled') return reply;
     throw new Error(`save_file: unexpected reply ${JSON.stringify(reply)}`);
+  };
+}
+
+/** The printer of the print seam over the engine's `print_page`. Rejects when the engine cannot print. */
+export function createNativePagePrinter(invoke: Invoke): PagePrinter {
+  return async () => {
+    await invoke('print_page');
   };
 }
 

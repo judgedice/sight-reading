@@ -6,6 +6,9 @@
 //           one synthetic try to the results screen, Listen with a sampled instrument, the three metronome previews.
 //   timing  onboarding with the hear stage skipped and calibration at another loop delay, with the engine pre-check switched
 //           off through the end-to-end hook (`window.__sr.native.precheckDisabled`), so the standard profile plays.
+//   data    storage across relaunches, backup export through the native save command, delete all, import, links, keep-awake.
+//   chords  the Guitar chords section: typed chords, generated pages (PNG, JPEG, PDF with one image, PDF with text through
+//           pdf.js) read in the worker, kept across a relaunch, print, delete. Prints the read accuracy and timings.
 //
 // Both assert the kv latency record `native:latency:<routeKey>` after calibration (profile `native-short` in main,
 // `standard` in timing) and report each calibration run's duration in seconds (R.measurements.calibrationSeconds).
@@ -13,7 +16,7 @@
 // Usage: node tools/native/e2e-linux.mjs <binary> <artifact dir> <work dir> <scenario> <loop ms> [expected loop ms]
 // The app must have been started with SR_AUDIO_DEVICE=fake SR_E2E_HOOKS=1 SR_E2E_SEED=<n> SR_FAKE_LOOP_MS=<loop ms> (the shell
 // script does this). Writes <artifact dir>/e2e-<scenario>.json and screenshots; exits 1 when a check fails.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -154,6 +157,51 @@ async function finish(failure) {
   log(`E2E ${scenario} PASSED`);
 }
 
+/** A WebDriver session with its helpers (S sync script, A async script, inv, pg page body, wf wait, btn click, shotAs screenshot); `tag` names it in messages and files. */
+function bind(id, tag) {
+  const S = (script, args = []) => wd('POST', `/session/${id}/execute/sync`, { script, args });
+  const A = (script, args = []) => wd('POST', `/session/${id}/execute/async`, { script, args });
+  const inv = (cmd, args = {}) =>
+    A(`const done = arguments[arguments.length - 1]; window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1]).then((v) => done({ ok: true, v }), (e) => done({ ok: false, e: String(e) }));`, [cmd, args]);
+  const pg = (body, args = []) =>
+    A(`const done = arguments[arguments.length - 1]; const args = arguments; (async () => { const sr = window.__sr; ${body} })().then((v) => done({ ok: true, v }), (e) => done({ ok: false, e: String((e && e.stack) || e) }));`, args).then((r) => {
+      if (!r.ok) throw new Error(`page: ${r.e}`);
+      return r.v;
+    });
+  const wf = async (expr, what, timeoutMs = 30000) => {
+    const t0 = Date.now();
+    for (;;) {
+      const v = await S(`try { return (${expr}) || false; } catch (e) { return false; }`);
+      if (v) return v;
+      if (Date.now() - t0 > timeoutMs) throw new Error(`[${tag}] timeout (${timeoutMs} ms) waiting for ${what}; page: ${JSON.stringify(await S(`return { url: location.href, text: document.body.innerText.slice(0, 300) };`).catch(() => null))}`);
+      await sleep(150);
+    }
+  };
+  const btn = async (name, { scope = 'body', timeoutMs = 30000, radio = false } = {}) => {
+    const script = `
+      const [name, scope, radio] = arguments;
+      const root = document.querySelector(scope);
+      if (!root) return false;
+      const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim();
+      const sel = radio ? '[role=radio], input[type=radio], button' : 'button, [role=button]';
+      const el = [...root.querySelectorAll(sel)].find((b) => (norm(b.getAttribute('aria-label')) === name || norm(b.textContent) === name || norm(b.textContent).startsWith(name + ' ') || (radio && norm(b.textContent).startsWith(name))) && !b.disabled && b.getAttribute('aria-disabled') !== 'true');
+      if (!el) return false;
+      el.click();
+      return true;`;
+    const t0 = Date.now();
+    for (;;) {
+      if (await S(script, [name, scope, radio])) return;
+      if (Date.now() - t0 > timeoutMs) throw new Error(`[${tag}] no enabled button "${name}"; page: ${JSON.stringify(await S(`return document.body.innerText.slice(0, 300);`).catch(() => null))}`);
+      await sleep(150);
+    }
+  };
+  const shotAs = async (name) => {
+    const file = join(outDir, `${scenario}-${tag}-${name}.png`);
+    writeFileSync(file, Buffer.from(await wd('GET', `/session/${id}/screenshot`), 'base64'));
+  };
+  return { id, S, A, inv, pg, wf, btn, shotAs };
+}
+
 // ---- scenario `data`: export, import, storage, links, keep-awake (the shell's non-audio services) ------------------------
 // Three starts of the app on one profile (the XDG directories of the shell script): onboarding and facts, then a relaunch
 // that must find everything again, exports a backup through the UI, and deletes all data; a last start imports the backup.
@@ -163,50 +211,6 @@ async function dataScenario() {
   const saveDir = process.env.SR_E2E_SAVE_DIR;
   if (!saveDir) throw new Error('the data scenario needs SR_E2E_SAVE_DIR (e2e-linux.sh sets it)');
   const stable = (v) => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
-
-  function bind(id, tag) {
-    const S = (script, args = []) => wd('POST', `/session/${id}/execute/sync`, { script, args });
-    const A = (script, args = []) => wd('POST', `/session/${id}/execute/async`, { script, args });
-    const inv = (cmd, args = {}) =>
-      A(`const done = arguments[arguments.length - 1]; window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1]).then((v) => done({ ok: true, v }), (e) => done({ ok: false, e: String(e) }));`, [cmd, args]);
-    const pg = (body, args = []) =>
-      A(`const done = arguments[arguments.length - 1]; const args = arguments; (async () => { const sr = window.__sr; ${body} })().then((v) => done({ ok: true, v }), (e) => done({ ok: false, e: String((e && e.stack) || e) }));`, args).then((r) => {
-        if (!r.ok) throw new Error(`page: ${r.e}`);
-        return r.v;
-      });
-    const wf = async (expr, what, timeoutMs = 30000) => {
-      const t0 = Date.now();
-      for (;;) {
-        const v = await S(`try { return (${expr}) || false; } catch (e) { return false; }`);
-        if (v) return v;
-        if (Date.now() - t0 > timeoutMs) throw new Error(`[${tag}] timeout (${timeoutMs} ms) waiting for ${what}; page: ${JSON.stringify(await S(`return { url: location.href, text: document.body.innerText.slice(0, 300) };`).catch(() => null))}`);
-        await sleep(150);
-      }
-    };
-    const btn = async (name, { scope = 'body', timeoutMs = 30000, radio = false } = {}) => {
-      const script = `
-        const [name, scope, radio] = arguments;
-        const root = document.querySelector(scope);
-        if (!root) return false;
-        const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim();
-        const sel = radio ? '[role=radio], input[type=radio], button' : 'button, [role=button]';
-        const el = [...root.querySelectorAll(sel)].find((b) => (norm(b.getAttribute('aria-label')) === name || norm(b.textContent) === name || norm(b.textContent).startsWith(name + ' ') || (radio && norm(b.textContent).startsWith(name))) && !b.disabled && b.getAttribute('aria-disabled') !== 'true');
-        if (!el) return false;
-        el.click();
-        return true;`;
-      const t0 = Date.now();
-      for (;;) {
-        if (await S(script, [name, scope, radio])) return;
-        if (Date.now() - t0 > timeoutMs) throw new Error(`[${tag}] no enabled button "${name}"; page: ${JSON.stringify(await S(`return document.body.innerText.slice(0, 300);`).catch(() => null))}`);
-        await sleep(150);
-      }
-    };
-    const shotAs = async (name) => {
-      const file = join(outDir, `${scenario}-${tag}-${name}.png`);
-      writeFileSync(file, Buffer.from(await wd('GET', `/session/${id}/screenshot`), 'base64'));
-    };
-    return { id, S, A, inv, pg, wf, btn, shotAs };
-  }
 
   async function start(tag, session) {
     const id = session ?? (await wd('POST', '/session', { capabilities: { alwaysMatch: { 'tauri:options': { application: app } } } })).sessionId;
@@ -409,7 +413,275 @@ async function dataScenario() {
   await wd('DELETE', `/session/${s.id}`).catch(() => undefined);
 }
 
+// ---- scenario `chords`: the Guitar chords section (PLAN R87) inside the shell ------------------------------------------------
+// Launch 1: onboarding (microphone declined), the section from the navigation, "Type the chords instead", then generated
+// pages (tools/native/make-chord-fixtures.ts, nothing from a real sheet) uploaded through the file input as PNG, JPEG, a
+// one-image PDF and a text PDF (pdf.js fallback); each must read, show its picture and box its symbols, and the read is scored
+// against the generator's truth. Launch 2 (a relaunch on the same profile): charts and page pictures are still there; print is
+// probed; every chart is deleted. Page errors, unhandled rejections, console.error, worker errors and CSP violations are
+// recorded in every launch and none is allowed.
+async function chordsScenario() {
+  const fixDir = join(workDir, 'chords-fixtures');
+  execFileSync('pnpm', ['exec', 'tsx', 'tools/native/make-chord-fixtures.ts', fixDir], { cwd: ROOT, stdio: ['ignore', 'inherit', 'inherit'] });
+  const truthFile = join(fixDir, 'truth.json');
+  const fixture = JSON.parse(readFileSync(truthFile, 'utf8'));
+  const SYMBOLS = fixture.truth.length;
+  const PROGRESSION = 'Em7b5 A7 Cm7 F7 Fm7 Bb7 Ebmaj7';
+
+  const WATCH = `
+    if (!window.__e2e) {
+      window.__e2e = { errors: [] };
+      const E = window.__e2e.errors;
+      window.addEventListener('error', (e) => E.push('error: ' + e.message));
+      window.addEventListener('unhandledrejection', (e) => E.push('rejection: ' + ((e.reason && (e.reason.stack || e.reason.message)) || e.reason)));
+      document.addEventListener('securitypolicyviolation', (e) => E.push('csp: ' + e.violatedDirective + ' ' + e.blockedURI));
+      const ce = console.error.bind(console);
+      console.error = (...a) => { E.push('console.error: ' + a.map(String).join(' ')); ce(...a); };
+      const W = window.Worker;
+      window.Worker = function (url, opts) {
+        const w = new W(url, opts);
+        w.addEventListener('error', (e) => E.push('worker error: ' + e.message + ' ' + e.filename));
+        w.addEventListener('messageerror', () => E.push('worker messageerror'));
+        return w;
+      };
+      window.Worker.prototype = W.prototype;
+    }`;
+
+  async function start(tag, session) {
+    const id = session ?? (await wd('POST', '/session', { capabilities: { alwaysMatch: { 'tauri:options': { application: app } } } })).sessionId;
+    const s = bind(id, tag);
+    await s.wf(`${testid('screen-welcome')} || ${testid('screen-home')} || ${testid('boot-error')}`, 'the first screen', 60000);
+    check(!(await s.S(`return !!${testid('boot-error')}`)), `[${tag}] the app booted without a boot error`);
+    await s.wf('window.__sr', 'window.__sr (SR_E2E_HOOKS=1)', 10000);
+    await s.S(WATCH);
+    return s;
+  }
+  const errorsOf = (s) => s.S(`return window.__e2e ? window.__e2e.errors : ['watcher missing']`);
+  async function quit(s) {
+    await wd('DELETE', `/session/${s.id}`).catch(() => undefined);
+    await sleep(2500); // the webview flushes IndexedDB and localStorage as the process ends
+  }
+  // A picture of the whole X display (ImageMagick `import`, when present): shows a native print dialog, which WebDriver cannot see.
+  const rootShot = async (name) => {
+    try {
+      const file = join(outDir, `${scenario}-root-${name}.png`);
+      execFileSync('import', ['-window', 'root', file], { stdio: 'ignore', timeout: 15000 });
+      return file;
+    } catch {
+      return null;
+    }
+  };
+  const goHash = (s, hash) => s.S(`location.hash = arguments[0];`, [hash]);
+  const chartId = (s) => s.S(`const m = /^#\\/chords\\/([^/?]+)/.exec(location.hash); return m ? decodeURIComponent(m[1]) : null;`);
+  const fileInput = async (s, path) => {
+    const el = Object.values(await wd('POST', `/session/${s.id}/element`, { using: 'css selector', value: '[data-testid="chords-file"]' }))[0];
+    await wd('POST', `/session/${s.id}/element/${el}/value`, { text: path });
+  };
+  const sheetState = (s) =>
+    s.S(`const img = document.querySelector('.ch-sheet-img'); return { boxes: document.querySelectorAll('[data-testid="page-box"]').length, img: img ? { complete: img.complete, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight, src: img.src.slice(0, 20) } : null };`);
+
+  // ---- launch 1 -------------------------------------------------------------------------------------------------------------
+  let s = await start('1', sid);
+  const facts = await s.pg(`
+    const probe = {};
+    probe.ua = navigator.userAgent;
+    probe.createImageBitmap = typeof createImageBitmap;
+    probe.offscreenCanvas = typeof OffscreenCanvas;
+    probe.imageDecoder = typeof ImageDecoder;
+    probe.promiseWithResolvers = typeof Promise.withResolvers;
+    try { const b = new Blob([new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0,31,21,196,137,0,0,0,13,73,68,65,84,120,156,99,248,15,4,0,9,251,3,253,227,85,242,156,0,0,0,0,73,69,78,68,174,66,96,130])], { type: 'image/png' });
+      const bm = await createImageBitmap(b, { imageOrientation: 'from-image' }); probe.bitmapFromImage = bm.width + 'x' + bm.height; bm.close(); } catch (e) { probe.bitmapFromImage = 'throws: ' + e; }
+    try { const w = new Worker(URL.createObjectURL(new Blob(['postMessage(typeof OffscreenCanvas + "," + typeof createImageBitmap)'], { type: 'text/javascript' })), { type: 'module' });
+      probe.blobModuleWorker = await new Promise((res) => { w.onmessage = (e) => res(e.data); w.onerror = (e) => res('error: ' + e.message); setTimeout(() => res('timeout'), 4000); }); w.terminate(); } catch (e) { probe.blobModuleWorker = 'throws: ' + e; }
+    try { const db = await new Promise((res, rej) => { const r = indexedDB.open('sr-probe', 1); r.onupgradeneeded = () => r.result.createObjectStore('b'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+      const data = new Blob([new Uint8Array(300000).fill(7)], { type: 'image/png' });
+      await new Promise((res, rej) => { const t = db.transaction('b', 'readwrite'); t.objectStore('b').put(data, 'k'); t.oncomplete = res; t.onerror = () => rej(t.error); });
+      const back = await new Promise((res, rej) => { const r = db.transaction('b').objectStore('b').get('k'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+      probe.idbBlob = back instanceof Blob ? 'Blob ' + back.size + ' ' + back.type : String(typeof back); db.close(); indexedDB.deleteDatabase('sr-probe'); } catch (e) { probe.idbBlob = 'throws: ' + e; }
+    return probe;`);
+  R.measurements.webview = facts;
+  log(`     webview: ${facts.ua}`);
+  log(`     createImageBitmap ${facts.createImageBitmap} (from-image ${facts.bitmapFromImage}), OffscreenCanvas ${facts.offscreenCanvas}, blob module worker ${JSON.stringify(facts.blobModuleWorker)}, IndexedDB Blob ${facts.idbBlob}`);
+
+  // Onboarding without the microphone.
+  await s.btn('Get started');
+  await s.wf(testid('ob-instrument'), 'the instrument step');
+  await s.btn('Flute', { radio: true });
+  await sleep(300);
+  await s.btn('Next: sound check');
+  await s.wf(testid('ob-mic'), 'the microphone stage');
+  await s.btn('Not now');
+  await s.wf(testid('ob-ready'), 'the Ready step');
+  await s.btn('Go to Home');
+  await s.wf(testid('screen-home'), 'Home', 20000);
+
+  // The entry sits in the navigation and opens its own section.
+  const navLabels = await s.S(`return [...document.querySelectorAll('nav[aria-label="Sightread"] a')].map((a) => a.textContent.trim());`);
+  check(JSON.stringify(navLabels) === JSON.stringify(['Home', 'Progress', 'History', 'Guitar chords']), `the navigation lists the section (${JSON.stringify(navLabels)})`);
+  await s.S(`[...document.querySelectorAll('nav[aria-label="Sightread"] a')].find((a) => a.textContent.trim() === 'Guitar chords').click();`);
+  await s.wf(`${testid('screen-chords')} && location.hash === '#/chords'`, 'the Guitar chords section', 15000);
+  check(await s.S(`return document.querySelector('h1')?.textContent.trim() === 'Guitar chords' && document.querySelector('nav[aria-label="Sightread"] a[aria-current="page"]')?.textContent.trim() === 'Guitar chords';`), 'the section opens with its heading and the navigation entry is current');
+  await s.shotAs('list');
+
+  // Typed progression: seven diagrams with the expected symbols.
+  const typedT0 = Date.now();
+  await s.btn('Type the chords instead');
+  await s.wf(`/^#\\/chords\\/.+/.test(location.hash) && document.querySelector('textarea')`, 'the typed entry', 15000);
+  await s.S(`const el = document.querySelector('textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, arguments[0]); el.dispatchEvent(new Event('input', { bubbles: true }));`, [PROGRESSION]);
+  await s.wf(`/7 chords ready/.test(document.body.innerText)`, '"7 chords ready"', 10000);
+  await s.btn('Add these chords');
+  await s.wf(`document.querySelectorAll('[data-testid="chord-row"]').length === 7 && document.querySelectorAll('[data-testid="chord-row"] svg.ch-box').length === 7`, 'seven chord rows with a diagram each', 20000);
+  const symbols = await s.S(`return [...document.querySelectorAll('[data-testid="chord-symbol"]')].map((e) => e.textContent.trim());`);
+  check(JSON.stringify(symbols) === JSON.stringify(['Eø', 'A7', 'C-7', 'F7', 'F-7', 'B♭7', 'E♭Δ']), `seven diagrams with the expected symbols (${symbols.join(' ')})`);
+  const typedId = await chartId(s);
+  R.measurements.typedMs = Date.now() - typedT0;
+  await s.shotAs('typed');
+
+  // Generated pages through the file input.
+  const uploads = {};
+  const uploaded = [{ name: 'png', file: 'page.png' }, { name: 'jpeg', file: 'page.jpg' }, { name: 'pdf-image', file: 'page-image.pdf' }];
+  for (const up of uploaded) {
+    await goHash(s, '#/chords');
+    await s.wf(`${testid('chords-file')}`, `the file input (${up.name})`, 15000);
+    const before = await chartId(s);
+    const t0 = Date.now();
+    await fileInput(s, join(fixDir, up.file));
+    await s.wf(`/^#\\/chords\\/.+/.test(location.hash)`, `reading ${up.file} to end on a chart`, 120000);
+    const readMs = Date.now() - t0;
+    await s.wf(`document.querySelectorAll('[data-testid="page-box"]').length > 0`, `boxes over the page (${up.name})`, 20000);
+    await s.wf(`(() => { const i = document.querySelector('.ch-sheet-img'); return i && i.complete && i.naturalWidth > 0; })()`, `the page picture (${up.name})`, 20000);
+    const id = await chartId(s);
+    const st = await sheetState(s);
+    const docFile = join(workDir, `chart-${up.name}.json`);
+    writeFileSync(docFile, JSON.stringify(await s.pg(`return await sr.kv.get('chords:' + arguments[0]);`, [id])));
+    const score = JSON.parse(execFileSync('pnpm', ['exec', 'tsx', 'tools/native/score-chords.ts', docFile, truthFile], { cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'] }).toString());
+    uploads[up.name] = { id, readMs, boxesShown: st.boxes, image: st.img, ...score };
+    log(`     ${up.name}: chart after ${readMs} ms; ${score.found}/${score.total} found, ${score.exact} exact (${Math.round(score.exactShare * 100)}%), ${score.boxes} boxes (${score.extra} extra); picture ${st.img.naturalWidth}x${st.img.naturalHeight}`);
+    check(id !== before && id !== null, `${up.name}: reading finished on a new chart`);
+    check(score.reading === 'done', `${up.name}: the chart's reading is done (${score.reading})`);
+    check(st.boxes >= Math.floor(SYMBOLS * 0.8), `${up.name}: boxes over the page (${st.boxes} of ${SYMBOLS} symbols)`);
+    check(score.exact >= Math.ceil(SYMBOLS * 0.8), `${up.name}: at least 80% of the symbols read exactly (${score.exact}/${SYMBOLS})`);
+    check(st.img.naturalWidth > 0 && st.img.naturalHeight > 0, `${up.name}: the page picture is visible (${st.img.naturalWidth}x${st.img.naturalHeight})`);
+    await s.shotAs(`page-${up.name}`);
+  }
+  // A PDF with text and no picture: only pdf.js can draw it. Either the chart opens with its picture, or the existing message for a PDF that could not be opened shows.
+  await goHash(s, '#/chords');
+  await s.wf(testid('chords-file'), 'the file input (text PDF)', 15000);
+  const tPdf = Date.now();
+  await fileInput(s, join(fixDir, 'page-text.pdf'));
+  await s.wf(`/^#\\/chords\\/.+/.test(location.hash) || document.querySelector('.ch-error')`, 'the text PDF to open or fail', 120000);
+  const pdfMs = Date.now() - tPdf;
+  const pdfOutcome = await s.S(`return { hash: location.hash, error: document.querySelector('.ch-error')?.textContent ?? null };`);
+  if (pdfOutcome.error === null) {
+    await s.wf(`(() => { const i = document.querySelector('.ch-sheet-img'); return i && i.complete && i.naturalWidth > 0; })()`, 'the rendered PDF page picture', 20000);
+    const st = await sheetState(s);
+    const id = await chartId(s);
+    const doc = await s.pg(`return await sr.kv.get('chords:' + arguments[0]);`, [id]);
+    uploads['pdf-text'] = { id, readMs: pdfMs, image: st.img, reading: doc.reading, boxes: doc.chords.length };
+    log(`     text PDF (pdf.js): chart after ${pdfMs} ms, picture ${st.img.naturalWidth}x${st.img.naturalHeight}, reading ${doc.reading}, ${doc.chords.length} boxes`);
+    check(st.img.naturalWidth > 0 && doc.reading !== 'failed', `the text PDF is rendered by pdf.js and its page is shown (${st.img.naturalWidth}x${st.img.naturalHeight}, reading ${doc.reading})`);
+    await s.shotAs('page-pdf-text');
+  } else {
+    uploads['pdf-text'] = { failed: pdfOutcome.error };
+    log(`     text PDF (pdf.js): FAILED with the message "${pdfOutcome.error}" after ${pdfMs} ms`);
+    check(false, `the text PDF opens through pdf.js (message shown: "${pdfOutcome.error}")`);
+    await s.shotAs('page-pdf-text-failed');
+  }
+  R.measurements.uploads = uploads;
+  R.measurements.pageErrors1 = await errorsOf(s);
+  check(R.measurements.pageErrors1.length === 0, `[1] no page error, unhandled rejection, console.error, worker error or CSP violation (${JSON.stringify(R.measurements.pageErrors1.slice(0, 4))})`);
+  const idsBefore = Object.values(uploads).map((u) => u.id).filter(Boolean);
+  await quit(s);
+
+  // ---- launch 2: persistence, print, delete --------------------------------------------------------------------------------
+  s = await start('2');
+  await goHash(s, '#/chords');
+  await s.wf(`document.querySelectorAll('[data-testid="chords-saved"] li').length >= 1`, 'the saved charts', 15000);
+  const listed = await s.S(`return [...document.querySelectorAll('[data-testid="chords-saved"] a')].map((a) => decodeURIComponent(a.getAttribute('href')).split('/').pop());`);
+  check(listed.length === idsBefore.length + 1 && idsBefore.every((i) => listed.includes(i)) && listed.includes(typedId), `launch 2: all ${listed.length} charts are listed after the relaunch`);
+  await s.shotAs('list-after-relaunch');
+  const kept = {};
+  for (const [name, up] of Object.entries(uploads)) {
+    if (!up.id) continue;
+    await goHash(s, `#/chords/${encodeURIComponent(up.id)}`);
+    await s.wf(`(() => { const i = document.querySelector('.ch-sheet-img'); return i && i.complete && i.naturalWidth > 0; })()`, `the page picture of ${name} after the relaunch`, 20000);
+    const st = await sheetState(s);
+    kept[name] = { boxes: st.boxes, naturalWidth: st.img.naturalWidth };
+    check((st.boxes > 0 || !up.boxes) && st.img.naturalWidth > 0, `launch 2: ${name} chart is back with its boxes (${st.boxes}) and its picture (${st.img.naturalWidth} px wide)`);
+    if (name === 'png') await s.shotAs('png-after-relaunch');
+  }
+  R.measurements.afterRelaunch = kept;
+  await goHash(s, `#/chords/${encodeURIComponent(typedId)}`);
+  await s.wf(`document.querySelectorAll('[data-testid="chord-row"] svg.ch-box').length === 7`, 'the typed chart after the relaunch', 15000);
+  check(true, 'launch 2: the typed chart still shows seven diagrams');
+
+  // Print: does it throw, does a print operation start. A modal print dialog would block the page, so the call has a timeout.
+  await goHash(s, `#/chords/${encodeURIComponent(uploads.png.id)}`);
+  await s.wf(`document.querySelectorAll('[data-testid="chord-row"]').length > 0`, 'a chart to print', 15000);
+  await wd('POST', `/session/${s.id}/timeouts`, { script: 12000 });
+  let print;
+  try {
+    print = await s.A(`const done = arguments[arguments.length - 1];
+      const ev = []; addEventListener('beforeprint', () => ev.push('beforeprint')); addEventListener('afterprint', () => ev.push('afterprint'));
+      const t0 = performance.now(); let threw = null;
+      try { window.print(); } catch (e) { threw = String(e); }
+      setTimeout(() => done({ threw, events: ev, returnedAfterMs: Math.round(performance.now() - t0), grid: document.querySelector('[data-testid="screen-chords-chart"]')?.dataset.view }), 1500);`);
+  } catch (e) {
+    print = { hung: String(e).slice(0, 120) };
+  }
+  await wd('POST', `/session/${s.id}/timeouts`, { script: 30000 }).catch(() => undefined);
+  print.nativeWindows = await rootShot('print');
+  R.measurements.print = print;
+  log(`     window.print() in the shell: ${JSON.stringify(print)}`);
+  check(!print.threw, 'window.print() does not throw in the shell');
+  // The Print button in the shell: the page shows the grid, then the engine's print dialog opens (a window of its own, which WebDriver
+  // cannot see, so the whole X display is compared before and after). The dialog stays open: the session is ended afterwards.
+  const base = await rootShot('print-before');
+  let nativePrint = { clicked: false };
+  try {
+    await s.btn('Print the chart', { timeoutMs: 5000 });
+    nativePrint.clicked = true;
+    await sleep(3000);
+    nativePrint.view = await s.S(`return document.querySelector('[data-testid="screen-chords-chart"]')?.dataset.view ?? null;`).catch(() => 'page unresponsive');
+  } catch (e) {
+    nativePrint.error = String(e.message ?? e).slice(0, 160);
+  }
+  const after = await rootShot('print-after');
+  if (base && after) {
+    const cmp = spawnSync('compare', ['-metric', 'AE', base, after, 'null:'], { encoding: 'utf8' });
+    nativePrint.changedPixels = Number.parseInt(String(cmp.stderr).trim(), 10);
+  }
+  R.measurements.printButton = nativePrint;
+  log(`     Print the chart in the shell: ${JSON.stringify(nativePrint)}`);
+  check(nativePrint.clicked && !nativePrint.error, 'the Print button works in the shell without an error');
+  check(nativePrint.view === 'chart', `the page shows the print grid for the dialog (view ${nativePrint.view})`);
+  check(nativePrint.changedPixels === undefined || nativePrint.changedPixels > 2000, `a window appeared on the display (${nativePrint.changedPixels} changed pixels; the grid view itself changes the page, so look at ${after})`);
+  await quit(s);
+  s = await start('3');
+
+  // Delete every chart through the UI.
+  await goHash(s, '#/chords');
+  await s.wf(`document.querySelectorAll('[data-testid="chords-saved"] li').length >= 1`, 'the saved charts', 15000);
+  for (let n = listed.length; n > 0; n--) {
+    await s.btn('Delete', { scope: '[data-testid="chords-saved"]' });
+    await s.btn('Delete chart', { scope: '[role=dialog]' });
+    await s.wf(`document.querySelectorAll('[data-testid="chords-saved"] li').length === ${n - 1}`, `chart ${listed.length - n + 1} to be deleted`, 10000);
+  }
+  await s.wf(`/No charts yet/.test(document.body.innerText)`, 'the empty list', 10000);
+  const left = await s.pg(`return (await sr.kv.keys()).filter((k) => k.startsWith('chords:'));`).catch(() => null);
+  check(left === null || left.length === 0, `every chart is deleted (kv keys left: ${JSON.stringify(left)})`);
+  await s.shotAs('deleted');
+  R.measurements.pageErrors2 = await errorsOf(s);
+  check(R.measurements.pageErrors2.length === 0, `[2] no page error, unhandled rejection, console.error, worker error or CSP violation (${JSON.stringify(R.measurements.pageErrors2.slice(0, 4))})`);
+  await wd('DELETE', `/session/${s.id}`).catch(() => undefined);
+}
+
 try {
+  if (scenario === 'chords') {
+    await chordsScenario();
+    await finish(null);
+    process.exit(R.failures.length > 0 ? 1 : 0);
+  }
   if (scenario === 'data') {
     await dataScenario();
     await finish(null);

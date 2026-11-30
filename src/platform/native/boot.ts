@@ -10,9 +10,13 @@ import { NativeAudioBackend } from './audio/native-audio-backend.ts';
 import { TauriNativeIpc, type DebugHooks, type NativeIpc } from './audio/ipc.ts';
 import { nativeCapabilities } from './capabilities.ts';
 import { NativeCalibration } from './calibration.ts';
-import { createNativeFileSaver, installLinkHandler, NativeWakeLock, originOf } from './files.ts';
+import { createNativeFileSaver, createNativePagePrinter, installLinkHandler, NativeWakeLock, originOf } from './files.ts';
 import { tauriInvoke, type Invoke } from './files-ipc.ts';
+import type { PagePrinter } from '../../core/print-page.ts';
 import type { FileSaver } from '../../core/save-file.ts';
+import type { OsFamily } from '../../core/types.ts';
+
+const MOBILE: ReadonlySet<OsFamily> = new Set(['ios', 'ipados', 'android']);
 
 /**
  * `calibration.loopback.minRtlMs` on native, ms (PLAN R86): routes with an interface can measure below the web's 15.
@@ -44,6 +48,8 @@ export interface NativeBootOptions {
 export interface NativeFiles {
   /** For `setNativeFileSaver` (the save seam). */
   saveFile: FileSaver;
+  /** For `setNativePagePrinter` (the print seam): the system print dialog, where the webview's `window.print()` does nothing. Null on mobile, which has no engine print (the page keeps `window.print()`). */
+  printPage: PagePrinter | null;
   /** For the keep-awake controller: the engine's sleep lock in place of `navigator.wakeLock`. */
   wakeLock: NativeWakeLock;
   /** Sends http(s) and licence links to the engine. Call once, with the document. Returns the undo. */
@@ -77,6 +83,7 @@ export function bootNative(o: NativeBootOptions): NativeBoot {
   return {
     files: {
       saveFile: createNativeFileSaver(invoke),
+      printPage: MOBILE.has(o.base.osFamily) ? null : createNativePagePrinter(invoke),
       wakeLock: new NativeWakeLock(invoke),
       attach(doc) {
         return installLinkHandler(doc, originOf(doc.location), invoke, (e) => console.error('link', e));

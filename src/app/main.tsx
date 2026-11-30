@@ -23,6 +23,7 @@ import type { Root } from 'react-dom/client';
 import type { MessagePortLike, PlatformServices, WorkerLike, WorkerMessage } from '../core/platform.ts';
 import type { AppSettings, CorpusManifest } from '../core/types.ts';
 import { createRng } from '../core/rng.ts';
+import { setNativePagePrinter } from '../ui/print-page.ts';
 import { saveFile, setNativeFileSaver } from '../ui/save-file.ts';
 import { loadManifest } from '../corpus/index.ts';
 import { WebAudioBackend } from '../platform/web/audio/index.ts';
@@ -124,6 +125,7 @@ export async function boot(root: Root): Promise<void> {
     if (nat) {
       configs = nat.configs;
       setNativeFileSaver(nat.files.saveFile);
+      setNativePagePrinter(nat.files.printPage);
       nat.files.attach(document);
     }
     const hooks = nat ? await nat.debugHooks() : null;

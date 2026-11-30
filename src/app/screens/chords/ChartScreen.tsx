@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Voicing } from '../../../guitar/index.ts';
 import { chordsCopy } from '../../../ui/copy/chords.ts';
 import { Banner } from '../../../ui/components/containers/Banner.tsx';
 import { Button } from '../../../ui/components/form/Button.tsx';
 import { SegmentedControl } from '../../../ui/components/form/SegmentedControl.tsx';
+import { printPage } from '../../../ui/print-page.ts';
 import { Glyph } from '../../../ui/primitives/index.ts';
 import type { ChartBox, ChartProfile, ChartSymbolStyle } from '../../../store/charts.ts';
 import { Link } from '../../router.tsx';
@@ -52,6 +53,34 @@ export function ChartScreen({ id }: { id: string }) {
       window.removeEventListener('afterprint', after);
     };
   }, []);
+
+  // In the shell the print dialog comes from the engine, which sends no beforeprint the page can count on: the grid is shown
+  // before the call and stays until the player touches the page again (the dialog has taken it over by then) or afterprint.
+  const endPrintView = useRef<(() => void) | null>(null);
+  useEffect(() => () => endPrintView.current?.(), []);
+  const onPrint = (): void => {
+    void printPage({
+      before: async () => {
+        flushSync(() => setPrinting(true));
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      },
+      after: () => {
+        const stop = (): void => {
+          window.removeEventListener('pointerdown', back, true);
+          window.removeEventListener('keydown', back, true);
+          endPrintView.current = null;
+        };
+        const back = (): void => {
+          stop();
+          setPrinting(false);
+        };
+        endPrintView.current?.();
+        window.addEventListener('pointerdown', back, true);
+        window.addEventListener('keydown', back, true);
+        endPrintView.current = stop;
+      },
+    });
+  };
 
   // A change of chart starts from a clean screen.
   useEffect(() => {
@@ -221,7 +250,7 @@ export function ChartScreen({ id }: { id: string }) {
             options={STYLES.map((s) => ({ value: s, label: chordsCopy(`chords.chart.style.${s}`) }))}
           />
         </div>
-        <Button label={chordsCopy('chords.chart.print')} variant="secondary" icon="download" onClick={() => window.print()} />
+        <Button label={chordsCopy('chords.chart.print')} variant="secondary" icon="download" onClick={onPrint} />
       </div>
 
       {hasPlayable ? (

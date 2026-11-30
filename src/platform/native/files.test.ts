@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { classifyLink, createNativeFileSaver, encodeSaveRequest, installLinkHandler, NativeWakeLock, type LinkTarget } from './files.ts';
+import { classifyLink, createNativeFileSaver, createNativePagePrinter, encodeSaveRequest, installLinkHandler, NativeWakeLock, type LinkTarget } from './files.ts';
 
 const ORIGIN = 'tauri://localhost';
 
@@ -39,6 +39,15 @@ describe('the native saver (the save seam installs it in the shell)', () => {
     await expect(refuse('x.json', '{}', 'application/json')).rejects.toThrow('not-available');
     const odd = createNativeFileSaver(async () => 'maybe');
     await expect(odd('x.json', '{}', 'application/json')).rejects.toThrow('unexpected reply');
+  });
+});
+
+describe('the native page printer (the print seam installs it on desktop)', () => {
+  it('asks the engine for its print dialog and rejects when the engine cannot (mobile: not-available)', async () => {
+    const calls: string[] = [];
+    await createNativePagePrinter(async (cmd) => void calls.push(cmd))();
+    expect(calls).toEqual(['print_page']);
+    await expect(createNativePagePrinter(async () => Promise.reject(new Error('not-available')))()).rejects.toThrow('not-available');
   });
 });
 

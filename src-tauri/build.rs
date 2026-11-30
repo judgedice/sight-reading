@@ -23,6 +23,7 @@ const COMMANDS: &[&str] = &[
     "save_file",
     "open_licence",
     "keep_awake",
+    "print_page",
 ];
 
 fn main() {

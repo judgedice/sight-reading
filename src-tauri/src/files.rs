@@ -9,6 +9,8 @@
 //!   to that directory without a dialog.
 //! * `open_licence` opens a licence text of the app's own bundle (`LICENSES/*.txt`) in a window of its own.
 //! * `keep_awake` holds a display and idle sleep lock (desktop crate) or the screen flag (mobile plugin).
+//! * `print_page` opens the system print dialog for the page (desktop): `window.print()` does nothing in WKWebView, and
+//!   WebKitGTK ignores it under WebDriver. Mobile answers `not-available`; the page then falls back to `window.print()`.
 
 use std::path::{Path, PathBuf};
 
@@ -16,7 +18,7 @@ use serde::Serialize;
 use tauri::ipc::{InvokeBody, Request};
 
 /// Names of the commands of this module, for the build script's ACL manifest and the capability file.
-pub const COMMANDS: &[&str] = &["save_file", "open_licence", "keep_awake"];
+pub const COMMANDS: &[&str] = &["save_file", "open_licence", "keep_awake", "print_page"];
 
 /// What `save_file` reports when it did not fail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -163,6 +165,22 @@ fn open_licence_window(app: &tauri::AppHandle, name: &str) -> Result<(), String>
 
 #[cfg(mobile)]
 fn open_licence_window(_app: &tauri::AppHandle, _name: &str) -> Result<(), String> {
+    Err(NOT_AVAILABLE.to_string())
+}
+
+/// `print_page()`: the system print dialog for the calling window's page. The page has already switched to what it wants printed.
+#[tauri::command]
+pub async fn print_page(window: tauri::WebviewWindow) -> Result<(), String> {
+    print_window(&window)
+}
+
+#[cfg(desktop)]
+fn print_window(window: &tauri::WebviewWindow) -> Result<(), String> {
+    window.print().map_err(|e| format!("print_page: {e}"))
+}
+
+#[cfg(mobile)]
+fn print_window(_window: &tauri::WebviewWindow) -> Result<(), String> {
     Err(NOT_AVAILABLE.to_string())
 }
 
