@@ -8,7 +8,7 @@
 //    4  calibration status stays on screen      "Not calibrated" on Practice and the read-through; no old banner text
 //    5  tries and previous tries                no noun "take"; results > See all tries > try detail > Hear what we heard
 //    6  tighter right panel                     the page and the setup do not scroll (the project's own viewport)
-//    7  the key note                            the difficulty 1 sentence; no "More keys from"
+//    7  the key note                            the difficulty 2 sentence (difficulty 1 is scales, R89); no "More keys from"
 //    8  time signature                          the row and chip say "Time signature"
 //    9  clock-rate error                        a forced clock-rate error still reaches the count-in; no "wrong speed"
 //   10  tone and played-note marks                   the starting-pitch card and "Marks start at bar 1"; no ghost before bar 1
@@ -429,7 +429,8 @@ test('owner review: baritone at difficulty 1, the fifteen points, then a graded 
   await expect.poll(() => page.evaluate(() => document.fonts.check('30pt Bravura')), { timeout: 15_000 }).toBe(true);
   const plan = await planWithoutPickup(page, pagePlan);
   const served = await page.evaluate(() => (window as unknown as { __sr: { session: { prepared: { levelServed: number } | null } } }).__sr.session.prepared?.levelServed);
-  expect(served, 'the walk stays at difficulty 1').toBe(1);
+  // Difficulty 1 is scales (R89): the walk steps up to difficulty 2 for the piece it sings.
+  expect(served, 'the walk reads a difficulty 2 piece').toBe(2);
   writeTrailingWav(wav, plan, LOOP_T0_SEC);
   notes.push(`trailing take: bpm ${plan.bpm}, ${plan.expected.length} notes`);
 

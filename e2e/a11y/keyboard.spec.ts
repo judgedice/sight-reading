@@ -114,6 +114,10 @@ test('radio groups: one Tab stop, arrows, Home and End (onboarding, Practice, se
   await page.getByRole('radio', { name: /Flute/ }).check();
   await page.getByRole('button', { name: 'Next: sound check' }).click();
   await page.getByRole('button', { name: 'Allow microphone' }).click();
+  await expect(page.getByTestId('ob-hear')).toBeVisible({ timeout: 15_000 });
+  // Let the capture worker finish loading before skipping: a worker stopped mid-load leaves module requests that
+  // Playwright never sees finish, and the `networkidle` wait of `go` below would hang (as in `walkWizard`).
+  await page.waitForLoadState('networkidle');
   await page.getByRole('button', { name: 'Skip this check' }).click();
   await expect(page.getByTestId('calibration-card')).toBeVisible({ timeout: 15_000 });
   // The Timing stage's one radio-free control set: the output select and the footer.
