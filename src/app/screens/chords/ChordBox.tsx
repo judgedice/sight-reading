@@ -1,5 +1,7 @@
+import type { CSSProperties } from 'react';
 import type { ChordDiagram } from '../../../guitar/index.ts';
 import { chordsCopy } from '../../../ui/copy/chords.ts';
+import type { Lit } from './PlayButton.tsx';
 
 /** Geometry of the box in SVG units. Strings run left to right from the lowest, five fret rows go down. */
 const LEFT = 25;
@@ -16,6 +18,8 @@ export interface ChordBoxProps {
   /** The text alternative: the shape in words (`describeVoicing`) with the chord's spoken name. */
   label: string;
   className?: string;
+  /** Set while this shape sounds: the dots light in strum order, or all at once under reduced motion. */
+  lit?: Lit | null;
 }
 
 /**
@@ -23,14 +27,20 @@ export interface ChordBoxProps {
  * numbers inside the dots and a bar for a barre. Colours come from the theme tokens in chords.css, so it reads in both
  * themes and prints in black on white.
  */
-export function ChordBox({ diagram, label, className }: ChordBoxProps) {
+export function ChordBox({ diagram, label, className, lit = null }: ChordBoxProps) {
   const rows = diagram.rows;
   const bottom = TOP + rows * ROW;
   const height = bottom + 5;
   const right = sx(diagram.strings - 1);
   const nut = diagram.baseFret === 1;
+  // Each string lights when its note starts: the delay is the strum's own start time for that string.
+  const at = (string: number): CSSProperties | undefined => {
+    const n = lit?.strum.find((x) => x.string === string);
+    return lit && !lit.reduced ? ({ '--ch-lit-delay': `${n?.startSec ?? 0}s` } as CSSProperties) : undefined;
+  };
+  const run = lit?.run ?? 0;
   return (
-    <svg className={['ch-box', className].filter(Boolean).join(' ')} viewBox={`0 0 ${WIDTH} ${height}`} role="img" aria-label={label} focusable="false">
+    <svg className={['ch-box', className].filter(Boolean).join(' ')} viewBox={`0 0 ${WIDTH} ${height}`} role="img" aria-label={label} focusable="false" data-lit={lit ? (lit.reduced ? 'static' : 'strum') : undefined}>
       {/* Strings and frets. */}
       {Array.from({ length: diagram.strings }, (_, s) => (
         <line key={`s${s}`} className="ch-box-line" x1={sx(s)} y1={TOP} x2={sx(s)} y2={bottom} />
@@ -49,12 +59,13 @@ export function ChordBox({ diagram, label, className }: ChordBoxProps) {
         <path key={`x${s}`} className="ch-box-mark" d={`M${sx(s) - 3.2} ${TOP - 15.2}l6.4 6.4m0-6.4l-6.4 6.4`} />
       ))}
       {diagram.opens.map((s) => (
-        <circle key={`o${s}`} className="ch-box-mark ch-box-open" cx={sx(s)} cy={TOP - 12} r={3.3} />
+        <circle key={`o${s}-${run}`} className="ch-box-mark ch-box-open" style={at(s)} cx={sx(s)} cy={TOP - 12} r={3.3} />
       ))}
       {/* A barre is one bar behind the dots it covers. */}
       {diagram.barres.map((b) => (
         <rect
-          key={`b${b.row}-${b.fromString}`}
+          key={`b${b.row}-${b.fromString}-${run}`}
+          style={at(b.fromString)}
           className="ch-box-dot"
           x={sx(b.fromString) - DOT}
           y={TOP + (b.row - 0.5) * ROW - DOT}
@@ -64,8 +75,8 @@ export function ChordBox({ diagram, label, className }: ChordBoxProps) {
         />
       ))}
       {diagram.dots.map((d) => (
-        <g key={`d${d.string}`}>
-          <circle className="ch-box-dot" cx={sx(d.string)} cy={TOP + (d.row - 0.5) * ROW} r={DOT} />
+        <g key={`d${d.string}-${run}`}>
+          <circle className="ch-box-dot" style={at(d.string)} cx={sx(d.string)} cy={TOP + (d.row - 0.5) * ROW} r={DOT} />
           {d.finger !== null ? (
             <text className="ch-box-finger" fontSize={8.6} x={sx(d.string)} y={TOP + (d.row - 0.5) * ROW + 3.1} textAnchor="middle">
               {d.finger}

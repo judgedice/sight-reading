@@ -1,10 +1,12 @@
 import { fretText, toChordDiagram } from '../../../guitar/index.ts';
 import { chordsCopy } from '../../../ui/copy/chords.ts';
+import type { ChordPlayer, PlayState } from './chord-player.ts';
 import { ChordBox } from './ChordBox.tsx';
+import { litFor, PlayButton } from './PlayButton.tsx';
 import { cells, noShapeText, voicingText, type Row } from './model.ts';
 
 /** The Chart view: bars in a compact grid, four to a row, each chord with its box. This is what prints. */
-export function ChartGrid({ rows }: { rows: readonly Row[] }) {
+export function ChartGrid({ rows, player, playState }: { rows: readonly Row[]; player: ChordPlayer; playState: PlayState }) {
   return (
     <ol className="ch-grid" data-testid="chart-grid" aria-label={chordsCopy('chords.grid.heading')}>
       {cells(rows).map((cell) => (
@@ -13,13 +15,15 @@ export function ChartGrid({ rows }: { rows: readonly Row[] }) {
           <div className="ch-cell-chords">
             {cell.rows.map((row) => {
               const v = row.step?.voicing ?? null;
+              const mine = v ? { key: row.chord.id, voicing: v } : null;
               return (
-                <figure key={row.chord.id} className="ch-cell-chord" data-testid="chart-chord">
+                <figure key={row.chord.id} className="ch-cell-chord" data-testid="chart-chord" data-chord-id={row.chord.id} data-sounding={mine && playState.key === mine.key ? 'true' : undefined}>
                   <figcaption className="ch-cell-symbol">{row.display || chordsCopy('chords.row.unset')}</figcaption>
                   {v && row.parsed ? (
                     <>
-                      <ChordBox diagram={toChordDiagram(v)} label={voicingText(v, row.parsed)} className="ch-box-grid" />
+                      <ChordBox diagram={toChordDiagram(v)} label={voicingText(v, row.parsed)} className="ch-box-grid" lit={mine ? litFor(playState, mine) : null} />
                       <span className="ch-frets">{fretText(v)}</span>
+                      {mine ? <PlayButton player={player} state={playState} item={mine} label={chordsCopy('chords.play.chord', { n: row.number, name: row.spoken })} /> : null}
                     </>
                   ) : (
                     <span className="ch-note">{noShapeText(row)}</span>

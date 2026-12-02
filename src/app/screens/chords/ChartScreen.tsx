@@ -10,10 +10,12 @@ import { Glyph } from '../../../ui/primitives/index.ts';
 import type { ChartBox, ChartProfile, ChartSymbolStyle } from '../../../store/charts.ts';
 import { Link } from '../../router.tsx';
 import { ChartGrid } from './ChartGrid.tsx';
+import { ChordPlayer, type PlayItem } from './chord-player.ts';
 import { ChordEditor } from './ChordEditor.tsx';
 import { ChordRow } from './ChordRow.tsx';
 import { appendTyped, buildPlan, insertChord, lines, moveChord, pinShape, placeOnPage, removeChord, setProfile, setStyle, setSymbol, setTitle, unpinShape, type Row } from './model.ts';
 import { PageView } from './PageView.tsx';
+import { usePlayState } from './PlayButton.tsx';
 import { useChordsServices } from './services.ts';
 import { TypedEntry } from './TypedEntry.tsx';
 import { useChart } from './use-chart.ts';
@@ -41,6 +43,23 @@ export function ChartScreen({ id }: { id: string }) {
   const doc = state.status === 'ready' ? state.doc : null;
   const built = useMemo(() => (doc ? buildPlan(doc) : null), [doc]);
   const rows: readonly Row[] = built?.rows ?? [];
+
+  // The chord player: the guitar samples start loading when a chart opens, and nothing sounds after the screen is left.
+  const player = useMemo(() => new ChordPlayer(svc.sound), [svc.sound]);
+  const playState = usePlayState(player);
+  useEffect(() => {
+    player.prepare();
+    return () => player.dispose();
+  }, [player]);
+  // "Play all" brings the chord it is on into view, only when it is off screen.
+  useEffect(() => {
+    if (!playState.all || playState.key === null) return;
+    const id = playState.key;
+    const el = document.getElementById(`chord-row-${id}`) ?? document.querySelector<HTMLElement>(`[data-chord-id="${id}"]`);
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [playState.all, playState.key, playState.run]);
 
   // Print always prints the grid, whichever view is open (the beforeprint event fires for the print button and for Ctrl+P).
   useEffect(() => {
@@ -118,6 +137,7 @@ export function ChartScreen({ id }: { id: string }) {
   const rowAt = (rid: string): Row | undefined => rows.find((r) => r.chord.id === rid);
   const total = built.plan;
   const hasPlayable = rows.some((r) => r.parsed);
+  const playItems: PlayItem[] = rows.flatMap((r) => (r.step?.voicing ? [{ key: r.chord.id, voicing: r.step.voicing }] : []));
   const unsureCount = rows.filter((r) => r.unsure).length;
   const showGuess = doc.reading === 'done' && unsureCount + rows.filter((r) => r.chord.confidence !== null).length > 0;
 
@@ -194,6 +214,8 @@ export function ChartScreen({ id }: { id: string }) {
                 onToggleShapes={() => setShapesFor(shapesFor === row.chord.id ? null : row.chord.id)}
                 onPin={(v) => onPin(row, v)}
                 onUnpin={() => onUnpin(row)}
+                player={player}
+                playState={playState}
               />
             ))}
           </ul>
@@ -251,6 +273,15 @@ export function ChartScreen({ id }: { id: string }) {
           />
         </div>
         <Button label={chordsCopy('chords.chart.print')} variant="secondary" icon="download" onClick={onPrint} />
+        {playItems.length > 0 ? (
+          <Button
+            className="ch-playall"
+            label={playState.all ? chordsCopy('chords.play.stop') : chordsCopy('chords.play.all')}
+            variant="secondary"
+            icon={playState.all ? 'stop' : 'play'}
+            onClick={() => (playState.all ? player.stop() : player.playAll(playItems))}
+          />
+        ) : null}
       </div>
 
       {hasPlayable ? (
@@ -259,6 +290,7 @@ export function ChartScreen({ id }: { id: string }) {
         </p>
       ) : null}
       {total.ignoredPins.length > 0 ? <Banner tone="info" text={chordsCopy('chords.chart.ignoredPin')} /> : null}
+      {playState.failed ? <Banner tone="caution" text={chordsCopy('chords.play.error')} /> : null}
       {saveFailed ? <Banner tone="caution" text={chordsCopy('chords.add.error.save')} /> : null}
       {doc.reading === 'cancelled' && doc.chords.length === 0 ? <Banner tone="info" text={chordsCopy('chords.notice.cancelled')} /> : null}
       {doc.reading === 'failed' && doc.chords.length === 0 ? <Banner tone="caution" text={chordsCopy('chords.notice.failed')} /> : null}
@@ -306,6 +338,7 @@ export function ChartScreen({ id }: { id: string }) {
                 rows={rows}
                 imageUrl={imageUrl}
                 activeId={activeId}
+                soundingId={playState.key}
                 adding={adding}
                 zoom={Number(zoom)}
                 onSelect={setActiveId}
@@ -320,7 +353,7 @@ export function ChartScreen({ id }: { id: string }) {
           {list}
         </div>
       ) : (
-        <ChartGrid rows={rows} />
+        <ChartGrid rows={rows} player={player} playState={playState} />
       )}
 
       {editing ? (

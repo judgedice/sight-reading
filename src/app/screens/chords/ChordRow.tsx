@@ -1,7 +1,9 @@
 import { fingerText, fretText, toChordDiagram, type Voicing } from '../../../guitar/index.ts';
 import { chordsCopy } from '../../../ui/copy/chords.ts';
 import { Button } from '../../../ui/components/form/Button.tsx';
+import type { ChordPlayer, PlayState } from './chord-player.ts';
 import { ChordBox } from './ChordBox.tsx';
+import { litFor, PlayButton } from './PlayButton.tsx';
 import { noShapeText, voicingText, type Row } from './model.ts';
 
 export interface ChordRowProps {
@@ -17,14 +19,18 @@ export interface ChordRowProps {
   onToggleShapes(): void;
   onPin(voicing: Voicing): void;
   onUnpin(): void;
+  player: ChordPlayer;
+  playState: PlayState;
 }
 
 /** One chord of the list: its symbol, its chord box and fret pattern, and the buttons to edit, reorder, delete and choose a shape. */
-export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate, onEdit, onMove, onDelete, onToggleShapes, onPin, onUnpin }: ChordRowProps) {
+export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate, onEdit, onMove, onDelete, onToggleShapes, onPin, onUnpin, player, playState }: ChordRowProps) {
   const name = row.display || chordsCopy('chords.row.unset');
   const v = row.step?.voicing ?? null;
   const alternatives = row.step?.alternatives ?? [];
   const n = row.number;
+  const mine = v ? { key: row.chord.id, voicing: v } : null;
+  const sounding = mine !== null && playState.key === mine.key;
   return (
     <li
       className="ch-row"
@@ -32,6 +38,7 @@ export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate,
       data-testid="chord-row"
       data-active={active ? 'true' : undefined}
       data-unsure={row.unsure ? 'true' : undefined}
+      data-sounding={sounding ? 'true' : undefined}
       onFocusCapture={onActivate}
       onClick={onActivate}
     >
@@ -47,13 +54,14 @@ export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate,
       <div className="ch-row-body">
         {v && row.parsed ? (
           <>
-            <ChordBox diagram={toChordDiagram(v)} label={voicingText(v, row.parsed)} className="ch-box-list" />
+            <ChordBox diagram={toChordDiagram(v)} label={voicingText(v, row.parsed)} className="ch-box-list" lit={mine ? litFor(playState, mine) : null} />
             <div className="ch-shape">
               <span className="ch-frets" data-testid="chord-frets">
                 {fretText(v)}
               </span>
               <span className="ch-meta">{chordsCopy('chords.row.fingers', { fingers: fingerText(v) })}</span>
             </div>
+            {mine ? <PlayButton player={player} state={playState} item={mine} label={chordsCopy('chords.play.chord', { n, name: row.spoken })} /> : null}
           </>
         ) : (
           <p className="ch-note">{noShapeText(row)}</p>
@@ -82,9 +90,16 @@ export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate,
         ) : (
           <ul className="ch-alts" aria-label={chordsCopy('chords.row.shapesLabel', { n, name })}>
             {alternatives.map((alt) => (
-              <li key={alt.id} className="ch-alt" data-testid="chord-alt">
-                <ChordBox diagram={toChordDiagram(alt)} label={voicingText(alt, row.parsed!)} className="ch-box-alt" />
+              <li key={alt.id} className="ch-alt" data-testid="chord-alt" data-sounding={playState.key === `${row.chord.id}#${alt.id}` ? 'true' : undefined}>
+                <ChordBox diagram={toChordDiagram(alt)} label={voicingText(alt, row.parsed!)} className="ch-box-alt" lit={litFor(playState, { key: `${row.chord.id}#${alt.id}`, voicing: alt })} />
                 <span className="ch-frets">{fretText(alt)}</span>
+                <div className="ch-alt-actions">
+                <PlayButton
+                  player={player}
+                  state={playState}
+                  item={{ key: `${row.chord.id}#${alt.id}`, voicing: alt }}
+                  label={chordsCopy('chords.play.shape', { frets: fretText(alt), n, name: row.spoken })}
+                />
                 <Button
                   label={chordsCopy('chords.row.useShape')}
                   aria-label={chordsCopy('chords.row.useShapeLabel', { frets: fretText(alt), n, name })}
@@ -92,6 +107,7 @@ export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate,
                   size="compact"
                   onClick={() => onPin(alt)}
                 />
+                </div>
               </li>
             ))}
           </ul>

@@ -2,6 +2,7 @@
 // Guitar chords screens with an in-memory store and a fake page reader. Typed content only.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createChartStore, memoryPages } from '../../../store/charts.ts';
+import { STANDARD_TUNING } from '../../../guitar/index.ts';
 import { MemoryKv } from '../../../store/test-data.ts';
 import { setNativePagePrinter } from '../../../ui/print-page.ts';
 import { act, click, mount, type Mounted } from '../../../ui/primitives/test-render.ts';
@@ -30,16 +31,29 @@ afterEach(() => {
   nav.mockReset();
 });
 
+function fakeAudio() {
+  return {
+    unlock: vi.fn(() => Promise.resolve({} as never)),
+    setInputEnabled: vi.fn(),
+    now: vi.fn(() => 10 as never),
+    playNotes: vi.fn((..._a: unknown[]) => Promise.resolve()),
+    prepareSound: vi.fn(() => Promise.resolve('ready' as const)),
+    stopSounds: vi.fn(),
+  };
+}
+
 function setup(reader?: ReaderPort) {
+  const audio = fakeAudio();
   const kv = new MemoryKv();
   const charts = createChartStore(kv, memoryPages());
   const svc: ChordsServices = {
     charts,
     loadReader: () => (reader ? Promise.resolve(reader) : Promise.reject(new Error('no reader'))),
+    sound: { audio, listening: () => true },
     newId: () => `id${++n}`,
     now: () => '2026-03-02T00:00:00.000Z',
   };
-  return { svc, charts, kv };
+  return { svc, charts, kv, audio };
 }
 
 const flush = async (): Promise<void> => {
@@ -224,7 +238,7 @@ describe('chart', () => {
     const alts = document.querySelectorAll('[data-testid=chord-alt]');
     expect(alts.length).toBeGreaterThan(0);
     expect(alts[0]!.querySelector('svg')!.getAttribute('aria-label')).toMatch(/C minor 7/);
-    click(alts[0]!.querySelector('button')!);
+    click(alts[0]!.querySelector('button:not([data-testid=chord-play])')!);
     await flush();
     expect(frets(2)).not.toBe(first[2]);
     expect(document.body.textContent).toContain('Your choice');
@@ -326,7 +340,7 @@ describe('chart', () => {
     await render(svc, <ChartScreen id="c1" />);
     click(q('input[type=radio][value=chart]'));
     expect(document.querySelectorAll('[data-testid=chart-cell]')).toHaveLength(4);
-    expect(document.querySelectorAll('[data-testid=chart-chord] svg')).toHaveLength(7);
+    expect(document.querySelectorAll('[data-testid=chart-chord] svg.ch-box')).toHaveLength(7);
     expect(q('.ch-print-title').textContent).toBe('Seed, guitar chords');
   });
 
@@ -403,5 +417,198 @@ describe('chart', () => {
     expect(saved.chords.map((c) => c.symbol)).toEqual(['Bbmaj7', 'Cm7', 'G7']);
     expect(saved.chords[2]!.box!.x).toBeGreaterThan(700);
     expect(saved.chords[2]!.barIndex).toBe(1);
+  });
+});
+
+describe('play a shape', () => {
+  const play = (n: number, name: string): HTMLButtonElement => q<HTMLButtonElement>(`button[aria-label="Play chord ${n}, ${name}"]`);
+  const stopButtons = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-testid=chord-play][data-playing=true]')];
+  /** The frequencies a row's printed fret pattern should sound, worked out from the tuning and not from the app. */
+  const hzOfRow = (i: number): number[] => {
+    const frets = document.querySelectorAll('[data-testid=chord-row]')[i]!.querySelector('[data-testid=chord-frets]')!.textContent!.split(' ');
+    return frets.flatMap((f, s) => (f === 'x' ? [] : [440 * 2 ** ((STANDARD_TUNING[s]! + Number(f) - 69) / 12)]));
+  };
+  const lastNotes = (audio: ReturnType<typeof fakeAudio>) => audio.playNotes.mock.calls.at(-1) as unknown as [{ hz: number; startSec: number; durSec: number }[], { sound: string; peak: number; at: number }];
+
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it('starts loading the guitar samples when a chart opens, and plays nothing by itself', async () => {
+    const { svc, charts, audio } = setup();
+    await seedChart(charts);
+    await render(svc, <ChartScreen id="c1" />);
+    expect(audio.prepareSound).toHaveBeenCalledWith('guitar');
+    expect(audio.unlock).not.toHaveBeenCalled();
+    expect(audio.playNotes).not.toHaveBeenCalled();
+    expect(audio.stopSounds).not.toHaveBeenCalled();
+  });
+
+  it('Play stops what sounds, then plays the shape from its own notes with the guitar set, output only', async () => {
+    const { svc, charts, audio } = setup();
+    await seedChart(charts);
+    await render(svc, <ChartScreen id="c1" />);
+    click(play(3, 'C minor 7'));
+    await flush();
+    expect(audio.stopSounds).toHaveBeenCalledTimes(1);
+    expect(audio.stopSounds.mock.invocationCallOrder[0]!).toBeLessThan(audio.playNotes.mock.invocationCallOrder[0]!);
+    expect(audio.setInputEnabled.mock.calls).toEqual([[false], [true]]);
+    expect(audio.unlock).toHaveBeenCalledTimes(1);
+    const [notes, opts] = lastNotes(audio);
+    expect(notes.map((x) => x.hz)).toEqual(hzOfRow(2));
+    expect(opts.sound).toBe('guitar');
+    expect(opts.peak).toBe(1);
+    expect(notes.map((x) => x.startSec)).toEqual(notes.map((_x, i) => i * 0.028));
+    const end = notes.map((x) => x.startSec + x.durSec);
+    expect(Math.max(...end) - Math.min(...end)).toBeLessThan(1e-9);
+    // The button turns to Stop, in the same place, and the chord says it sounds.
+    expect(stopButtons()).toHaveLength(1);
+    expect(stopButtons()[0]!.getAttribute('aria-label')).toBe('Stop');
+    expect(document.querySelectorAll('[data-testid=chord-row]')[2]!.getAttribute('data-sounding')).toBe('true');
+    expect(document.querySelectorAll('[data-testid=chord-row]')[2]!.querySelector('svg.ch-box')!.getAttribute('data-lit')).toBe('strum');
+    // Nothing is announced.
+    expect(q('[role=status][aria-live=polite]').textContent).toBe('');
+  });
+
+  it('Stop silences it and the button goes back to Play', async () => {
+    const { svc, charts, audio } = setup();
+    await seedChart(charts);
+    await render(svc, <ChartScreen id="c1" />);
+    click(play(1, 'E half-diminished 7'));
+    await flush();
+    click(q('[data-testid=chord-play][data-playing=true]'));
+    await flush();
+    expect(audio.stopSounds).toHaveBeenCalledTimes(2);
+    expect(stopButtons()).toHaveLength(0);
+    expect(play(1, 'E half-diminished 7').getAttribute('data-playing')).toBeNull();
+    expect(document.querySelector('[data-sounding]')).toBeNull();
+  });
+
+  it('plays one chord at a time', async () => {
+    const { svc, charts, audio } = setup();
+    await seedChart(charts);
+    await render(svc, <ChartScreen id="c1" />);
+    click(play(1, 'E half-diminished 7'));
+    await flush();
+    click(play(2, 'A 7'));
+    await flush();
+    expect(audio.playNotes).toHaveBeenCalledTimes(2);
+    expect(audio.stopSounds).toHaveBeenCalledTimes(2);
+    expect(stopButtons()).toHaveLength(1);
+    expect(document.querySelectorAll('[data-sounding=true]')).toHaveLength(1);
+    expect(lastNotes(audio)[0].map((x) => x.hz)).toEqual(hzOfRow(1));
+  });
+
+  it('plays an alternative without choosing it', async () => {
+    const { svc, charts, audio } = setup();
+    await seedChart(charts);
+    await render(svc, <ChartScreen id="c1" />);
+    const before = document.querySelectorAll('[data-testid=chord-row]')[2]!.querySelector('[data-testid=chord-frets]')!.textContent;
+    click(q('button[aria-label^="Other shapes for chord 3"]'));
+    const alt = document.querySelector('[data-testid=chord-alt]')!;
+    const altFrets = alt.querySelector('.ch-frets')!.textContent!.split(' ');
+    click(alt.querySelector('[data-testid=chord-play]')!);
+    await flush();
+    expect(lastNotes(audio)[0].map((x) => x.hz)).toEqual(altFrets.flatMap((f, s) => (f === 'x' ? [] : [440 * 2 ** ((STANDARD_TUNING[s]! + Number(f) - 69) / 12)])));
+    expect(alt.getAttribute('data-sounding')).toBe('true');
+    expect(document.querySelectorAll('[data-testid=chord-row]')[2]!.getAttribute('data-sounding')).toBeNull();
+    expect((await charts.get('c1'))!.pins).toEqual({});
+    expect(document.body.textContent).not.toContain('Your choice');
+    expect(document.querySelectorAll('[data-testid=chord-row]')[2]!.querySelector('[data-testid=chord-frets]')!.textContent).toBe(before);
+  });
+
+  it('goes back to idle when the chord has rung out', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { svc, charts } = setup();
+    await seedChart(charts);
+    await render(svc, <ChartScreen id="c1" />);
+    click(play(4, 'F 7'));
+    await flush();
+    expect(stopButtons()).toHaveLength(1);
+    await act(async () => void vi.advanceTimersByTime(1500));
+    expect(stopButtons()).toHaveLength(1);
+    await act(async () => void vi.advanceTimersByTime(1000));
+    expect(stopButtons()).toHaveLength(0);
+  });
+
+  it('under reduced motion the dots are lit for the whole ring, not one by one', async () => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+    const { svc, charts } = setup();
+    await seedChart(charts);
+    await render(svc, <ChartScreen id="c1" />);
+    click(play(1, 'E half-diminished 7'));
+    await flush();
+    const box = document.querySelector('svg.ch-box')!;
+    expect(box.getAttribute('data-lit')).toBe('static');
+    expect(box.querySelector('[style*="--ch-lit-delay"]')).toBeNull();
+  });
+
+  it('lights the dots in strum order, each at its own string start', async () => {
+    const { svc, charts, audio } = setup();
+    await seedChart(charts);
+    await render(svc, <ChartScreen id="c1" />);
+    click(play(1, 'E half-diminished 7'));
+    await flush();
+    const notes = lastNotes(audio)[0];
+    const delays = [...document.querySelectorAll<SVGElement>('svg.ch-box[data-lit=strum] circle.ch-box-dot')].map((c) => parseFloat(c.style.getPropertyValue('--ch-lit-delay')));
+    expect(delays.length).toBeGreaterThan(0);
+    for (const d of delays) expect(notes.map((x) => x.startSec)).toContain(d);
+    expect(delays).toEqual([...delays].sort((a, b) => a - b));
+  });
+
+  it('says so in one line when the sound cannot start, and does not leave a rejection', async () => {
+    const { svc, charts, audio } = setup();
+    audio.playNotes.mockRejectedValueOnce(new Error('a take is scheduled'));
+    await seedChart(charts);
+    await render(svc, <ChartScreen id="c1" />);
+    click(play(2, 'A 7'));
+    await flush();
+    expect(document.body.textContent).toContain("The chord couldn't be played. Check the sound output and try again.");
+    expect(stopButtons()).toHaveLength(0);
+    audio.unlock.mockRejectedValueOnce(new Error('blocked'));
+    click(play(2, 'A 7'));
+    await flush();
+    expect(audio.playNotes).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain("The chord couldn't be played.");
+  });
+
+  it('is on the chart grid too, and "Play all" goes through the chords every 1.6 seconds, stopping each as the next starts', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { svc, charts, audio } = setup();
+    await seedChart(charts);
+    await render(svc, <ChartScreen id="c1" />);
+    click(byText('label', 'Chart'));
+    await flush();
+    expect(document.querySelectorAll('[data-testid=chart-chord] [data-testid=chord-play]')).toHaveLength(4);
+    click(byText('button', 'Play all'));
+    await flush();
+    expect(audio.playNotes).toHaveBeenCalledTimes(1);
+    expect(q('[data-testid=chart-chord][data-sounding=true]').getAttribute('data-chord-id')).toBe(document.querySelectorAll('[data-testid=chart-chord]')[0]!.getAttribute('data-chord-id'));
+    for (let i = 2; i <= 4; i++) {
+      await act(async () => void vi.advanceTimersByTime(1600));
+      await flush();
+      expect(audio.playNotes).toHaveBeenCalledTimes(i);
+      expect(audio.stopSounds.mock.invocationCallOrder.at(-1)!).toBeLessThan(audio.playNotes.mock.invocationCallOrder.at(-1)!);
+      expect(document.querySelectorAll('[data-testid=chart-chord]')[i - 1]!.getAttribute('data-sounding')).toBe('true');
+      expect(document.querySelectorAll('[data-sounding=true]')).toHaveLength(1);
+    }
+    click(byText('button', 'Stop'));
+    await flush();
+    expect(document.querySelector('[data-sounding]')).toBeNull();
+    await act(async () => void vi.advanceTimersByTime(5000));
+    expect(audio.playNotes).toHaveBeenCalledTimes(4);
+  });
+
+  it('stops the sound when the screen is left', async () => {
+    const { svc, charts, audio } = setup();
+    await seedChart(charts);
+    await render(svc, <ChartScreen id="c1" />);
+    click(play(1, 'E half-diminished 7'));
+    await flush();
+    audio.stopSounds.mockClear();
+    current!.unmount();
+    current = null;
+    expect(audio.stopSounds).toHaveBeenCalledTimes(1);
   });
 });

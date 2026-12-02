@@ -528,6 +528,101 @@
   font-weight: 600;
 }
 
+/* ---- Play: the round button and the lit chord box ---- */
+
+.ch-play {
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  width: var(--target-min);
+  height: var(--target-min);
+}
+
+.ch-play[data-playing='true'] {
+  border-color: var(--brass);
+  background: var(--brass-wash);
+  color: var(--brass-ink);
+}
+
+.ch-play:focus-visible {
+  outline: 0.125rem solid var(--focus-ring);
+  outline-offset: 0.125rem;
+}
+
+.ch-alt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* "Play all" keeps its width when its label turns to Stop. */
+.ch-playall {
+  min-width: 7.5rem;
+}
+
+/* The chord that sounds: the bar the active chord has, in brass. */
+.ch-row[data-sounding='true'],
+.ch-alt[data-sounding='true'],
+.ch-cell-chord[data-sounding='true'] {
+  box-shadow: inset 0.25rem 0 0 var(--brass);
+}
+
+.ch-alt[data-sounding='true'],
+.ch-cell-chord[data-sounding='true'] {
+  padding-inline-start: var(--space-2);
+}
+
+.ch-pbox[data-sounding='true'] {
+  outline: 0.1875rem solid var(--brass);
+  outline-offset: 0.0625rem;
+}
+
+/* Strum order: each dot lights when its string starts (the delay is set from the strum's own timing). */
+.ch-box[data-lit='strum'] .ch-box-dot {
+  animation: ch-lit var(--dur-grade) var(--ease-out) both;
+  animation-delay: var(--ch-lit-delay);
+}
+
+.ch-box[data-lit='strum'] .ch-box-open {
+  animation: ch-lit-open var(--dur-grade) var(--ease-out) both;
+  animation-delay: var(--ch-lit-delay);
+}
+
+/* Reduced motion: every dot stays lit for the whole ring. */
+.ch-box[data-lit='static'] .ch-box-dot {
+  fill: var(--brass);
+}
+
+.ch-box[data-lit='static'] .ch-box-open {
+  stroke: var(--brass);
+}
+
+@keyframes ch-lit {
+  0% {
+    fill: var(--text);
+  }
+  15% {
+    fill: var(--brass);
+  }
+  100% {
+    fill: var(--text);
+  }
+}
+
+@keyframes ch-lit-open {
+  0% {
+    stroke: var(--text);
+  }
+  15% {
+    stroke: var(--brass);
+  }
+  100% {
+    stroke: var(--text);
+  }
+}
+
 /* ---- The chart grid: four bars to a row ---- */
 
 .ch-grid {
@@ -709,6 +804,7 @@
   .ui-visually-hidden,
   .ch-pagepane,
   .ch-listpane,
+  .ch-play,
   [role='status'] {
     display: none;
   }

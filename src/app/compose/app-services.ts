@@ -787,6 +787,8 @@ export function composeApp(rt: AppRuntime): ComposedApp {
   const chordsServices: ChordsServices = {
     charts: createChartStore(kv, rt.chartPages ?? memoryPages()),
     loadReader: () => import('../screens/chords/reader.ts').then((m) => m.loadReaderPort()),
+    // Playing a shape is output only (the same unlock as the sound controls); the microphone setting is put back after it.
+    sound: { audio: platform.audio, listening: () => settings.get().practice.listening },
     newId: () => platform.idGen(),
     now: () => platform.clockWall(),
   };

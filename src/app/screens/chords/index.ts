@@ -4,6 +4,7 @@ import type { ScreenComponent, ScreenProps } from '../../route-types.ts';
 import type { ChordsServices } from './services.ts';
 
 export type { ChordsServices } from './services.ts';
+export type { ChordAudio, ChordsSound } from './chord-player.ts';
 
 /**
  * Route overrides for `#/chords` and `#/chords/:id`. The section is one lazy chunk: nothing of it loads until the player

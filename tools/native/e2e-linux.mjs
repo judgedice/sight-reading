@@ -539,6 +539,19 @@ async function chordsScenario() {
   R.measurements.typedMs = Date.now() - typedT0;
   await s.shotAs('typed');
 
+  // Play a chord (output only, the guitar set through the engine's voices): pressing Play schedules voices (one per sounding
+  // string, at most four here), they end, and none is rejected. A chord is at most six strings but this one is a four-note shape.
+  const v0 = await s.pg(`return sr.audio.voiceStats();`);
+  await s.S(`document.querySelectorAll('[data-testid="chord-row"]')[2].querySelector('[data-testid="chord-play"]').click();`);
+  await s.wf(`window.__sr.audio.voiceStats().voices > ${v0.voices}`, 'the chord voices to be scheduled', 15000);
+  await s.wf(`window.__sr.audio.voiceStats().ended >= window.__sr.audio.voiceStats().voices`, 'the chord voices to end', 15000);
+  const v1 = await s.pg(`return sr.audio.voiceStats();`);
+  const chordVoices = v1.voices - v0.voices;
+  R.measurements.chordPlay = { scheduled: chordVoices, ended: v1.ended - v0.ended, rejected: v1.rejected - v0.rejected, late: v1.late - v0.late };
+  log(`     Play chord 3: ${chordVoices} voices scheduled, ${R.measurements.chordPlay.ended} ended, rejected ${R.measurements.chordPlay.rejected}, late ${R.measurements.chordPlay.late}`);
+  check(chordVoices >= 1 && chordVoices <= 4 && R.measurements.chordPlay.ended === chordVoices && R.measurements.chordPlay.rejected === 0, `Play chord 3 schedules its voices, they end and none is rejected (${JSON.stringify(R.measurements.chordPlay)})`);
+  check(await s.S(`const b = document.querySelectorAll('[data-testid="chord-row"]')[2].querySelector('[data-testid="chord-play"]'); return b.getAttribute('aria-label').startsWith('Play chord 3') && !b.dataset.playing;`), 'the button is back to Play once the chord has rung out');
+
   // Generated pages through the file input.
   const uploads = {};
   const uploaded = [{ name: 'png', file: 'page.png' }, { name: 'jpeg', file: 'page.jpg' }, { name: 'pdf-image', file: 'page-image.pdf' }];

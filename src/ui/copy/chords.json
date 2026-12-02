@@ -130,5 +130,10 @@
   "chords.page.zoom": "Page size",
   "chords.page.zoom.fit": "Fit",
   "chords.page.zoom.2": "Larger",
-  "chords.page.zoom.3": "Largest"
+  "chords.page.zoom.3": "Largest",
+  "chords.play.chord": "Play chord {n}, {name}",
+  "chords.play.shape": "Play shape {frets}, chord {n}, {name}",
+  "chords.play.stop": "Stop",
+  "chords.play.all": "Play all",
+  "chords.play.error": "The chord couldn't be played. Check the sound output and try again."
 }

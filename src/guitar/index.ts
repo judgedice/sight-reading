@@ -6,6 +6,7 @@
  *   fingering.ts  assignFingers
  *   plan.ts       planFingerings (Viterbi over the progression) and its cost function
  *   diagram.ts    chord-box model and text rendering
+ *   strum.ts      a shape as timed notes (frequency, start, duration) for an audio backend
  */
 export type * from './types.ts';
 export { CHORD_TOKENS, formatChordSymbol, isParseError, normaliseChordText, parseChordSymbol, spokenChordName, type ChordToken, type ChordTokenKind } from './symbol.ts';
@@ -15,3 +16,4 @@ export { assignFingers, type Fingering } from './fingering.ts';
 export { DEFAULT_FRET_COUNT, DEFAULT_MAX_SPAN, degreeNoteName, generateVoicings, STANDARD_TUNING, VOICING_FAMILIES, voicingId } from './voicings.ts';
 export { moveCost, planFingerings, PROFILES, shapeCost, type Profile } from './plan.ts';
 export { describePlan, describeVoicing, DIAGRAM_ROWS, fingerText, fretText, toChordDiagram } from './diagram.ts';
+export { STRUM_RING_SEC, STRUM_SPREAD_SEC, strumNotes, type StrumNote, type StrumOptions } from './strum.ts';

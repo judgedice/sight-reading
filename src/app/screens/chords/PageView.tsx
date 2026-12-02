@@ -11,6 +11,8 @@ export interface PageViewProps {
   rows: readonly Row[];
   imageUrl: string;
   activeId: string | null;
+  /** The chord whose shape sounds now (Play all or a play button), or null. */
+  soundingId: string | null;
   adding: boolean;
   /** Page width as a multiple of the pane: 1 fits it. */
   zoom: number;
@@ -21,7 +23,7 @@ export interface PageViewProps {
 }
 
 /** The page picture with a focusable button over every chord symbol, in reading order. Unsure boxes are dashed and carry a question mark. */
-export function PageView({ doc, rows, imageUrl, activeId, adding, zoom, onSelect, onOpen, onAddAt }: PageViewProps) {
+export function PageView({ doc, rows, imageUrl, activeId, soundingId, adding, zoom, onSelect, onOpen, onAddAt }: PageViewProps) {
   const sheet = useRef<HTMLDivElement>(null);
   const w = doc.page?.width ?? 1;
   const h = doc.page?.height ?? 1;
@@ -52,6 +54,7 @@ export function PageView({ doc, rows, imageUrl, activeId, adding, zoom, onSelect
                 data-testid="page-box"
                 data-active={activeId === row.chord.id ? 'true' : undefined}
                 data-unsure={row.unsure ? 'true' : undefined}
+                data-sounding={soundingId === row.chord.id ? 'true' : undefined}
                 aria-label={row.unsure ? chordsCopy('chords.page.boxUnsure', { label }) : label}
                 style={{ left: `${(b.x / w) * 100}%`, top: `${(b.y / h) * 100}%`, width: `${(b.w / w) * 100}%`, height: `${(b.h / h) * 100}%` }}
                 onFocus={() => onSelect(row.chord.id)}
