@@ -1,4 +1,4 @@
-import { fretText, toChordDiagram } from '../../../guitar/index.ts';
+import { fretText, outerNotes, toChordDiagram } from '../../../guitar/index.ts';
 import { chordsCopy } from '../../../ui/copy/chords.ts';
 import type { ChordPlayer, PlayState } from './chord-player.ts';
 import { ChordBox } from './ChordBox.tsx';
@@ -24,6 +24,9 @@ export function ChartGrid({ rows, player, playState }: { rows: readonly Row[]; p
                     <>
                       <ChordBox diagram={toChordDiagram(v)} label={voicingText(v, row.parsed)} className="ch-box-grid" lit={mine ? litFor(playState, mine) : null} />
                       <span className="ch-frets">{fretText(v)}</span>
+                      <span className="ch-meta ch-cell-ends" data-testid="chord-ends">
+                        {chordsCopy('chords.row.ends', outerNotes(v))}
+                      </span>
                       {mine ? (
                         <div className="ch-cell-actions">
                           <PlayButton player={player} state={playState} item={mine} label={chordsCopy('chords.play.chord', { n: row.number, name: row.spoken })} />

@@ -359,6 +359,18 @@ describe('chart', () => {
     expect(q('.ch-print-title').textContent).toBe('Seed, guitar chords');
   });
 
+  it('the Chart view says under each box which note is on the bottom and on top, as the list does', async () => {
+    const { svc, charts } = setup();
+    await seedChart(charts, 'Cm7 F7 | Bbmaj7');
+    await render(svc, <ChartScreen id="c1" />);
+    const listEnds = [...document.querySelectorAll('[data-testid=chord-row] [data-testid=chord-ends]')].map((e) => e.textContent);
+    click(q('input[type=radio][value=chart]'));
+    const gridEnds = [...document.querySelectorAll('[data-testid=chart-chord] [data-testid=chord-ends]')].map((e) => e.textContent);
+    expect(gridEnds).toHaveLength(3);
+    for (const t of gridEnds) expect(t).toMatch(/^[A-G][♭♯]? on the bottom, [A-G][♭♯]? on top$/);
+    expect(gridEnds).toEqual(listEnds);
+  });
+
   it('Print is window.print() on the web, and in the shell the engine prints the grid, shown first and kept until the player touches the page', async () => {
     const { svc, charts } = setup();
     await seedChart(charts, 'Eø A7 | C-7 F7');

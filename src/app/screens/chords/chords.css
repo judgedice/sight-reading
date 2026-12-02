@@ -685,6 +685,15 @@
   font-size: var(--type-caption-size);
 }
 
+/* The bottom and top notes, in words, under the frets: it wraps inside the box rather than widening it. */
+.ch-cell-ends {
+  max-width: 100%;
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 /* ---- Video: the button beside Play and the player panel ---- */
 
 .ch-video {

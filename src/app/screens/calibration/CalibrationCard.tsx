@@ -479,7 +479,7 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
                 ? { label: doneLabel, onClick: () => onDone(state.estimate ? 'estimate' : 'calibrated', state.rtlMs === null ? null : Math.round(state.rtlMs)) }
                 : { label: doneLabel, onClick: () => undefined, disabled: true, describedBy: `${titleId}-ask` },
     skip: showSkip ? { label: text('onboarding.timing.skip'), onClick: () => onDone('skipped') } : null,
-    note: showSkip ? text('onboarding.timing.skipNote') : null,
+    note: showSkip && (state.step === 'idle' || failed) ? text('onboarding.timing.skipNote') : null,
   };
   const section = (
     <section ref={cardRef} className="cal cal-wizard" data-testid="calibration-card" data-variant={variant} data-step={state.step} aria-labelledby={titleId}>
@@ -500,7 +500,7 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
           <dt className="cal-label">{text('calibrate.in.label')}</dt>
           <dd className="cal-io-value cal-io-mic" data-testid="cal-mic">
             <Glyph id="mic" size={18} />
-            <span>{micName ?? text('calibrate.in.default')}</span>
+            <span {...(micName ? { 'data-user-text': '' } : {})}>{micName ?? text('calibrate.in.default')}</span>
           </dd>
         </div>
       </dl>
