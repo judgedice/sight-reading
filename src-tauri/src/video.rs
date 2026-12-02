@@ -568,7 +568,9 @@ mod tests {
     #[test]
     fn app_transport_security_allows_local_networking_only() {
         for plist in [include_str!("../Info.plist"), include_str!("../Info.ios.plist")] {
-            assert!(plist.contains("<key>NSAllowsLocalNetworking</key>\n\t\t<true/>"));
+            // Compare without whitespace: a Windows checkout may hold CRLF line ends.
+            let flat: String = plist.split_whitespace().collect();
+            assert!(flat.contains("<key>NSAllowsLocalNetworking</key><true/>"));
             assert!(!plist.contains("NSAllowsArbitraryLoads"), "no broader exception");
         }
     }
