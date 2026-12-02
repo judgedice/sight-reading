@@ -1,0 +1,14 @@
+/* Dev-only story page for the calibration screen. Tokens only. Not shipped. */
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+
+.story {
+  box-sizing: border-box;
+  max-inline-size: 60rem;
+  margin: 0 auto;
+  padding: var(--space-4);
+}

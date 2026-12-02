@@ -24,6 +24,7 @@ const COMMANDS: &[&str] = &[
     "open_licence",
     "keep_awake",
     "print_page",
+    "video_host",
 ];
 
 fn main() {

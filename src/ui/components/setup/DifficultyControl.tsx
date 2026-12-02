@@ -20,6 +20,11 @@ export interface DifficultyControlProps {
   placementCount?: number;
   /** A line under the row (the exhaustion offer, R77). */
   extra?: ReactNode;
+  /**
+   * Replaces the difficulty's description, and drops the few-pieces tag and the relation note: difficulty 1 is scales
+   * on Home (R89), where "pieces" and "steps and small leaps" do not apply.
+   */
+  statement?: string;
 }
 
 /** The meter with a brass mark under the player's own difficulty. */
@@ -38,7 +43,7 @@ function Meter({ row }: { row: DifficultyRowView }) {
  * player's difficulty, the description, how the choice sits against the player's difficulty, and "Find my
  * difficulty". Ranked: a read-only row at the player's difficulty, and why it cannot be changed there.
  */
-export function DifficultyControl({ row, onChange, label = copy('row.level'), fallback, onFindLevel, placementCount, extra }: DifficultyControlProps) {
+export function DifficultyControl({ row, onChange, label = copy('row.level'), fallback, onFindLevel, placementCount, extra, statement }: DifficultyControlProps) {
   const id = useId();
   const labelId = `${id}-label`;
   const skippedId = `${id}-skipped`;
@@ -58,6 +63,7 @@ export function DifficultyControl({ row, onChange, label = copy('row.level'), fa
             {copy('setup.difficulty.yours')}
           </p>
         </div>
+        {statement ? <p className="su-hint su-hint-strong su-diff-desc">{statement}</p> : null}
         <p className="su-hint">{copy('setup.difficulty.rankedLocked')}</p>
         {extra}
       </SetupRowFrame>
@@ -71,14 +77,14 @@ export function DifficultyControl({ row, onChange, label = copy('row.level'), fa
         <Meter row={row} />
       </div>
       <p className="su-hint su-hint-strong su-diff-desc" id={`${id}-desc`}>
-        <span>{row.description}</span>
-        {row.fewTag && row.fewNote ? (
+        <span>{statement ?? row.description}</span>
+        {!statement && row.fewTag && row.fewNote ? (
           <>
             {' '}
             <FewTag tag={row.fewTag} full={row.fewNote} />
           </>
         ) : null}
-        {row.relationNote ? (
+        {!statement && row.relationNote ? (
           <>
             {' '}
             <b className="su-diff-relation">{lineText(row.relationNote)}</b>

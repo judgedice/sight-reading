@@ -1,7 +1,7 @@
 // Native calibration rules that are plain numbers (AUDIO-DESIGN section 5): predicted latency, the 2 ms staleness test
 // and the loopback pre-check. The service around them is tested in src/app/compose/native-calibration.test.ts.
 import { describe, expect, it } from 'vitest';
-import { CROSS_CHECK_MS, nativeLatencyKey, NATIVE_SHORT_GAP_SEC, precheckPasses, predictedMoved, predictedMsOf, PRECHECK, STALE_PREDICTED_MS } from './calibration.ts';
+import { CROSS_CHECK_MS, NATIVE_LOOPBACK_CLICKS, NativeCalibration, nativeLatencyKey, NATIVE_SHORT_GAP_SEC, precheckPasses, predictedMoved, predictedMsOf, PRECHECK, STALE_PREDICTED_MS } from './calibration.ts';
 
 describe('predicted latency', () => {
   it('is output plus input in ms, and null when either side is unknown', () => {
@@ -44,5 +44,49 @@ describe('loopback pre-check (rule 3)', () => {
     expect(CROSS_CHECK_MS).toBe(1.5);
     expect(NATIVE_SHORT_GAP_SEC).toEqual([0.2, 0.35]);
     expect(nativeLatencyKey('r-1')).toBe('native:latency:r-1');
+  });
+});
+
+describe('the phases that make sound announce themselves (no sound without a step on screen)', () => {
+  const est = { found: 8, scheduled: 8, roundTripMs: 40, madMs: 0.2, snrDb: 30, predictedMs: null };
+  const make = (log: string[]) => {
+    const audio = {
+      latencyReport: () => null,
+      measureLoopback: async () => {
+        log.push('sound');
+        return est;
+      },
+    };
+    const kv = { get: async () => undefined, set: async () => undefined, delete: async () => undefined } as never;
+    return new NativeCalibration({ audio, kv, repos: { calibrations: {} } as never });
+  };
+  const cal = { routeKey: 'r', measuredAt: '2026-11-18T12:00:00.000Z', roundTripMs: 40, method: 'loopback' } as never;
+
+  it('the pre-check is announced before it plays, and so is the cross-check', async () => {
+    const log: string[] = [];
+    const n = make(log);
+    await n.chooseProfile({ onPhase: (p) => log.push(`phase:${p}`) });
+    await n.describe(cal, 'standard', { onPhase: (p) => log.push(`phase:${p}`) });
+    expect(log).toEqual(['phase:quick', 'sound', 'phase:confirm', 'sound']);
+    expect(n.phases).toEqual(['quick', 'confirm']);
+    expect(NATIVE_LOOPBACK_CLICKS).toBe(8);
+  });
+
+  it('a pre-check that is switched off plays nothing and announces nothing; a play-along calibration has no cross-check', async () => {
+    const log: string[] = [];
+    const n = make(log);
+    n.precheckDisabled = true;
+    await n.chooseProfile({ onPhase: (p) => log.push(`phase:${p}`) });
+    await n.describe({ ...(cal as object), method: 'play-along' } as never, 'standard', { onPhase: (p) => log.push(`phase:${p}`) });
+    expect(log).toEqual([]);
+    expect(n.phases).toEqual([]);
+  });
+
+  it('the progress argument is optional: without it the phases play as before', async () => {
+    const log: string[] = [];
+    const n = make(log);
+    expect((await n.chooseProfile()).profile).toBe('native-short');
+    await n.describe(cal, 'native-short');
+    expect(log).toEqual(['sound', 'sound']);
   });
 });

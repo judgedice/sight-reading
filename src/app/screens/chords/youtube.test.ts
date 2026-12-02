@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMBED_ORIGIN, embedUrl, parseTimeText, parseVideoLink, readPlayerMessage, usableEnd, watchUrl } from './youtube.ts';
+import { EMBED_ORIGIN, embedUrl, isLoopbackBase, loopbackPlayerUrl, parseTimeText, parseVideoLink, readPlayerMessage, usableEnd, watchUrl } from './youtube.ts';
 
 const ID = 'PhgZDrnb6D0';
 
@@ -30,6 +30,36 @@ describe('embedUrl', () => {
   });
   it('refuses an id that is not one', () => {
     expect(() => embedUrl('x"><script>', { startSec: null, endSec: null }, null)).toThrow();
+  });
+});
+
+describe('loopbackPlayerUrl (the shell\'s player page)', () => {
+  const BASE = 'http://127.0.0.1:49152';
+  it('names the page, the id and the whole-second window, in the order the Rust side reads them', () => {
+    expect(loopbackPlayerUrl(BASE, ID, { startSec: 83, endSec: 95 })).toBe(`${BASE}/player.html?v=${ID}&start=83&end=95`);
+    expect(loopbackPlayerUrl(BASE, ID, { startSec: 0, endSec: null })).toBe(`${BASE}/player.html?v=${ID}&start=0`);
+    expect(loopbackPlayerUrl(BASE, ID, { startSec: null, endSec: null })).toBe(`${BASE}/player.html?v=${ID}`);
+    expect(loopbackPlayerUrl(BASE, ID, { startSec: 12.9, endSec: 30.2 })).toBe(`${BASE}/player.html?v=${ID}&start=12&end=30`);
+  });
+  it('leaves out an end that is not after the start and clamps a start to a day', () => {
+    expect(loopbackPlayerUrl(BASE, ID, { startSec: 40, endSec: 40 })).not.toMatch(/end=/);
+    expect(loopbackPlayerUrl(BASE, ID, { startSec: 40, endSec: 3 })).not.toMatch(/end=/);
+    expect(loopbackPlayerUrl(BASE, ID, { startSec: 999_999, endSec: null })).toMatch(/start=86399$/);
+    expect(loopbackPlayerUrl(BASE, ID, { startSec: -5, endSec: Number.NaN })).toBe(`${BASE}/player.html?v=${ID}`);
+  });
+  it('refuses an id that is not one, whatever it holds', () => {
+    for (const bad of ['', 'short', `${ID}x`, 'x"><script>', '../../etc/p', `${ID.slice(0, 10)}%`, `${ID.slice(0, 10)}&`, `${ID.slice(0, 10)}#`]) {
+      expect(() => loopbackPlayerUrl(BASE, bad, { startSec: null, endSec: null }), bad).toThrow();
+    }
+  });
+  it('takes only the loopback address with a port from the shell', () => {
+    expect(isLoopbackBase(BASE)).toBe(true);
+    expect(isLoopbackBase('http://127.0.0.1:1')).toBe(true);
+    expect(isLoopbackBase('http://127.0.0.1:65535')).toBe(true);
+    for (const bad of ['', 'http://127.0.0.1', 'http://127.0.0.1:0', 'http://127.0.0.1:65536', 'http://127.0.0.1:80/', 'http://127.0.0.1:80/x', 'https://127.0.0.1:80', 'http://localhost:80', 'http://127.0.0.1.evil.example:80', 'http://evil.example:80', 'http://user@127.0.0.1:80', 'http://127.0.0.1:80@evil.example', 'tauri://localhost', ' http://127.0.0.1:80', 'http://127.0.0.1:80\n']) {
+      expect(isLoopbackBase(bad), bad).toBe(false);
+      expect(() => loopbackPlayerUrl(bad, ID, { startSec: null, endSec: null }), bad).toThrow();
+    }
   });
 });
 
@@ -129,6 +159,22 @@ describe('readPlayerMessage', () => {
     expect(readPlayerMessage({ event: 'infoDelivery', info: { volume: 100 } })).toEqual({ kind: 'alive' });
     expect(readPlayerMessage(JSON.stringify({ event: 'onError', info: 153 }))).toEqual({ kind: 'error', code: 153 });
     expect(readPlayerMessage({ event: 'onError' })).toEqual({ kind: 'error', code: null });
+  });
+  it('reads the messages the real player sent (recorded from www.youtube-nocookie.com, enablejsapi=1)', () => {
+    // The text of each is as the player posted it; `initialDelivery` is shortened (its apiInterface list is long).
+    expect(readPlayerMessage('{"event":"onReady","info":null,"channel":"widget","id":1}')).toEqual({ kind: 'alive' });
+    expect(readPlayerMessage('{"event":"onError","info":153,"channel":"widget","id":1}')).toEqual({ kind: 'error', code: 153 });
+    expect(readPlayerMessage('{"event":"infoDelivery","info":{"muted":false,"volume":100},"channel":"widget","id":1}')).toEqual({ kind: 'alive' });
+    expect(readPlayerMessage('{"event":"initialDelivery","info":{"apiInterface":["cueVideoById","playVideo"],"videoData":{"video_id":"PhgZDrnb6D0"}},"channel":"widget","id":1}')).toEqual({ kind: 'alive' });
+    expect(readPlayerMessage('{"event":"alreadyInitialized","info":null,"channel":"widget","id":1}')).toBeNull();
+  });
+  it('reads what the shell\'s player page passes on (src-tauri/src/video.rs: event and a trimmed info)', () => {
+    expect(readPlayerMessage('{"event":"onReady","info":null}')).toEqual({ kind: 'alive' });
+    expect(readPlayerMessage('{"event":"onError","info":101}')).toEqual({ kind: 'error', code: 101 });
+    expect(readPlayerMessage('{"event":"onError","info":null}')).toEqual({ kind: 'error', code: null });
+    expect(readPlayerMessage('{"event":"infoDelivery","info":{"currentTime":41.2}}')).toEqual({ kind: 'time', sec: 41.2 });
+    expect(readPlayerMessage('{"event":"infoDelivery","info":null}')).toEqual({ kind: 'alive' });
+    expect(readPlayerMessage('{"event":"onStateChange","info":1}')).toEqual({ kind: 'alive' });
   });
   it('ignores what is not a player message', () => {
     expect(readPlayerMessage('hello')).toBeNull();

@@ -1,6 +1,7 @@
 import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { PracticeSettings } from '../../../core/types.ts';
 import { copy } from '../../../ui/copy/copy.ts';
+import { Glyph } from '../../../ui/primitives/Glyph.tsx';
 import {
   DifficultyControl,
   FallbackNote,
@@ -74,8 +75,18 @@ export interface SetupFormProps {
   placementCount?: number;
   /** A line under the Difficulty row: the offer of the next difficulty when the pieces run out (R77). */
   difficultyExtra?: ReactNode;
-  /** A row above Difficulty: Home puts Mode here, since what difficulty means depends on it (01-ux-review §4.2). */
+  /** A row above Difficulty: Home puts "Keep my score" here, since what difficulty means depends on it (01-ux-review §4.2). */
   top?: ReactNode;
+  /**
+   * Difficulty 1 is scales on Home (R89): this sentence stands in the Difficulty row's description and the Key, Time
+   * signature, Tempo and Length rows are not shown (the try uses the scale's own settings).
+   */
+  statement?: string | undefined;
+  /**
+   * Home above difficulty 1 (R90): Key, Time signature, Tempo and Length sit behind one "More options" button that
+   * shows the current choices. Absent: every row in place.
+   */
+  more?: { open: boolean; onToggle: () => void } | undefined;
   className?: string | undefined;
 }
 
@@ -101,13 +112,14 @@ function RowSlot({ id, children }: { id: SetupRowId; children: ReactNode }) {
  * re-filters the other rows and the rows that fell back to Any say so for six seconds, announced politely once.
  * Used by the Practice screen's setup card and by `SetupSheet`.
  */
-export function SetupForm({ value, onChange, ctx, notes, onNoteExpire, onHearTempo, layout = 'sheet', onFindLevel, placementCount, difficultyExtra, top, className }: SetupFormProps) {
+export function SetupForm({ value, onChange, ctx, notes, onNoteExpire, onHearTempo, layout = 'sheet', onFindLevel, placementCount, difficultyExtra, top, statement, more, className }: SetupFormProps) {
   const own = useFallbackNotes();
   const shown = notes ?? own.notes;
   const expire = notes ? onNoteExpire : own.expire;
   const model = useMemo(() => setupModel(value, ctx), [value, ctx]);
   const clef = firstClef(model.instrument);
   const liveId = useId();
+  const moreId = useId();
   const [announced, setAnnounced] = useState('');
   const lastAnnounced = useRef('');
 
@@ -162,42 +174,62 @@ export function SetupForm({ value, onChange, ctx, notes, onNoteExpire, onHearTem
           onFindLevel={onFindLevel}
           {...(placementCount !== undefined ? { placementCount } : {})}
           extra={difficultyExtra}
+          {...(statement ? { statement } : {})}
         />
       </RowSlot>
-      <RowSlot id="key">
-        <KeyGrid
-          row={model.key}
-          clef={clef}
-          difficulty={model.level}
-          expanded={expanded}
-          fallback={fallback('key')}
-          onChange={(writtenKey) => apply({ writtenKey })}
-        />
-      </RowSlot>
-      <RowSlot id="time">
-        <TimeSegments row={model.time} expanded={expanded} fallback={fallback('time')} onChange={(meter) => apply({ meter })} />
-      </RowSlot>
-      <RowSlot id="tempo">
-        <TempoRow
-          row={model.tempo}
-          value={value.bpm}
-          onChange={(bpm) => apply({ bpm })}
-          end={lengthInline === null ? undefined : <LengthInline bars={lengthInline} />}
-          {...(onHearTempo ? { onHearTempo: (bpm: number) => onHearTempo(bpm, beatsPerBar(value.meter)) } : {})}
-        />
-      </RowSlot>
-      {lengthInline === null ? (
-        <RowSlot id="length">
-          <LengthRow row={model.length} fallback={fallback('length')} onChange={(bars) => apply({ bars })} />
-        </RowSlot>
-      ) : (
-        fallback('length')
+      {statement ? null : more ? (
+        <div className="setup-slot" data-setup-slot="more">
+          <button type="button" className="setup-more" aria-expanded={more.open} aria-controls={moreId} data-testid="more-options" onClick={more.onToggle}>
+            <span className="setup-more-label">{copy('home.more.label')}</span>
+            {more.open ? null : <span className="setup-more-summary">{moreSummary(value, ctx)}</span>}
+            <Glyph id="chevron-down" size={16} className={more.open ? 'setup-more-chevron setup-more-chevron-open' : 'setup-more-chevron'} />
+          </button>
+        </div>
+      ) : null}
+      {statement ? null : (
+        <div id={moreId} className="setup-more-rows" hidden={more ? !more.open : false}>
+          <RowSlot id="key">
+            <KeyGrid
+              row={model.key}
+              clef={clef}
+              difficulty={model.level}
+              expanded={expanded}
+              fallback={fallback('key')}
+              onChange={(writtenKey) => apply({ writtenKey })}
+            />
+          </RowSlot>
+          <RowSlot id="time">
+            <TimeSegments row={model.time} expanded={expanded} fallback={fallback('time')} onChange={(meter) => apply({ meter })} />
+          </RowSlot>
+          <RowSlot id="tempo">
+            <TempoRow
+              row={model.tempo}
+              value={value.bpm}
+              onChange={(bpm) => apply({ bpm })}
+              end={lengthInline === null ? undefined : <LengthInline bars={lengthInline} />}
+              {...(onHearTempo ? { onHearTempo: (bpm: number) => onHearTempo(bpm, beatsPerBar(value.meter)) } : {})}
+            />
+          </RowSlot>
+          {lengthInline === null ? (
+            <RowSlot id="length">
+              <LengthRow row={model.length} fallback={fallback('length')} onChange={(bars) => apply({ bars })} />
+            </RowSlot>
+          ) : (
+            fallback('length')
+          )}
+        </div>
       )}
       <p id={liveId} className="setup-live" role="status" aria-live="polite">
         {announced}
       </p>
     </div>
   );
+}
+
+/** "Key Any · Time signature Any · Tempo Any · Length 8 bars": the choices a closed "More options" holds. */
+export function moreSummary(value: PracticeSettings, ctx: SetupContext): string {
+  const labels = { key: 'row.key', time: 'row.time', tempo: 'row.tempo', length: 'row.length' } as const;
+  return (['key', 'time', 'tempo', 'length'] as const).map((r) => `${copy(labels[r])} ${rowValueText(r, value, ctx)}`).join(' \u00B7 ');
 }
 
 /** The text a row's summary chip shows ("G major", "Any key", "♩ = 72"), from the same model the rows use. */

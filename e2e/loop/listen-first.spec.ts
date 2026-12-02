@@ -24,7 +24,7 @@ type Sr = {
  * Practice's Start makes) instead of going through calibration.
  */
 async function rankedCover(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /^Start (practice|ranked try)/ }).click();
+  await page.getByRole('button', { name: /^Start$/ }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   // The cover shows while the excerpt still loads; wait for the session's current excerpt before asking again.
   await expect.poll(() => page.evaluate(() => (window as unknown as Sr).__sr.session.current !== null), { timeout: 30_000 }).toBe(true);

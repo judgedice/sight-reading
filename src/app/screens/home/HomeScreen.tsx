@@ -1,14 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { Clef, PracticeSettings } from '../../../core/types.ts';
+import type { PracticeSettings } from '../../../core/types.ts';
 import { copy } from '../../../ui/copy/copy.ts';
 import { instrumentName } from '../../../ui/copy/instrument-names.ts';
 import { Banner } from '../../../ui/components/containers/index.ts';
-import { CalStatusPill } from '../../../ui/components/calibration-status/index.ts';
 import { Button } from '../../../ui/components/form/index.ts';
 import { RankEmblem } from '../../../ui/components/domain/index.ts';
-import { PICKER_GROUPS, voiceClef, type PickerResult, type PickerSoundView } from '../../../ui/components/picker/index.ts';
+import type { PickerResult, PickerSoundView } from '../../../ui/components/picker/index.ts';
 import { RangePicture } from '../../../ui/components/range/index.ts';
-import { ModeControl, ModePill, XpLine, lineText, type RankedBlock } from '../../../ui/components/setup/index.ts';
+import { ModePill, XpLine, lineText, type RankedBlock } from '../../../ui/components/setup/index.ts';
 import { splitAt } from '../../../ui/components/setup/text.ts';
 import { Glyph } from '../../../ui/primitives/Glyph.tsx';
 import { openOverlayCount } from '../../../ui/primitives/index.ts';
@@ -17,12 +16,13 @@ import type { ScreenProps } from '../../route-types.ts';
 import { START_BUTTON_ID } from '../Placeholder.tsx';
 import { deniedStepsKey } from '../states/mic.ts';
 import { applySetupChange, effectiveLevel, localSuggestions, normalize, setupModel, type FallbackNote, type SetupContext } from '../setup/model.ts';
-import { SETUP_ROWS, SetupForm, rowValueText, useFallbackNotes, type SetupRowId } from '../setup/SetupForm.tsx';
-import { InstrumentTile, SetupInstrumentPicker, SetupSheet, rangeDataFor } from '../setup/SetupSheet.tsx';
+import { SETUP_ROWS, SetupForm, moreSummary, rowValueText, useFallbackNotes, type SetupRowId } from '../setup/SetupForm.tsx';
+import { SetupInstrumentPicker, SetupSheet, rangeDataFor } from '../setup/SetupSheet.tsx';
 import { BANNER_PRIORITY, type HomeBanner, type HomeServices, type LastTry } from './services.ts';
 import { ScalesChooser } from '../scales/index.ts';
 import { scaleSetFor } from '../../../session/index.ts';
 import { liveStreakDays, rankProgress, streakAtRisk } from './today.ts';
+import { KeepScore, TimingStatus } from './KeepScore.tsx';
 import './home.css';
 
 const Services = createContext<HomeServices | null>(null);
@@ -77,23 +77,6 @@ function useSessionView(s: HomeServices): { state: string; corpusError: boolean;
   );
   return { state, corpusError, suggestions };
 }
-
-/** The clef named under the instrument, the one its range picture is drawn in ("Voice · bass clef"). */
-const CLEF_NAME = {
-  treble: 'clef.treble',
-  'treble-8vb': 'clef.treble-8vb',
-  bass: 'clef.bass',
-  alto: 'clef.alto',
-  tenor: 'clef.tenor',
-} as const satisfies Record<Clef, string>;
-
-const GROUP_LABEL = {
-  voice: 'onboarding.family.voice',
-  woodwinds: 'onboarding.family.woodwinds',
-  brass: 'onboarding.family.brass',
-  strings: 'onboarding.family.strings',
-  keyboard: 'onboarding.family.keyboard',
-} as const;
 
 /** The catalogue's list separator in "Streak 6 days · 9 takes · 214 XP today" (each part is a non-breaking unit). */
 const SEPARATOR = '\u00B7';
@@ -271,14 +254,14 @@ function MatchRow({ phone, voice, onOpen }: { phone: boolean; voice: boolean; on
  * "Scales" (PLAN ruling 68): the entry under "Match a note", for an instrument with scales. Desktop: a card row with
  * a line; phone: one line. It opens the scale chooser.
  */
-function ScalesRow({ phone, onOpen }: { phone: boolean; onOpen: () => void }) {
+function ScalesRow({ phone, voice, onOpen }: { phone: boolean; voice: boolean; onOpen: () => void }) {
   return (
     <button type="button" className={phone ? 'home-match home-match-phone home-scales' : 'home-match home-scales'} data-testid="scales-entry" aria-haspopup="dialog" onClick={onOpen}>
       <span className="home-match-badge" aria-hidden="true">
         <Glyph id="key-chord" size={20} />
       </span>
       <span className="home-match-text">
-        <span className="home-match-title">{copy('scales.entry')}</span>
+        <span className="home-match-title">{copy(voice ? 'scales.entry' : 'scales.entry.instrument')}</span>
         {phone ? null : <span className="home-match-body">{copy('scales.entry.body')}</span>}
       </span>
       <Glyph id="chevron-right" size={20} className="home-match-chevron" />
@@ -326,6 +309,25 @@ function StateCard({
   );
 }
 
+/**
+ * "Instrument  Tenor voice  Change" (R89): a label, its value and the action, one line, like the setup rows. The
+ * button reads "Change" and is named "Change instrument".
+ */
+function InstrumentRow({ name, onChange }: { name: string; onChange: () => void }) {
+  return (
+    <div className="home-inst-row" data-testid="instrument-row">
+      <p className="home-inst-label">{copy('row.instrument')}</p>
+      <p className="home-inst-value" data-testid="instrument-name">
+        {name}
+      </p>
+      <Button size="compact" variant="secondary" label={copy('home.instrument.change')} aria-label={copy('setup.changeInstrument')} onClick={onChange} />
+    </div>
+  );
+}
+
+/** Whether "More options" was left open: kept while the app runs, so leaving Home and coming back does not close it. */
+let moreOptionsOpen = false;
+
 // ---- Screen ----------------------------------------------------------------------------------------------------
 
 /** Space belongs to a focused control (a button, a field, a radio) before it starts a take. */
@@ -341,7 +343,7 @@ function WarmUps({ phone, voice, scales, onMatch, onScales }: { phone: boolean; 
         {copy('home.warmup')}
       </h2>
       <MatchRow phone={phone} voice={voice} onOpen={onMatch} />
-      {scales ? <ScalesRow phone={phone} onOpen={onScales} /> : null}
+      {scales ? <ScalesRow phone={phone} voice={voice} onOpen={onScales} /> : null}
     </section>
   );
 }
@@ -385,6 +387,11 @@ export function HomeScreen(_props: ScreenProps) {
   const [micDenied, setMicDenied] = useState(false);
   const [scalesOpen, setScalesOpen] = useState(false);
   const [scaleBpm, setScaleBpm] = useState<number | null>(null);
+  const [moreOpen, setMoreOpen] = useState(moreOptionsOpen);
+  const toggleMore = (): void => {
+    moreOptionsOpen = !moreOpen;
+    setMoreOpen(!moreOpen);
+  };
   const chipRefs = useRef<Partial<Record<SetupRowId, HTMLButtonElement | null>>>({});
   const lastRow = useRef<SetupRowId | null>(null);
 
@@ -436,20 +443,32 @@ export function HomeScreen(_props: ScreenProps) {
 
   const inst = services.configs.instrumentById[practice.instrumentId];
   const level = effectiveLevel(shown, ctx);
+  // Difficulty 1 is scales (R89): an instrument with a scale set at difficulty 1 starts a scale, with no piece options.
+  const scaleSet = services.scales && services.startScale ? scaleSetFor(services.scales, practice.instrumentId) : null;
+  const scaleMaterial = scaleSet !== null && level === 1;
   const model = useMemo(() => setupModel(shown, ctx), [shown, ctx]);
   const yourLevel = ctx.playerLevel(practice.instrumentId);
   // R77: every piece at the player's difficulty has been read; offer the next one early.
-  const exhausted = mode === 'ranked' && yourLevel < 10 && services.unseenRanked !== undefined && services.unseenRanked(practice.instrumentId, yourLevel) === 0;
+  const exhausted = !scaleMaterial && mode === 'ranked' && yourLevel < 10 && services.unseenRanked !== undefined && services.unseenRanked(practice.instrumentId, yourLevel) === 0;
   const range = useMemo(() => (inst ? rangeDataFor(services.configs, inst, level) : null), [services.configs, inst, level]);
 
   const sessionPool = view.suggestions && view.suggestions.length > 0 && view.suggestions !== stalePool ? view.suggestions : null;
   const suggestions = sessionPool ?? localSuggestions(shown, ctx);
-  const empty = suggestions.length > 0;
+  const empty = !scaleMaterial && suggestions.length > 0;
   const loading = view.state === 'loading';
 
   const start = (): void => {
     if (empty || loading) return;
     services.settings.set({ ...services.settings.get(), practice });
+    if (scaleMaterial && scaleSet) {
+      // Difficulty 1: the next scale of the set, at its own tempo; "Keep my score" decides whether it counts (R90).
+      const scaleId = services.scaleToday?.(practice.instrumentId) ?? scaleSet.scales[0]?.id;
+      if (scaleId) {
+        services.startScale?.(scaleId, null, mode === 'ranked');
+        navigate('/practice/scan');
+        return;
+      }
+    }
     if (services.onStart?.(shown) === true) return;
     navigate('/practice/scan');
   };
@@ -490,7 +509,6 @@ export function HomeScreen(_props: ScreenProps) {
   const openMatch = (): void => (services.openMatch ? services.openMatch() : navigate('/match'));
   const allTries = (): void => navigate('/history');
   // Scales (PLAN ruling 68): only for an instrument whose set is in config/scales.json.
-  const scaleSet = services.scales && services.startScale ? scaleSetFor(services.scales, practice.instrumentId) : null;
   const chooseScale = (scaleId: string, bpm: number | null): void => {
     setScalesOpen(false);
     services.settings.set({ ...services.settings.get(), practice });
@@ -540,7 +558,6 @@ export function HomeScreen(_props: ScreenProps) {
 
   const notice = pickNotice(banners, micDenied);
   const name = inst ? instrumentName(inst) : practice.instrumentId;
-  const group = inst ? PICKER_GROUPS.find((g) => g.families.includes(inst.family)) : undefined;
   const voice = inst?.family === 'voice';
 
   // "Play my range": the four notes of the picture, low to high, at concert pitch, in the instrument's sound.
@@ -592,7 +609,7 @@ export function HomeScreen(_props: ScreenProps) {
   const startButton = (
     <Button
       id={START_BUTTON_ID}
-      label={loading ? copy('home.loadingMusic') : copy(mode === 'ranked' ? 'action.startRanked' : 'action.startPractice')}
+      label={loading ? copy('home.loadingMusic') : copy('action.start')}
       variant="primary"
       size="hero"
       loading={loading}
@@ -603,18 +620,46 @@ export function HomeScreen(_props: ScreenProps) {
       {...(wide ? { kbd: copy('shortcuts.spaceKey') } : {})}
     />
   );
-  // One Calibrate control (round 2, 01-ux section 4): on the desktop it is the link in the Mode line; on the phone the
-  // summary card's calibration row has it, so the Mode line names the reason without a link.
-  const modeFix = wide || block !== 'calibration' || !calStatus ? fix : undefined;
-  const modeControl = <ModeControl value={mode} rankedBlock={block} onFix={modeFix} onChange={(m) => apply({ mode: m })} />;
+  // "Keep my score" replaces the Practice and Ranked choice (R90): ticked is ranked. The timing status sits beside it, and
+  // is the one Calibrate control on the screen.
+  const timing = calStatus ? <TimingStatus status={calStatus} onCalibrate={calibrate} onSettings={() => navigate('/settings/audio')} /> : null;
+  const keepScore = <KeepScore checked={mode === 'ranked'} block={block} onChange={(on) => apply({ mode: on ? 'ranked' : 'practice' })} onTurnOnMic={() => fix('mic')} timing={timing} />;
+  const statement = scaleMaterial ? copy('home.scales.statement') : undefined;
   // The mode pill beside Start (R79): what Start delivers, in the same look as the cover, the try and results.
   const xpLine = (
     <div className="home-go-mode">
-      {empty ? <span /> : <XpLine line={model.xp.line} none={model.xp.none} />}
+      {empty || scaleMaterial ? <span /> : <XpLine line={model.xp.line} none={model.xp.none} />}
       <ModePill mode={mode} />
     </div>
   );
   const lastLine = lastTry ? <LastTryLine last={lastTry} short={!wide} onAll={allTries} /> : null;
+
+  /** A phone summary chip: label and value, opening the setup sheet at its row. */
+  const chip = (row: SetupRowId): ReactNode => {
+    const label = copy(ROW_LABEL[row]);
+    const value = rowValueText(row, shown, ctx);
+    return (
+      <button
+        key={row}
+        ref={(el) => {
+          chipRefs.current[row] = el;
+        }}
+        type="button"
+        className="home-chip"
+        data-chip={row}
+        aria-haspopup="dialog"
+        aria-label={copy('setup.chip.a11y', { row: label, value })}
+        onClick={() => openRow(row)}
+      >
+        {/* The space keeps the visible text "Difficulty 1" inside the accessible name (axe label-content-name-mismatch). */}
+        <span className="home-chip-label">{label}</span>{' '}
+        <span className="home-chip-line">
+          <span className="home-chip-value">{value}</span>
+          <Glyph id="chevron-down" size={16} className="home-chip-chevron" />
+        </span>
+      </button>
+    );
+  };
 
   if (wide) {
     return (
@@ -625,27 +670,12 @@ export function HomeScreen(_props: ScreenProps) {
             <TodayLine services={services} className="home-today home-today-inline" />
             <span className="home-head-rule" aria-hidden="true" />
             <RankLine services={services} />
-            {calStatus ? (
-              <>
-                <span className="home-head-rule" aria-hidden="true" />
-                <CalStatusPill status={calStatus} variant="header" onCalibrate={calibrate} onSettings={() => navigate('/settings/audio')} />
-              </>
-            ) : null}
           </div>
         </div>
         {notice ? <NoticeRow key={notice.kind} services={services} notice={notice} /> : null}
         <div className="home-grid">
           <section className="home-card home-inst" aria-label={copy('row.instrument')}>
-            {inst ? (
-              <div className="home-inst-head">
-                <InstrumentTile instrument={inst} />
-                <div className="home-inst-text">
-                  <h2 className="home-inst-name">{name}</h2>
-                  {group ? <p className="home-inst-sub">{copy('home.instrumentSub', { family: copy(GROUP_LABEL[group.id]), clef: copy(CLEF_NAME[range?.staff.firstClef ?? voiceClef(inst)]) })}</p> : null}
-                </div>
-                <Button size="compact" variant="secondary" label={copy('setup.changeInstrument')} onClick={() => setPicking(true)} />
-              </div>
-            ) : null}
+            {inst ? <InstrumentRow name={name} onChange={() => setPicking(true)} /> : null}
             {range ? (
               <div className="home-range">
                 <div className="home-range-head">
@@ -682,7 +712,9 @@ export function HomeScreen(_props: ScreenProps) {
               onFindLevel={findLevel}
               placementCount={services.configs.progression.placement.excerpts}
               difficultyExtra={exhaustedOffer}
-              top={<div className="home-setup-mode setup-slot">{modeControl}</div>}
+              top={<div className="setup-slot">{keepScore}</div>}
+              statement={statement}
+              more={scaleMaterial ? undefined : { open: moreOpen, onToggle: toggleMore }}
             />
             <div className="home-setup-foot setup" data-testid="setup-foot">
               {errorCard}
@@ -706,51 +738,33 @@ export function HomeScreen(_props: ScreenProps) {
         <TodayLine services={services} className="home-today home-today-strip" />
       </div>
       {notice ? <NoticeRow key={notice.kind} services={services} notice={notice} /> : null}
-      <div className="home-mode setup">{modeControl}</div>
+      <div className="home-mode">{keepScore}</div>
       {exhaustedOffer}
       <section className="home-card home-summary" aria-label={copy('action.changeSetup')}>
+        {inst ? <InstrumentRow name={name} onChange={() => setPicking(true)} /> : null}
         {inst && range ? (
-          <button type="button" className="home-summary-inst" onClick={() => setPicking(true)}>
-            <InstrumentTile instrument={inst} small />
-            <span className="home-summary-inst-text">
-              <span className="home-summary-inst-name">{name}</span>
-              <span className="home-summary-inst-range">
-                <RangePicture data={range} instrumentName={name} size="bar" barWidth={64} />
-                <span>{lineText(range.model.servedLine)}</span>
-              </span>
-            </span>
-            <span className="ui-visually-hidden">{copy('setup.changeInstrument')}</span>
-            <Glyph id="chevron-right" size={20} />
-          </button>
+          <p className="home-summary-range">
+            <RangePicture data={range} instrumentName={name} size="bar" barWidth={64} />
+            <span>{lineText(range.model.servedLine)}</span>
+          </p>
         ) : null}
-        <div className="home-chips">
-          {SETUP_ROWS.map((row) => {
-            const label = copy(ROW_LABEL[row]);
-            const value = rowValueText(row, shown, ctx);
-            return (
-              <button
-                key={row}
-                ref={(el) => {
-                  chipRefs.current[row] = el;
-                }}
-                type="button"
-                className="home-chip"
-                data-chip={row}
-                aria-haspopup="dialog"
-                aria-label={copy('setup.chip.a11y', { row: label, value })}
-                onClick={() => openRow(row)}
-              >
-                {/* The space keeps the visible text "Difficulty 1" inside the accessible name (axe label-content-name-mismatch). */}
-                <span className="home-chip-label">{label}</span>{' '}
-                <span className="home-chip-line">
-                  <span className="home-chip-value">{value}</span>
-                  <Glyph id="chevron-down" size={16} className="home-chip-chevron" />
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        {calStatus ? <CalStatusPill status={calStatus} variant="card-row" onCalibrate={calibrate} onSettings={() => navigate('/settings/audio')} className="home-cal-row" /> : null}
+        <div className="home-chips home-chips-main">{chip('difficulty')}</div>
+        {scaleMaterial ? (
+          <p className="home-statement" data-testid="scales-statement">
+            {statement}
+          </p>
+        ) : (
+          <>
+            <button type="button" className="setup-more" aria-expanded={moreOpen} aria-controls="home-more-chips" data-testid="more-options" onClick={toggleMore}>
+              <span className="setup-more-label">{copy('home.more.label')}</span>
+              {moreOpen ? null : <span className="setup-more-summary">{moreSummary(shown, ctx)}</span>}
+              <Glyph id="chevron-down" size={16} className={moreOpen ? 'setup-more-chevron setup-more-chevron-open' : 'setup-more-chevron'} />
+            </button>
+            <div id="home-more-chips" className="home-chips home-chips-more" hidden={!moreOpen}>
+              {SETUP_ROWS.filter((r) => r !== 'difficulty').map(chip)}
+            </div>
+          </>
+        )}
       </section>
       {errorCard}
       {emptyCard}
@@ -777,6 +791,7 @@ export function HomeScreen(_props: ScreenProps) {
           services.settings.set({ ...cur, practicePrefs: { ...cur.practicePrefs, showBeta: on } });
         }}
         returnFocus={() => (lastRow.current ? (chipRefs.current[lastRow.current] ?? null) : null)}
+        statement={statement}
       />
       <SetupInstrumentPicker open={picking} value={practice} ctx={ctx} onDone={pickInstrument} onCancel={() => setPicking(false)} onHearNote={hearNote} sound={pickerView} />
     </section>

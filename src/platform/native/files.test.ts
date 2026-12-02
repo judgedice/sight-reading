@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { classifyLink, createNativeFileSaver, createNativePagePrinter, encodeSaveRequest, installLinkHandler, NativeWakeLock, type LinkTarget } from './files.ts';
+import { classifyLink, createNativeFileSaver, createNativePagePrinter, createNativeVideoHost, encodeSaveRequest, installLinkHandler, NativeWakeLock, type LinkTarget } from './files.ts';
 
 const ORIGIN = 'tauri://localhost';
 
@@ -137,5 +137,29 @@ describe('installLinkHandler', () => {
     expect(h.sent).toEqual([]);
     h.undo();
     expect(h.active()).toBe(false);
+  });
+});
+
+describe('the player page address of chord clips', () => {
+  it('asks the engine once per call, with no arguments, and returns the loopback address', async () => {
+    const sent: { cmd: string; args: unknown }[] = [];
+    const host = createNativeVideoHost(async (cmd, args) => {
+      sent.push({ cmd, args });
+      return 'http://127.0.0.1:49152';
+    });
+    expect(await host()).toBe('http://127.0.0.1:49152');
+    expect(sent).toEqual([{ cmd: 'video_host', args: undefined }]);
+  });
+  it('refuses any other reply, so the page cannot be pointed at another address', async () => {
+    for (const reply of ['', 'https://127.0.0.1:1', 'http://localhost:1', 'http://127.0.0.1', 'http://127.0.0.1:1/x', 'http://evil.example:1', 'http://127.0.0.1:123456', null, 5, { a: 1 }]) {
+      await expect(createNativeVideoHost(async () => reply)(), String(reply)).rejects.toThrow('unexpected reply');
+    }
+  });
+  it('passes a refusal of the engine on', async () => {
+    await expect(
+      createNativeVideoHost(async () => {
+        throw new Error('video host: address in use');
+      })(),
+    ).rejects.toThrow('address in use');
   });
 });

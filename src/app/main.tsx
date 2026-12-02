@@ -199,7 +199,7 @@ export async function boot(root: Root): Promise<void> {
       manifest: corpus.manifest,
       chartPages: store.pages,
       workerFactory: (): WorkerLike => createDspWorker(),
-      ...(nat ? { createCaptureChannel: nat.createCaptureChannel, nativeCalibration: nat.calibration } : {}),
+      ...(nat ? { createCaptureChannel: nat.createCaptureChannel, nativeCalibration: nat.calibration, videoHost: nat.files.videoHost } : {}),
       settings: { ...defaultAppSettings(), ...savedSettings },
       profile,
       storageLost: storage.status === 'lost',

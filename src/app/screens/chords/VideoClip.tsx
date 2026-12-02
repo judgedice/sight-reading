@@ -13,7 +13,7 @@ import { ChordBox } from './ChordBox.tsx';
 import type { Lit } from './PlayButton.tsx';
 import { useVideos, type VideoApi } from './video-context.tsx';
 import { timeText, type Clip, type ClipLabel } from './videos.ts';
-import { EMBED_ORIGIN, embedUrl, LISTENING_MESSAGE, parseVideoLink, readPlayerMessage, watchUrl } from './youtube.ts';
+import { EMBED_ORIGIN, embedUrl, LISTENING_MESSAGE, loopbackPlayerUrl, parseVideoLink, readPlayerMessage, watchUrl, type ClipWindow } from './youtube.ts';
 
 // ---- the button ------------------------------------------------------------------------------------------------------
 
@@ -54,7 +54,11 @@ type Why = 'offline' | 'timeout' | 'error' | 'blocked';
 interface Launch {
   n: number;
   videoId: string;
-  src: string;
+  /** The frame's address; null while the shell is still asked for its player page's address. */
+  src: string | null;
+  /** The origin the frame's messages must come from (the site's player, or the shell's player page). */
+  origin: string | null;
+  window: ClipWindow;
 }
 interface PanelState {
   phase: Phase;
@@ -69,8 +73,16 @@ function startState(clip: Clip | null, api: VideoApi, asked: boolean, n: number)
   if (!api.online()) return { phase: 'failed', why: 'offline', launch: null, n };
   if (clip.embeddable === false) return { phase: 'failed', why: 'blocked', launch: null, n };
   if (!asked && !api.acknowledged) return { phase: 'notice', why: null, launch: null, n };
-  return { phase: 'loading', why: null, launch: { n, videoId: clip.videoId, src: embedUrl(clip.videoId, clip, api.pageOrigin()) }, n };
+  const window: ClipWindow = { startSec: clip.startSec, endSec: clip.endSec };
+  // In the shell the player goes through its loopback page (a `tauri://` page sends the player no Referer, which it answers with
+  // "Error 153"): the address comes from the engine, so the frame waits for it. On the web the player's own address is used.
+  if (api.services.loopbackPlayer) return { phase: 'loading', why: null, launch: { n, videoId: clip.videoId, src: null, origin: null, window }, n };
+  return { phase: 'loading', why: null, launch: { n, videoId: clip.videoId, src: embedUrl(clip.videoId, clip, api.pageOrigin()), origin: EMBED_ORIGIN, window }, n };
 }
+
+/** How long the player may stay silent before the strum plays instead, and when the box starts saying it is still loading. */
+const LOAD_WAIT_MS = 15_000;
+const SLOW_AFTER_MS = 5000;
 
 const labelKey = (l: ClipLabel) => `chords.video.label.${l}` as const;
 
@@ -114,6 +126,8 @@ function Panel({ itemKey, voicing, parsed, name, boxLabel, lit, placement }: Vid
   const [ownError, setOwnError] = useState(false);
   const root = useRef<HTMLElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
+  const frameLoaded = useRef(false);
+  const [slow, setSlow] = useState(false);
   const item = useRef({ key: itemKey, voicing });
   item.current = { key: itemKey, voicing };
 
@@ -151,7 +165,14 @@ function Panel({ itemKey, voicing, parsed, name, boxLabel, lit, placement }: Vid
   }, [clipId]);
 
   const live = state.phase === 'loading' || state.phase === 'ready';
+  const launchOrigin = state.launch?.origin ?? null;
+  const launchN = state.launch?.n ?? 0;
+  useEffect(() => {
+    frameLoaded.current = false;
+  }, [launchN]);
   const post = (): void => {
+    // Only the site's own player is asked, and only once its page is there (before that the frame is still the page's own, and the browser warns).
+    if (launchOrigin !== EMBED_ORIGIN || !frameLoaded.current) return;
     try {
       frame.current?.contentWindow?.postMessage(LISTENING_MESSAGE, EMBED_ORIGIN);
     } catch {
@@ -159,11 +180,40 @@ function Panel({ itemKey, voicing, parsed, name, boxLabel, lit, placement }: Vid
     }
   };
 
-  // What the player says: only from this frame and the embed's own origin. Anything else is ignored.
+  // The shell's player page: its address comes from the engine (the listener starts now, after the notice, not before).
+  const needsAddress = state.phase === 'loading' && state.launch !== null && state.launch.src === null;
+  const addressN = state.launch?.n ?? 0;
   useEffect(() => {
-    if (!live) return;
+    const ask = apiRef.current.services.loopbackPlayer;
+    const pending = state.launch;
+    if (!needsAddress || !pending || !ask) return;
+    let current = true;
+    const fail = (): void => setState((cur) => (cur.launch?.n === pending.n ? { ...cur, phase: 'failed', why: 'error', launch: null } : cur));
+    ask().then(
+      (base) => {
+        if (!current) return;
+        let src: string;
+        try {
+          src = loopbackPlayerUrl(base, pending.videoId, pending.window);
+        } catch {
+          fail();
+          return;
+        }
+        setState((cur) => (cur.launch?.n === pending.n && cur.launch.src === null ? { ...cur, launch: { ...cur.launch, src, origin: new URL(src).origin } } : cur));
+      },
+      () => current && fail(),
+    );
+    return () => {
+      current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one request per launch
+  }, [needsAddress, addressN]);
+
+  // What the player says: only from this frame and the origin it was loaded from. Anything else is ignored.
+  useEffect(() => {
+    if (!live || launchOrigin === null) return;
     const onMessage = (e: MessageEvent): void => {
-      if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== EMBED_ORIGIN) return;
+      if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== launchOrigin) return;
       const m = readPlayerMessage(e.data);
       if (!m) return;
       if (m.kind === 'error') {
@@ -178,20 +228,26 @@ function Panel({ itemKey, voicing, parsed, name, boxLabel, lit, placement }: Vid
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [live, state.n]);
+  }, [live, state.n, launchOrigin]);
 
   // Until the player speaks, ask it to start (it may not be listening yet when the frame loads), and give up after a few seconds.
   const loading = state.phase === 'loading';
-  const waitMs = api.services.loadTimeoutMs ?? 6000;
+  // The first load of the player page can be slow (its scripts come from the site): the box says it is loading, then that it is still
+  // loading, and the strum takes over only after a long silence. A player that reports an error does not wait for this.
+  const waitMs = api.services.loadTimeoutMs ?? LOAD_WAIT_MS;
   useEffect(() => {
+    setSlow(false);
     if (!loading) return;
     const ask = setInterval(post, 500);
+    const slowly = setTimeout(() => setSlow(true), Math.min(SLOW_AFTER_MS, waitMs / 2));
     const give = setTimeout(() => setState((cur) => (cur.phase === 'loading' ? { ...cur, phase: 'failed', why: 'timeout', launch: null } : cur)), waitMs);
     return () => {
       clearInterval(ask);
+      clearTimeout(slowly);
       clearTimeout(give);
     };
-  }, [loading, state.n, waitMs]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `post` reads refs and the launch's origin, which change with `n`
+  }, [loading, state.n, waitMs, launchOrigin]);
 
   // The strum is the fallback: it plays once each time the clip fails.
   const failed = state.phase === 'failed';
@@ -264,7 +320,7 @@ function Panel({ itemKey, voicing, parsed, name, boxLabel, lit, placement }: Vid
     <section ref={root} className="ch-clip" data-testid="clip-panel" data-placement={placement} data-phase={state.phase} tabIndex={-1} aria-label={chordsCopy('chords.video.panel', { name })} onKeyDown={onKey}>
       <div className="ch-clip-main">
         <div className="ch-clip-stage" data-testid="clip-stage">
-          {state.launch ? (
+          {state.launch?.src ? (
             <iframe
               key={state.launch.n}
               ref={frame}
@@ -276,7 +332,10 @@ function Panel({ itemKey, voicing, parsed, name, boxLabel, lit, placement }: Vid
               allow="autoplay; encrypted-media; picture-in-picture"
               referrerPolicy="strict-origin-when-cross-origin"
               loading="lazy"
-              onLoad={post}
+              onLoad={() => {
+                frameLoaded.current = true;
+                post();
+              }}
             />
           ) : null}
           {state.phase === 'notice' ? (
@@ -289,7 +348,7 @@ function Panel({ itemKey, voicing, parsed, name, boxLabel, lit, placement }: Vid
           ) : null}
           {state.phase === 'loading' ? (
             <p className="ch-clip-wait" role="status">
-              {chordsCopy('chords.video.loading')}
+              {slow ? chordsCopy('chords.video.loadingSlow') : chordsCopy('chords.video.loading')}
             </p>
           ) : null}
           {state.phase === 'failed' ? (

@@ -46,6 +46,33 @@ export function embedUrl(videoId: string, w: ClipWindow, pageOrigin: string | nu
   return `${EMBED_ORIGIN}/embed/${videoId}?${q.join('&')}`;
 }
 
+/** The one path the shell's loopback player page answers (`PAGE_PATH` in src-tauri/src/video.rs). */
+export const LOOPBACK_PLAYER_PATH = '/player.html';
+/** What the shell's `video_host` command may return: the loopback address and a port, nothing else. */
+const LOOPBACK_BASE = /^http:\/\/127\.0\.0\.1:(\d{1,5})$/;
+
+/** True for `http://127.0.0.1:<port>` with a usable port. */
+export function isLoopbackBase(base: string): boolean {
+  const m = LOOPBACK_BASE.exec(base);
+  return m !== null && Number(m[1]) >= 1 && Number(m[1]) <= 65535;
+}
+
+/**
+ * The address of the shell's player page: `<base>/player.html?v=<id>&start=<s>&end=<e>`. The page (src-tauri/src/video.rs) holds
+ * only the site's player frame, so the player sees an http origin as its parent, which a `tauri://` page cannot give it.
+ * The same checks run on the Rust side. Throws for an address that is not the loopback one or an id the site could not issue.
+ */
+export function loopbackPlayerUrl(base: string, videoId: string, w: ClipWindow): string {
+  if (!isLoopbackBase(base)) throw new Error('not the loopback player address');
+  if (!isVideoId(videoId)) throw new Error('not a video id');
+  const q = [`v=${videoId}`];
+  const start = whole(w.startSec);
+  const end = usableEnd(w);
+  if (start !== null) q.push(`start=${start}`);
+  if (end !== null) q.push(`end=${end}`);
+  return `${base}${LOOPBACK_PLAYER_PATH}?${q.join('&')}`;
+}
+
 /** The watch page at the start moment, for "Open on YouTube". */
 export function watchUrl(videoId: string, startSec: number | null): string {
   if (!isVideoId(videoId)) throw new Error('not a video id');

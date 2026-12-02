@@ -305,6 +305,7 @@ html {
   --tick: #C9C2B4;
   --star: #94661A;
   --caution: #7F5A00;
+  --ok: #1B6E37;
   --danger: #B8360F;
   --danger-hover: #A3300D;
   --danger-pressed: #8F2A0B;
@@ -374,6 +375,7 @@ html {
   --tick: #4A4A50;
   --star: #D8A548;
   --caution: #E2B460;
+  --ok: #5FD38A;
   --danger: #FF7A52;
   --danger-hover: #FF8E6B;
   --danger-pressed: #FFA284;
@@ -444,6 +446,7 @@ html {
     --tick: #4A4A50;
     --star: #D8A548;
     --caution: #E2B460;
+    --ok: #5FD38A;
     --danger: #FF7A52;
     --danger-hover: #FF8E6B;
     --danger-pressed: #FFA284;

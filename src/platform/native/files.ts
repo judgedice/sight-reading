@@ -51,6 +51,19 @@ export function createNativeFileSaver(invoke: Invoke): (name: string, data: stri
   };
 }
 
+/**
+ * The player page of chord clips (src-tauri/src/video.rs): `video_host` starts the engine's loopback listener the first time (so
+ * nothing listens before the player pressed a video button and read the notice) and answers its address. Anything that is not
+ * `http://127.0.0.1:<port>` is refused here as well, so the page can never be told to frame another address.
+ */
+export function createNativeVideoHost(invoke: Invoke): () => Promise<string> {
+  return async () => {
+    const reply = await invoke('video_host');
+    if (typeof reply !== 'string' || !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(reply)) throw new Error('video_host: unexpected reply');
+    return reply;
+  };
+}
+
 /** The printer of the print seam over the engine's `print_page`. Rejects when the engine cannot print. */
 export function createNativePagePrinter(invoke: Invoke): PagePrinter {
   return async () => {

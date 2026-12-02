@@ -14,7 +14,13 @@ export interface ChordVideoServices {
   online?(): boolean;
   /** The page's origin, or null when it is not an http(s) one (the shell's `tauri://localhost`, where the site's player may refuse the page). Default: `location`. */
   pageOrigin?(): string | null;
-  /** How long to wait for the player to speak before the strum plays instead, ms. Default 6000. */
+  /**
+   * The shell only: the address (`http://127.0.0.1:<port>`) of the engine's player page. A page on `tauri://localhost` sends the video
+   * site no Referer and the player then refuses it (Error 153), so the shell frames this page, which holds only the site's player.
+   * Called after the notice and never before. Absent on the web, where the player's own address is framed.
+   */
+  loopbackPlayer?(): Promise<string>;
+  /** How long to wait for the player to speak before the strum plays instead, ms. Default 15000. */
   loadTimeoutMs?: number;
   /** The candidates. Default: the shipped `config/chord-videos.json`. */
   patterns?: readonly ShippedPattern[];

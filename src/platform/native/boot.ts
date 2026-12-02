@@ -10,7 +10,7 @@ import { NativeAudioBackend } from './audio/native-audio-backend.ts';
 import { TauriNativeIpc, type DebugHooks, type NativeIpc } from './audio/ipc.ts';
 import { nativeCapabilities } from './capabilities.ts';
 import { NativeCalibration } from './calibration.ts';
-import { createNativeFileSaver, createNativePagePrinter, installLinkHandler, NativeWakeLock, originOf } from './files.ts';
+import { createNativeFileSaver, createNativePagePrinter, createNativeVideoHost, installLinkHandler, NativeWakeLock, originOf } from './files.ts';
 import { tauriInvoke, type Invoke } from './files-ipc.ts';
 import type { PagePrinter } from '../../core/print-page.ts';
 import type { FileSaver } from '../../core/save-file.ts';
@@ -52,6 +52,8 @@ export interface NativeFiles {
   printPage: PagePrinter | null;
   /** For the keep-awake controller: the engine's sleep lock in place of `navigator.wakeLock`. */
   wakeLock: NativeWakeLock;
+  /** The address of the engine's loopback player page for chord clips; starts its listener on first use (never before a clip is asked for). */
+  videoHost: () => Promise<string>;
   /** Sends http(s) and licence links to the engine. Call once, with the document. Returns the undo. */
   attach(doc: Document): () => void;
 }
@@ -85,6 +87,7 @@ export function bootNative(o: NativeBootOptions): NativeBoot {
       saveFile: createNativeFileSaver(invoke),
       printPage: MOBILE.has(o.base.osFamily) ? null : createNativePagePrinter(invoke),
       wakeLock: new NativeWakeLock(invoke),
+      videoHost: createNativeVideoHost(invoke),
       attach(doc) {
         return installLinkHandler(doc, originOf(doc.location), invoke, (e) => console.error('link', e));
       },

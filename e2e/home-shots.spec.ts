@@ -92,6 +92,8 @@ for (const look of LOOKS) {
     await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
     await shot('difficulty-1-not-calibrated');
     await storeCalibration(page);
+    // The status is a check once the stored timing check has loaded (after R90); before it, the pill said so in words.
+    await expect(page.getByTestId('timing-ok').or(page.getByTestId('cal-status'))).toBeVisible({ timeout: 20_000 });
     await shot('difficulty-1-calibrated');
     await raiseDifficulty(page, 3);
     // Difficulty 3 with every option shown: Practice (before R90) or "Keep my score" unticked (after).

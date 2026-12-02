@@ -109,9 +109,15 @@ export interface HomeServices {
   scales?: ScalesConfig | null;
   /**
    * Starts a scale try (PLAN ruling 68): prepares the scale at `bpm` (null: its usual tempo) and goes straight to the
-   * read-through, which Practice opens next. Call from the click.
+   * read-through, which Practice opens next. `keep` (R90, Start at difficulty 1 with "Keep my score" ticked) makes it a
+   * kept score, ranked like any try while it stays eligible; the Warm up entry never passes it. Call from the click.
    */
-  startScale?(scaleId: string, bpm: number | null): void;
+  startScale?(scaleId: string, bpm: number | null, keep?: boolean): void;
+  /**
+   * The scale Start runs at difficulty 1 for the instrument (R89): the first of its set, then the next one after a
+   * passing try at the last one (the same wrap-round order as "Next scale"). Null or omitted: the first.
+   */
+  scaleToday?(instrumentId: string): string | null;
   /** "Turn on microphone": turns listening on and runs the permission request. Call from the click. */
   turnOnMic?(): Promise<{ ok: boolean }>;
   /**

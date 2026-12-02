@@ -1,6 +1,7 @@
 pub mod audio;
 pub mod files;
 pub mod mobile;
+pub mod video;
 
 use serde::Serialize;
 
@@ -36,6 +37,7 @@ pub fn run() {
     builder
         .manage(audio::AudioHost::default())
         .manage(files::AwakeLock::default())
+        .manage(video::VideoHost::default())
         .invoke_handler(tauri::generate_handler![
             app_info,
             audio::audio_open,
@@ -60,9 +62,16 @@ pub fn run() {
             files::open_licence,
             files::keep_awake,
             files::print_page,
+            video::video_host,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Sightread");
+        .build(tauri::generate_context!())
+        .expect("error while building Sightread")
+        // The player page's listener ends with the app.
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                tauri::Manager::state::<video::VideoHost>(app).shutdown();
+            }
+        });
 }
 
 #[cfg(test)]

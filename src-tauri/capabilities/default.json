@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main window: core defaults plus an explicit grant for each app command (app_info, the audio_* commands and the file commands), and opening http(s) links in the system browser. No dialog, fs or other opener permission is granted.",
+  "description": "Main window: core defaults plus an explicit grant for each app command (app_info, the audio_* commands, the file commands and video_host, the loopback player page of the chord clips), and opening http(s) links in the system browser. No dialog, fs or other opener permission is granted.",
   "windows": [
     "main"
   ],
@@ -30,6 +30,7 @@
     "allow-open-licence",
     "allow-keep-awake",
     "allow-print-page",
+    "allow-video-host",
     {
       "identifier": "opener:allow-open-url",
       "allow": [

@@ -198,39 +198,44 @@ const flush = (): void => {
 const practice = (f: Fixture): PracticeSettings => f.settings.get().practice;
 
 describe('Practice screen, wide (1024 px and up)', () => {
-  it('shows the instrument card, Mode at the top of the setup card, the rows in order, the pill and Start in the foot; no Credits link', () => {
+  it('shows the instrument card, Keep my score at the top of the setup card, the rows in order behind More options, the pill and Start in the foot; no Credits link', () => {
     render(fixture());
-    // Difficulty 1 has one length: it sits at the right of the Tempo row (round 2, 04-design section 1).
-    expect($$('[data-setup-slot]').map((el) => el.dataset['setupSlot'])).toEqual(['difficulty', 'key', 'time', 'tempo']);
+    // Difficulty 1 has one length: it sits at the right of the Tempo row (round 2, 04-design section 1). R90: Key, Time
+    // signature, Tempo and Length sit behind one "More options" button (closed), which is a slot of its own.
+    expect($$('[data-setup-slot]').map((el) => el.dataset['setupSlot'])).toEqual(['difficulty', 'more', 'key', 'time', 'tempo']);
+    expect($('.setup-more-rows').hasAttribute('hidden')).toBe(true);
     expect($('[data-setup-row="length"]', slot('tempo')).textContent).toBe(`${copy('row.length')}${copy('setup.length.chip', { bars: 8 })}`);
     const foot = $('[data-testid="setup-foot"]');
-    // Mode sits at the top of the setup card, since what difficulty means depends on it (round 3, 01-ux-review §4.2).
+    // "Keep my score" sits at the top of the setup card, since what difficulty means depends on it (round 3, 01-ux-review §4.2; R90).
     const form = $('[data-testid="setup-form"]');
-    expect(form.firstElementChild?.querySelector('[data-setup-row="mode"]')).toBeTruthy();
-    expect(foot.querySelector('[data-setup-row="mode"]')).toBeNull();
-    expect(foot.querySelector('#start-practice')!.textContent).toContain(copy('action.startPractice'));
+    expect(form.firstElementChild?.querySelector('[data-setup-row="keep"]')).toBeTruthy();
+    expect(document.querySelector('[data-setup-row="mode"]')).toBeNull();
+    expect(foot.querySelector('#start-practice')!.textContent).toContain(copy('action.start'));
     expect(foot.querySelector('[data-testid="mode-pill"]')!.getAttribute('data-mode')).toBe('practice');
     // No scroll area inside the setup (round 2, 01-ux section 6).
     expect(document.querySelector('[data-testid="setup-scroll"]')).toBeNull();
     m!.unmount();
     render(fixture({ practice: { level: 3 } }));
-    expect($$('[data-setup-slot]').map((el) => el.dataset['setupSlot'])).toEqual(['difficulty', 'key', 'time', 'tempo', 'length']);
+    expect($$('[data-setup-slot]').map((el) => el.dataset['setupSlot'])).toEqual(['difficulty', 'more', 'key', 'time', 'tempo', 'length']);
     expect(button(copy('setup.changeInstrument'))).toBeTruthy();
     expect($('[data-testid="range-picture"]')).toBeTruthy();
     expect([...document.querySelectorAll('a')].some((a) => a.textContent === copy('common.credits'))).toBe(false);
     expect(document.querySelector('select')).toBeNull();
   });
 
-  it('the instrument card reads "Voice · bass clef" and heads the picture "Your range / Tap a note to hear it" without a range sound', () => {
+  it('the instrument card is one line, "Instrument  Baritone voice  Change" (R89), and heads the picture "Your range / Tap a note to hear it" without a range sound', () => {
     render(fixture({ practice: { instrumentId: 'voice-baritone', level: 2 } }));
     const card = $('.home-inst');
-    expect($('.home-inst-sub', card).textContent).toBe(copy('home.instrumentSub', { family: copy('onboarding.family.voice'), clef: copy('clef.bass') }));
-    expect($('.home-inst-sub', card).textContent).toBe('Voice · bass clef');
+    const row = $('[data-testid="instrument-row"]', card);
+    expect($('.home-inst-label', row).textContent).toBe('Instrument');
+    expect($('[data-testid="instrument-name"]', row).textContent).toBe(copy('instrument.name.voice-baritone'));
+    // The control reads "Change" and is named "Change instrument"; the old tile and "Voice · bass clef" line are gone.
+    const change = $('button', row);
+    expect(change.textContent).toBe('Change');
+    expect(change.getAttribute('aria-label')).toBe('Change instrument');
+    expect(card.querySelector('.home-inst-sub, .setup-tile')).toBeNull();
     expect($('.home-range-title', card).textContent).toBe('Your range');
     expect($('.home-range-hint', card).textContent).toBe('Tap a note to hear it');
-    m!.unmount();
-    render(fixture({ practice: { instrumentId: 'cello' } }));
-    expect($('.home-inst-sub').textContent).toBe(`${copy('onboarding.family.strings')} · ${copy('clef.bass')}`);
   });
 
   it('Start shows Space as a keycap, and Space starts unless a control has focus', () => {
@@ -239,7 +244,7 @@ describe('Practice screen, wide (1024 px and up)', () => {
     const kbd = $('#start-practice kbd');
     expect(kbd.textContent).toBe(copy('shortcuts.spaceKey'));
     expect(kbd.getAttribute('aria-hidden')).toBe('true');
-    expect($('#start-practice > span').textContent).toBe(copy('action.startPractice'));
+    expect($('#start-practice > span').textContent).toBe('Start');
     key($('[data-setup-slot="key"] [role="radio"]'), ' ');
     expect(f.started).toHaveLength(0);
     key(document.body, ' ');
@@ -373,7 +378,10 @@ describe('Practice screen, wide (1024 px and up)', () => {
     expect(document.body.textContent).not.toContain(copy('setup.xpTag', { percent: 8 }));
     click(radiosIn('key').find((r) => r.dataset['key'] === '1:major')!);
     expect($('[data-setup-xp]').textContent).toBe(copy('setup.xp.line', { percent: 16 }));
-    click(button(copy('mode.practice')));
+    // R90: the mode is the "Keep my score" box; ticking and unticking it does not change what Any counts.
+    click($('[data-setup-row="keep"] input'));
+    expect(practice(f).mode).toBe('ranked');
+    click($('[data-setup-row="keep"] input'));
     expect(practice(f).mode).toBe('practice');
     expect($('[data-setup-xp]').textContent).toBe(copy('setup.xp.line', { percent: 16 }));
     click(radiosIn('time')[1]!);
@@ -402,7 +410,7 @@ describe('Practice screen, wide (1024 px and up)', () => {
     click(card);
     click(button(copy('setup.done')));
     expect(practice(f).instrumentId).toBe('voice-baritone');
-    expect($('.home-inst-name').textContent).toBe(copy('instrument.name.voice-baritone'));
+    expect($('[data-testid="instrument-name"]').textContent).toBe(copy('instrument.name.voice-baritone'));
   });
 });
 
@@ -420,13 +428,30 @@ describe('Practice screen states', () => {
     expect(document.querySelector('.ui-banner, [role="alert"]')).toBeNull();
   });
 
-  it('the header carries the calibration pill; it opens the detail with Calibrate', () => {
+  it('the timing status is one small icon beside Keep my score (R90): a check when calibrated, an exclamation and "Calibrate timing" when not', () => {
     const f = fixture();
     render(f);
-    const pill = $('.home-head [data-testid="cal-status"]');
-    expect(pill.textContent).toContain(copy('calStatus.none'));
-    click(pill);
-    click(button(copy('calStatus.action.calibrate')));
+    // Not calibrated: an exclamation with words, a button that opens calibration; no header pill any more.
+    expect(document.querySelector('.home-head [data-testid="cal-status"]')).toBeNull();
+    const warn = $('[data-testid="timing-calibrate"]');
+    expect(warn.textContent).toBe(copy('home.timing.calibrate'));
+    expect(document.querySelector('[data-testid="timing-ok"]')).toBeNull();
+    // Calibrated for this sound setup: only a check, named "Timing calibrated", no text, no card.
+    act(() => f.cal.set({ state: 'ok', output: 'speakers', oldOutput: null, when: 'today', ms: 80, reason: null }));
+    const ok = $('[data-testid="timing-ok"]');
+    expect(ok.getAttribute('aria-label')).toBe('Timing calibrated');
+    expect(ok.getAttribute('data-tip')).toBe('Timing calibrated');
+    expect(ok.textContent).toBe('');
+    expect(document.querySelector('[data-testid="timing-calibrate"]')).toBeNull();
+    // The sound setup changed (another output, device or route): the exclamation again, and the box says why.
+    act(() => f.cal.set({ state: 'changed', output: 'wired', oldOutput: 'speakers', when: null, ms: null, reason: null }));
+    expect($('[data-testid="timing-calibrate"]').textContent).toBe(copy('home.timing.calibrate'));
+    // A measured delay above the limit keeps R80's wording: the status pill with "Why?" and the number in its popover.
+    act(() => f.cal.set({ state: 'delay', output: 'speakers', oldOutput: null, when: 'today', ms: 180, maxMs: 120, reason: null }));
+    expect($('.home-keep [data-testid="cal-status"]').textContent).toContain(copy('calStatus.delay'));
+    expect($('.home-keep [data-testid="cal-status"]').textContent).toContain(copy('calStatus.delay.why'));
+    act(() => f.cal.set(NOT_CALIBRATED));
+    click($('[data-testid="timing-calibrate"]'));
     expect(f.location.hash).toBe('#/calibrate?from=home');
   });
 
@@ -503,27 +528,30 @@ describe('Practice screen states', () => {
     expect(f.matched).toEqual([1]);
   });
 
-  it('Ranked unavailable: practice is shown, the reason and the fix are visible, Start sends practice', () => {
+  it('Keep my score unavailable: practice is shown, the reason is plain and the one Calibrate control is beside it, Start sends practice (R79, R90)', () => {
     const f = fixture({ practice: { mode: 'ranked' } });
     f.availability.set({ available: false, block: 'calibration' });
     render(f);
-    // Practice first, then Ranked (round 3 mockups).
-    const ranked = $$('[data-setup-row="mode"] [role="radio"]')[1]!;
-    expect(ranked.textContent).toContain(copy('mode.ranked'));
-    expect(ranked.getAttribute('aria-disabled')).toBe('true');
-    const reason = document.getElementById(ranked.getAttribute('aria-describedby')!)!;
-    expect(reason.textContent).toBe(copy('setup.mode.blocked.calibration.link', { link: '' }).trim());
+    const box = $<HTMLInputElement>('[data-setup-row="keep"] input[type="checkbox"]');
+    expect(box.checked).toBe(false);
+    expect(box.getAttribute('aria-disabled')).toBe('true');
+    expect(box.closest('label')!.textContent).toBe(copy('home.keep.label'));
+    const reason = document.getElementById(box.getAttribute('aria-describedby')!)!;
+    expect(reason.textContent).toBe(copy('home.keep.blocked.calibration'));
+    // Ticking does nothing while it is unavailable, and the stored choice is kept for when it is.
+    click(box);
+    expect(practice(f).mode).toBe('ranked');
     click($('#start-practice'));
     expect(f.started[0]!.mode).toBe('practice');
-    expect(practice(f).mode).toBe('ranked');
-    // One Calibrate control: the link in the Mode line (the header pill reads "Not calibrated" and stays closed).
-    const calibrate = $$('button').filter((b) => b.textContent?.trim() === copy('calStatus.action.calibrate'));
+    // One Calibrate control: the status button beside the box (R90); the reason is text.
+    const calibrate = $$('button').filter((b) => b.textContent?.trim() === copy('home.timing.calibrate'));
     expect(calibrate).toHaveLength(1);
+    expect($$('button').filter((b) => b.textContent?.trim() === copy('calStatus.action.calibrate'))).toHaveLength(0);
     expect(document.body.textContent).not.toContain('Calibrate once');
     expect(document.body.textContent).not.toContain(copy('action.calibrateNow'));
-    // Nothing says Ranked: the pill and Start say Practice (R79).
+    // Nothing says "Score kept": the pill says Practice (R79).
     expect($('[data-testid="setup-foot"] [data-testid="mode-pill"]').getAttribute('data-mode')).toBe('practice');
-    expect($('#start-practice').textContent).toContain(copy('action.startPractice'));
+    expect($('#start-practice').textContent).toContain('Start');
     click(calibrate[0]!);
     expect(f.location.hash).toBe('#/calibrate?from=home');
   });
@@ -535,7 +563,8 @@ describe('Practice screen states', () => {
     render(f);
     expect(document.body.textContent).toContain(copy('banner.micOff'));
     await act(async () => {
-      button(copy('action.turnOnMic')).click();
+      // R90: the plain reason "Turn on the microphone first." is the control (the same fix as before).
+      $('[data-keep-fix="mic"]').click();
       await Promise.resolve();
     });
     expect(document.body.textContent).toContain(copy('permission.denied.title'));
@@ -587,7 +616,7 @@ describe('Practice screen, narrow (below 1024 px)', () => {
     narrow = true;
   });
 
-  it('shows Today, the summary chips (label above value), the calibration row, Mode, Start and the warm-up row', () => {
+  it('shows Today, the instrument row, the summary chips (label above value) behind More options, Keep my score, Start and the warm-up row', () => {
     const f = fixture({ practice: { instrumentId: 'voice-baritone', level: 2, writtenKey: { fifths: 1, mode: 'major' }, meter: '4/4' } });
     render(f);
     expect(document.querySelector('[data-setup-slot]')).toBeNull();
@@ -606,29 +635,35 @@ describe('Practice screen, narrow (below 1024 px)', () => {
       expect(c.querySelector('.home-chip-line .home-chip-chevron')).not.toBeNull();
     }
     expect($('[data-chip="time"] .home-chip-label').textContent).toBe('Time signature');
-    expect($('.home-summary-inst').textContent).toContain(copy('instrument.name.voice-baritone'));
-    // The calibration status is the card's last row.
-    expect($('.home-summary').lastElementChild!.getAttribute('data-testid')).toBe('cal-status');
+    // R89: one line, "Instrument  Baritone voice  Change"; the whole row is no longer a button.
+    expect($('.home-summary [data-testid="instrument-name"]').textContent).toContain(copy('instrument.name.voice-baritone'));
+    expect($('.home-summary [data-testid="instrument-row"] button').getAttribute('aria-label')).toBe('Change instrument');
+    // R90: Difficulty stays; Key, Time signature, Tempo and Length are behind "More options", closed. The calibration
+    // row is gone from the card: the timing status sits beside Keep my score.
+    expect($('[data-testid="more-options"]').getAttribute('aria-expanded')).toBe('false');
+    expect($('#home-more-chips').hasAttribute('hidden')).toBe(true);
+    expect(document.querySelector('.home-summary [data-testid="cal-status"]')).toBeNull();
+    expect($('.home-mode [data-testid="timing-calibrate"]')).toBeTruthy();
     expect(document.querySelector('[data-testid="start-dock"]')).toBeNull();
     // No keyboard on a phone: no keycap on Start (06 mockup, Practice phone).
     expect(document.querySelector('#start-practice kbd')).toBeNull();
-    expect($('.home-mode [data-setup-row="mode"]')).toBeTruthy();
+    expect($('.home-mode [data-setup-row="keep"]')).toBeTruthy();
     // One "Warm up" group, named the same as on the desktop (01-ux-review problem 12).
     expect($('[data-testid="match-entry"]').textContent).toBe(copy('match.entry'));
     expect($('.home-warmups .home-warmup-title').textContent).toBe(copy('home.warmup'));
-    // Mode sits above the summary card on the phone (01-ux-review §4.2), the pill and Start below it.
+    // Keep my score sits above the summary card on the phone (01-ux-review §4.2), the pill and Start below it.
     expect($('.home-mode').compareDocumentPosition($('.home-summary')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect($('.home-go [data-testid="mode-pill"]').getAttribute('data-mode')).toBe('practice');
     expect(document.querySelector('.home-rank-card')).toBeNull();
   });
 
-  it('Ranked blocked by calibration: the calibration row is the one Calibrate control; the short last-try line', () => {
+  it('Keep my score blocked by calibration: the status button is the one Calibrate control; the short last-try line', () => {
     const f = fixture();
     f.availability.set({ available: false, block: 'calibration' });
     f.last.set({ id: 'a1', excerptId: 'e1', title: 'Melody in F major', grade: 'B', score: 84 });
     render(f);
-    expect($$('button').filter((b) => b.textContent?.includes(copy('calStatus.action.calibrate')))).toHaveLength(1);
-    expect($('.home-mode').textContent).toContain(copy('setup.mode.blocked.calibration.link', { link: '' }).trim());
+    expect($$('button').filter((b) => b.textContent?.includes(copy('home.timing.calibrate')))).toHaveLength(1);
+    expect($('.home-mode').textContent).toContain(copy('home.keep.blocked.calibration'));
     expect($('[data-testid="last-try"]').textContent).toContain(copy('home.lastTry.short', { grade: 'B', score: 84 }));
     expect($('[data-testid="last-try"]').textContent).not.toContain('Melody');
   });
@@ -668,7 +703,7 @@ describe('Practice screen, narrow (below 1024 px)', () => {
   it('the instrument row opens the picker', () => {
     const f = fixture();
     render(f);
-    click($('.home-summary-inst'));
+    click(button(copy('setup.changeInstrument'), $('.home-summary')));
     click($('[data-instrument="voice-bass"]'));
     click(button(copy('setup.done')));
     expect(practice(f).instrumentId).toBe('voice-bass');
@@ -797,16 +832,20 @@ describe('setup model', () => {
 
 describe('Scales on Practice (PLAN ruling 68)', () => {
   const scalesConfig = loadScales(read('config/scales.json'), cfg);
-  function withScales(f: Fixture): { started: [string, number | null][] } {
+  function withScales(f: Fixture): { started: [string, number | null][]; kept: (boolean | undefined)[] } {
     const started: [string, number | null][] = [];
+    const kept: (boolean | undefined)[] = [];
     f.services.scales = scalesConfig;
-    f.services.startScale = (id, bpm) => void started.push([id, bpm]);
-    return { started };
+    f.services.startScale = (id, bpm, keep) => {
+      started.push([id, bpm]);
+      kept.push(keep);
+    };
+    return { started, kept };
   }
 
   it('the baritone gets a Scales row under Match a note; it opens the chooser, and a scale goes straight to the read-through', () => {
     const f = fixture({ practice: { instrumentId: 'voice-baritone' } });
-    const { started } = withScales(f);
+    const { started, kept } = withScales(f);
     render(f);
     const rows = $$('.home-inst .home-warmups > button').map((b) => b.getAttribute('data-testid'));
     expect(rows).toEqual(['match-entry', 'scales-entry']);
@@ -821,10 +860,12 @@ describe('Scales on Practice (PLAN ruling 68)', () => {
     const scaleRows = $$('[data-testid="scale-row"]', chooser);
     expect(scaleRows.map((r) => r.getAttribute('data-scale-id'))).toEqual(['five-note-c', 'five-note-d', 'five-note-bb', 'octave-c', 'octave-bb', 'arpeggio-c', 'octave-a-minor']);
     expect(scaleRows[2]!.textContent).toContain('Five-note scale in B♭ major');
-    expect(scaleRows[2]!.textContent).toContain(copy('scales.row.detail', { pattern: copy('scales.pattern.five-note'), low: 'B♭2', high: 'F3', tempo: '♩ = 66' }));
+    expect(scaleRows[2]!.textContent).toContain(copy('scales.row.detail', { pattern: copy('scales.pattern.five-note'), low: 'B♭2', high: 'F3', tempo: '♩ = 68' }));
     expect(chooser.textContent).toContain(copy('scales.chooser.practice'));
     click(scaleRows[1]!);
     expect(started).toEqual([['five-note-d', null]]);
+    // The Warm up entry never keeps the score (R90).
+    expect(kept).toEqual([undefined]);
     expect(f.location.hash).toBe('#/practice/scan');
     expect(document.querySelector('[data-testid="scales-chooser"]')).toBeNull();
   });
@@ -837,18 +878,20 @@ describe('Scales on Practice (PLAN ruling 68)', () => {
     const tempo = $('[data-testid="scales-tempo"]');
     expect(tempo.textContent).toContain(copy('scales.chooser.tempo.own'));
     click(button(copy('stepper.increase', { label: copy('scales.chooser.tempo') }), tempo));
-    expect(tempo.textContent).toContain(copy('scales.chooser.tempo.set', { tempo: '♩ = 67' }));
-    expect($$('[data-testid="scale-row"]').every((r) => r.textContent?.includes('♩ = 67'))).toBe(true);
+    expect(tempo.textContent).toContain(copy('scales.chooser.tempo.set', { tempo: '♩ = 69' }));
+    expect($$('[data-testid="scale-row"]').every((r) => r.textContent?.includes('♩ = 69'))).toBe(true);
     click(button(copy('scales.chooser.tempo.reset'), tempo));
     expect($('[data-testid="scale-row"][data-scale-id="arpeggio-c"]').textContent).toContain('♩ = 60');
     click(button(copy('stepper.decrease', { label: copy('scales.chooser.tempo') }), tempo));
     click($('[data-testid="scale-row"][data-scale-id="octave-c"]'));
-    expect(started).toEqual([['octave-c', 65]]);
+    expect(started).toEqual([['octave-c', 67]]);
   });
 
-  it('is hidden for an instrument with no scales, and without the scales config', () => {
+  it('is hidden for an instrument with no scales (a beta one), and without the scales config', () => {
+    // A set can be taken out of the config (an instrument that cannot have one keeps its pieces).
     const flute = fixture({ practice: { instrumentId: 'flute' } });
     withScales(flute);
+    flute.services.scales = { ...scalesConfig, sets: scalesConfig.sets.filter((x) => x.instrumentId !== 'flute') };
     render(flute);
     expect(document.querySelector('[data-testid="scales-entry"]')).toBeNull();
     expect(document.querySelector('[data-testid="match-entry"]')).not.toBeNull();
@@ -877,14 +920,15 @@ describe('Home, round 3: mode honesty and difficulty (R76, R77, R79)', () => {
     return { ...p, instruments: { ...p.instruments, flute: { ...p.instruments['flute']!, level: 2 } } };
   };
 
-  it('Ranked: the difficulty is a read-only row at your difficulty, the pill is brass and Start says "Start ranked try"', () => {
+  it('Score kept: the difficulty is a read-only row at your difficulty, the pill is brass and Start says "Start" (R90)', () => {
     const f = fixture({ profile: flute2(), practice: { mode: 'ranked', level: 5 } });
     render(f);
     expect(slot('difficulty').querySelector('.ui-stepper')).toBeNull();
     expect($('[data-locked="true"]', slot('difficulty')).textContent).toContain('Difficulty 2 of 10');
     expect(slot('difficulty').textContent).toContain(copy('setup.difficulty.rankedLocked'));
     expect($('[data-testid="setup-foot"] [data-testid="mode-pill"]').getAttribute('data-mode')).toBe('ranked');
-    expect($('#start-practice').textContent).toContain(copy('action.startRanked'));
+    expect($('#start-practice').textContent).toContain(copy('action.start'));
+    expect(($('[data-setup-row="keep"] input') as HTMLInputElement).checked).toBe(true);
     click($('#start-practice'));
     // What Start sends is the shown mode; the composition root serves Ranked at the player's level.
     expect(f.started[0]).toMatchObject({ mode: 'ranked' });
@@ -912,12 +956,13 @@ describe('Home, round 3: mode honesty and difficulty (R76, R77, R79)', () => {
     expect(document.querySelector('[data-testid="find-difficulty"]')).toBeNull();
   });
 
-  it('nothing says Ranked while the check has not answered (R79)', () => {
+  it('nothing says Score kept while the check has not answered (R79)', () => {
     const f = fixture({ practice: { mode: 'ranked' } });
     f.availability.set({ available: false, block: null });
     render(f);
     expect($('[data-testid="setup-foot"] [data-testid="mode-pill"]').getAttribute('data-mode')).toBe('practice');
-    expect($('#start-practice').textContent).toContain(copy('action.startPractice'));
+    expect($('#start-practice').textContent).toContain(copy('action.start'));
+    expect(($('[data-setup-row="keep"] input') as HTMLInputElement).checked).toBe(false);
     act(() => f.availability.set({ available: true, block: null }));
     expect($('[data-testid="setup-foot"] [data-testid="mode-pill"]').getAttribute('data-mode')).toBe('ranked');
   });
@@ -939,8 +984,178 @@ describe('Home, round 3: mode honesty and difficulty (R76, R77, R79)', () => {
     expect(document.querySelector('[data-testid="exhausted-offer"]')).toBeNull();
   });
 
-  it('the tab and title are "Home"; Practice and Ranked are only modes (R78)', () => {
+  it('the tab and title are "Home"; Practice and Score kept are only modes (R78, R90)', () => {
     render(fixture());
     expect($('.home-title').textContent).toBe('Home');
+  });
+});
+
+describe('Home at difficulty 1 is scales (R89)', () => {
+  const scalesConfig = loadScales(read('config/scales.json'), cfg);
+  const scaleFixture = (instrumentId: string, over: Parameters<typeof fixture>[0] = {}) => {
+    const f = fixture({ ...over, practice: { instrumentId, level: 1, ...over.practice } });
+    const calls: { id: string; bpm: number | null; keep: boolean | undefined }[] = [];
+    f.services.scales = scalesConfig;
+    f.services.startScale = (id, bpm, keep) => void calls.push({ id, bpm, keep });
+    // The composition root's Start would prepare a piece; here it must never be asked.
+    return { f, calls };
+  };
+
+  it('shows one plain statement and no key, time signature, tempo or length; the difficulty row stays; Start runs the first scale', () => {
+    const { f, calls } = scaleFixture('voice-tenor');
+    render(f);
+    expect($('[data-setup-slot="difficulty"]').textContent).toContain(copy('home.scales.statement'));
+    expect($('[data-setup-slot="difficulty"]').textContent).not.toContain(copy('home.levelFewMusic'));
+    expect($$('[data-setup-slot]').map((el) => el.dataset['setupSlot'])).toEqual(['difficulty']);
+    expect(document.querySelector('[data-testid="more-options"], [data-setup-xp]')).toBeNull();
+    click($('#start-practice'));
+    // The tenor's first scale (F major, five notes), at its own tempo, not kept (the box is unticked here).
+    expect(calls).toEqual([{ id: 'five-note-f', bpm: null, keep: false }]);
+    expect(f.started).toHaveLength(0);
+    expect(f.location.hash).toBe('#/practice/scan');
+  });
+
+  it('"Keep my score" ticked: Start passes keep, and the difficulty is the read-only row (R76 kept)', () => {
+    const { f, calls } = scaleFixture('voice-tenor', { practice: { mode: 'ranked' } });
+    render(f);
+    expect(($('[data-setup-row="keep"] input') as HTMLInputElement).checked).toBe(true);
+    expect($('[data-locked="true"]', slot('difficulty')).textContent).toContain('Difficulty 1 of 10');
+    expect(slot('difficulty').textContent).toContain(copy('home.scales.statement'));
+    click($('#start-practice'));
+    expect(calls).toEqual([{ id: 'five-note-f', bpm: null, keep: true }]);
+  });
+
+  it('the scale after a passing try is the next one of the set; after a try that did not pass, the same one', () => {
+    const { f, calls } = scaleFixture('voice-baritone');
+    f.services.scaleToday = (id) => (id === 'voice-baritone' ? 'five-note-d' : null);
+    render(f);
+    click($('#start-practice'));
+    expect(calls[0]!.id).toBe('five-note-d');
+  });
+
+  it('with the box unavailable it says why in plain words and Start still runs a practice scale', () => {
+    const { f, calls } = scaleFixture('flute', { practice: { mode: 'ranked' } });
+    f.availability.set({ available: false, block: 'calibration' });
+    render(f);
+    expect(($('[data-setup-row="keep"] input') as HTMLInputElement).getAttribute('aria-disabled')).toBe('true');
+    expect($('[data-setup-row="keep"]').textContent).toContain('Measure timing first.');
+    click($('#start-practice'));
+    expect(calls).toEqual([{ id: 'five-note-g', bpm: null, keep: false }]);
+  });
+
+  it('an instrument with a set but difficulty 2 or more shows the options again, and Start asks for a piece', () => {
+    const { f, calls } = scaleFixture('voice-tenor', { practice: { level: 2 } });
+    render(f);
+    expect($$('[data-setup-slot]').map((el) => el.dataset['setupSlot'])).toEqual(['difficulty', 'more', 'key', 'time', 'tempo']);
+    expect($('[data-setup-slot="difficulty"]').textContent).not.toContain(copy('home.scales.statement'));
+    click($('#start-practice'));
+    expect(calls).toEqual([]);
+    expect(f.started).toHaveLength(1);
+  });
+
+  it('an instrument without a set keeps difficulty 1 pieces and its options', () => {
+    const { f, calls } = scaleFixture('flute');
+    f.services.scales = { ...scalesConfig, sets: scalesConfig.sets.filter((x) => x.instrumentId !== 'flute') };
+    render(f);
+    expect($$('[data-setup-slot]').map((el) => el.dataset['setupSlot'])).toEqual(['difficulty', 'more', 'key', 'time', 'tempo']);
+    click($('#start-practice'));
+    expect(calls).toEqual([]);
+    expect(f.started).toHaveLength(1);
+  });
+
+  it('the Warm up entry is "Play a scale" for an instrument and "Sing a scale" for a voice', () => {
+    const { f } = scaleFixture('trumpet-bb');
+    render(f);
+    expect($('[data-testid="scales-entry"] .home-match-title').textContent).toBe('Play a scale');
+    m!.unmount();
+    const g = scaleFixture('voice-tenor');
+    render(g.f);
+    expect($('[data-testid="scales-entry"] .home-match-title').textContent).toBe('Sing a scale');
+  });
+
+  it('phone: the instrument row, one Difficulty chip and the statement; no Key, Time signature, Tempo or Length chips', () => {
+    narrow = true;
+    const { f, calls } = scaleFixture('voice-tenor');
+    render(f);
+    expect($$('[data-chip]').map((c) => c.dataset['chip'])).toEqual(['difficulty']);
+    expect($('[data-testid="scales-statement"]').textContent).toBe(copy('home.scales.statement'));
+    expect(document.querySelector('[data-testid="more-options"]')).toBeNull();
+    expect($('[data-testid="instrument-row"] button').getAttribute('aria-label')).toBe('Change instrument');
+    click($('#start-practice'));
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe('Keep my score (R90)', () => {
+  const box = (): HTMLInputElement => $<HTMLInputElement>('[data-setup-row="keep"] input[type="checkbox"]');
+
+  it('is one checkbox with a short hint; ticked is ranked and unticked is practice, for every difficulty', () => {
+    const f = fixture({ profile: makeProfile(), practice: { mode: 'practice', level: 3 } });
+    render(f);
+    expect(box().closest('label')!.textContent).toBe('Keep my score');
+    expect($('[data-setup-row="keep"]').textContent).toContain('Counts towards your progress');
+    expect(document.querySelector('[role="radio"][aria-label="Ranked"], [data-setup-row="mode"]')).toBeNull();
+    expect(box().checked).toBe(false);
+    click(box());
+    expect(practice(f).mode).toBe('ranked');
+    expect(box().checked).toBe(true);
+    expect($('[data-testid="setup-foot"] [data-testid="mode-pill"]').getAttribute('data-mode')).toBe('ranked');
+    click(box());
+    expect(practice(f).mode).toBe('practice');
+  });
+
+  it('without the microphone it is unavailable and the plain reason is the fix: "Turn on the microphone first"', () => {
+    const turned: number[] = [];
+    const f = fixture({ practice: { mode: 'ranked' }, turnOnMic: () => (turned.push(1), Promise.resolve({ ok: true })) });
+    f.availability.set({ available: false, block: 'mic' });
+    render(f);
+    expect(box().getAttribute('aria-disabled')).toBe('true');
+    expect(box().checked).toBe(false);
+    const fix = $('[data-keep-fix="mic"]');
+    expect(fix.textContent).toBe('Turn on the microphone first.');
+    click(fix);
+    expect(turned).toEqual([1]);
+  });
+
+  it('with a measured delay above the limit it says so, and the status keeps the "Why?" wording (R80)', () => {
+    const f = fixture({ practice: { mode: 'ranked' } });
+    f.availability.set({ available: false, block: 'delay' });
+    f.cal.set({ state: 'delay', output: 'speakers', oldOutput: null, when: 'today', ms: 180, maxMs: 120, reason: null });
+    render(f);
+    expect(box().getAttribute('aria-disabled')).toBe('true');
+    expect($('[data-setup-row="keep"]').textContent).toContain('The delay on this setup is too long to keep your score.');
+    expect($('[data-setup-row="keep"] [data-testid="cal-status"]').textContent).toContain(copy('calStatus.delay.why'));
+  });
+
+  it('the timing status is a check named "Timing calibrated" (no text) only while calibrated', () => {
+    const f = fixture();
+    f.cal.set({ state: 'ok', output: 'speakers', oldOutput: null, when: 'today', ms: 70, reason: null });
+    render(f);
+    const ok = $('[data-testid="timing-ok"]');
+    expect(ok.getAttribute('role')).toBe('img');
+    expect(ok.getAttribute('aria-label')).toBe('Timing calibrated');
+    expect(ok.textContent).toBe('');
+    expect(ok.querySelector('svg')).toBeTruthy();
+    expect(document.querySelector('[data-testid="timing-calibrate"]')).toBeNull();
+    expect($('[data-setup-row="keep"]').textContent).not.toContain('Calibrated');
+  });
+});
+
+describe('More options (R90)', () => {
+  it('Key, Time signature, Tempo and Length sit behind one button that shows the choices, and it opens and closes them', () => {
+    const f = fixture({ practice: { level: 3 } });
+    render(f);
+    const more = $('[data-testid="more-options"]');
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(more.textContent).toContain('More options');
+    expect(more.textContent).toContain(`${copy('row.key')} ${copy('setup.time.any')}`);
+    expect(more.textContent).toContain(`${copy('row.length')} ${copy('setup.length.any')}`);
+    expect($('.setup-more-rows').hasAttribute('hidden')).toBe(true);
+    click(more);
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    expect($('.setup-more-rows').hasAttribute('hidden')).toBe(false);
+    expect(more.textContent).not.toContain(copy('row.tempo'));
+    click(more);
+    expect($('.setup-more-rows').hasAttribute('hidden')).toBe(true);
   });
 });

@@ -9,7 +9,7 @@ test.skip(process.env['E2E_DESIGN'] !== '1', 'run with -c e2e/design/playwright.
 
 test('performance toolbar: no ellipsis, 44 px targets, no motion when reduced', async ({ page, hasTouch }, info) => {
   await onboard(page);
-  await page.getByRole('button', { name: /^Start (practice|ranked try)/ }).click();
+  await page.getByRole('button', { name: /^Start$/ }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Show the music' }).click();
   await expect(page.getByTestId('screen-practice.scan')).toHaveAttribute('data-state', 'scanning');
@@ -59,7 +59,7 @@ interface CountInSample {
 test('before the music: the starting-pitch card, then a count-in track that says which bar is last, at full ink', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop-light' && info.project.name !== 'desktop-dark' && info.project.name !== 'iphone-light' && info.project.name !== 'iphone-dark', 'four looks are enough');
   await onboardVoice(page);
-  await page.getByRole('button', { name: /^Start (practice|ranked try)/ }).click();
+  await page.getByRole('button', { name: /^Start$/ }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Show the music' }).click();
   await expect(page.getByTestId('screen-practice.scan')).toHaveAttribute('data-state', 'scanning');
@@ -138,7 +138,7 @@ test('before the music: the starting-pitch card, then a count-in track that says
 
 test('the count-in track fits the paper on every width', async ({ page }, info) => {
   await onboard(page);
-  await page.getByRole('button', { name: /^Start (practice|ranked try)/ }).click();
+  await page.getByRole('button', { name: /^Start$/ }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Show the music' }).click();
   await expect(page.getByTestId('screen-practice.scan')).toHaveAttribute('data-state', 'scanning');

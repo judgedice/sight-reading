@@ -68,6 +68,7 @@ interface Opts {
   online?: () => boolean;
   origin?: string | null;
   loadTimeoutMs?: number;
+  loopbackPlayer?: () => Promise<string>;
   kv?: MemoryKv;
   text?: string;
 }
@@ -90,6 +91,7 @@ async function setup(o: Opts = {}) {
       pageOrigin: () => (o.origin === undefined ? 'http://localhost:5173' : o.origin),
       patterns: o.patterns ? o.patterns(rows) : [],
       ...(o.loadTimeoutMs !== undefined ? { loadTimeoutMs: o.loadTimeoutMs } : {}),
+      ...(o.loopbackPlayer ? { loopbackPlayer: o.loopbackPlayer } : {}),
     },
     newId: () => `id${++n}`,
     now: () => '2026-03-02T00:00:00.000Z',
@@ -648,5 +650,138 @@ describe('print', () => {
     const css = readFileSync(join(process.cwd(), 'src/app/screens/chords/chords.css'), 'utf8');
     const block = css.slice(css.lastIndexOf('@media print'));
     expect(block).toMatch(/\.ch-play,[\s\S]*\.ch-video,[\s\S]*\.ch-clip,[\s\S]*display: none/);
+  });
+});
+
+describe('in the shell: the player goes through the engine\'s loopback page (a tauri:// page sends the site no Referer)', () => {
+  const BASE = 'http://127.0.0.1:49152';
+  const shell = async (host: () => Promise<string> = () => Promise.resolve(BASE), more: Partial<Opts> = {}) => {
+    const kv = new MemoryKv();
+    await kv.set(KV_CHORD_VIDEO_NOTICE, true);
+    return setup({ kv, origin: null, loopbackPlayer: host, patterns: threeShapes([oneClip, [], []]), ...more });
+  };
+
+  it('asks the engine for the address only after the notice, then frames the loopback page with the id and the moments', async () => {
+    const host = vi.fn(() => Promise.resolve(BASE));
+    const { svc } = await setup({ origin: null, loopbackPlayer: host, patterns: threeShapes([oneClip, [], []]) });
+    await render(svc);
+    expect(host).not.toHaveBeenCalled();
+    click(rowVideoButton(0));
+    await flush();
+    expect(q('[data-testid=clip-notice]')).not.toBeNull();
+    expect(host).not.toHaveBeenCalled();
+    expect(frames()).toHaveLength(0);
+    click(q('[data-testid=clip-accept]'));
+    await flush();
+    expect(host).toHaveBeenCalledTimes(1);
+    expect(frames()).toHaveLength(1);
+    expect(frames()[0]!.getAttribute('src')).toBe(`${BASE}/player.html?v=${ID_1}&start=62&end=74`);
+    expect(frames()[0]!.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-presentation');
+    expect(frames()[0]!.getAttribute('allow')).toContain('autoplay');
+  });
+
+  it('shows the loading line and no frame while the address is awaited', async () => {
+    let give: (v: string) => void = () => undefined;
+    const { svc } = await shell(() => new Promise<string>((r) => (give = r)));
+    await render(svc);
+    click(rowVideoButton(0));
+    await flush();
+    expect(panel().dataset['phase']).toBe('loading');
+    expect(frames()).toHaveLength(0);
+    expect(q('[role=status].ch-clip-wait').textContent).toBe('Loading the clip');
+    give(BASE);
+    await flush();
+    expect(frames()).toHaveLength(1);
+  });
+
+  it('takes the player\'s messages from the loopback page only, not from the site or another address', async () => {
+    const { svc } = await shell();
+    await render(svc);
+    click(rowVideoButton(0));
+    await flush();
+    expect(panel().dataset['phase']).toBe('loading');
+    playerSays(alive); // from the site's own origin: not what the frame is
+    playerSays(alive, { origin: 'http://127.0.0.1:49153' });
+    playerSays(alive, { origin: BASE, source: window });
+    expect(panel().dataset['phase']).toBe('loading');
+    playerSays(JSON.stringify({ event: 'onReady', info: null }), { origin: BASE });
+    expect(panel().dataset['phase']).toBe('ready');
+    playerSays(JSON.stringify({ event: 'infoDelivery', info: { currentTime: 70.5 } }), { origin: BASE });
+    expect(q('[data-testid=clip-start-here]')).not.toBeNull();
+  });
+
+  it('an error the page passes on (the real one is 153) takes the frame away and the strum plays, with the shell\'s line', async () => {
+    const { svc, audio } = await shell();
+    await render(svc);
+    click(rowVideoButton(0));
+    await flush();
+    playerSays(JSON.stringify({ event: 'onError', info: 153 }), { origin: BASE });
+    await flush();
+    expect(frames()).toHaveLength(0);
+    expect(q('[data-testid=clip-failed]').textContent).toBe('This clip could not play inside the app. The strum plays instead. Open it on YouTube to watch it.');
+    expect(audio.playNotes).toHaveBeenCalledTimes(1);
+  });
+
+  it('an engine that cannot start the page, or answers with another address, falls back at once', async () => {
+    for (const host of [() => Promise.reject(new Error('address in use')), () => Promise.resolve('http://evil.example:80'), () => Promise.resolve('')]) {
+      const { svc, audio } = await shell(host);
+      await render(svc);
+      click(rowVideoButton(0));
+      await flush();
+      expect(frames()).toHaveLength(0);
+      expect(panel().dataset['phase']).toBe('failed');
+      expect(audio.playNotes).toHaveBeenCalledTimes(1);
+      current?.unmount();
+      current = null;
+    }
+  });
+
+  it('is patient with a slow first load: it says it is still loading, then falls back only after the long wait', async () => {
+    const { svc, audio } = await shell(undefined, { loadTimeoutMs: 15_000 });
+    await render(svc);
+    vi.useFakeTimers();
+    click(rowVideoButton(0));
+    await act(async () => void (await Promise.resolve()));
+    act(() => void vi.advanceTimersByTime(4000));
+    expect(q('[role=status].ch-clip-wait').textContent).toBe('Loading the clip');
+    act(() => void vi.advanceTimersByTime(1500));
+    expect(q('[role=status].ch-clip-wait').textContent).toBe('Still loading. A slow connection can take a while.');
+    act(() => void vi.advanceTimersByTime(8000));
+    expect(panel().dataset['phase']).toBe('loading');
+    expect(audio.playNotes).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(2000));
+    expect(panel().dataset['phase']).toBe('failed');
+  });
+
+  it('the default wait is long enough for a slow first load (the real player took about 2 s through a proxy)', async () => {
+    const { svc } = await shell();
+    expect(svc.videos.loadTimeoutMs).toBeUndefined();
+    await render(svc);
+    vi.useFakeTimers();
+    click(rowVideoButton(0));
+    await act(async () => void (await Promise.resolve()));
+    act(() => void vi.advanceTimersByTime(14_000));
+    expect(panel().dataset['phase']).toBe('loading');
+    act(() => void vi.advanceTimersByTime(1500));
+    expect(panel().dataset['phase']).toBe('failed');
+  });
+});
+
+describe('on the web the player\'s own address is framed, and the same page can be told a moment is known', () => {
+  it('has no loopback request, and posts the listening message only once its frame has loaded', async () => {
+    const kv = new MemoryKv();
+    await kv.set(KV_CHORD_VIDEO_NOTICE, true);
+    const { svc } = await setup({ kv, patterns: threeShapes([oneClip, [], []]) });
+    await render(svc);
+    click(rowVideoButton(0));
+    await flush();
+    const f = frames()[0]!;
+    expect(f.getAttribute('src')).toMatch(/^https:\/\/www\.youtube-nocookie\.com\/embed\//);
+    const spy = vi.spyOn(f.contentWindow!, 'postMessage');
+    vi.useFakeTimers();
+    act(() => void vi.advanceTimersByTime(1100));
+    expect(spy).not.toHaveBeenCalled();
+    act(() => void f.dispatchEvent(new Event('load')));
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining('"listening"'), EMBED_ORIGIN);
   });
 });

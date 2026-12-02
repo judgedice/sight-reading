@@ -4,7 +4,7 @@
 // over results), and the attempt in History.
 import { expect, type Locator, type Page } from '@playwright/test';
 import { loadLoopHelpers } from '../loop/bundle.ts';
-import { chooseMode, chooseOutput, LOOP_T0_SEC, pagePlan } from '../loop/flow.ts';
+import { chooseMode, chooseOutput, LOOP_T0_SEC, pagePlan, setDifficulty, START_NAME } from '../loop/flow.ts';
 import { go, HASH_ROUTES_A11Y } from './routes.ts';
 import { onboardWithVisits } from './onboard.ts';
 
@@ -39,7 +39,8 @@ export async function walkScreens(page: Page, wav: string, phone: boolean, visit
   // Practice, with the instrument dialog and the phone setup sheet.
   await visit('home');
   await openVisitClose(page, page.getByRole('button', { name: /Change instrument/ }).first(), 'home-instrument-dialog', visit, fail);
-  if (phone) await openVisitClose(page, page.getByRole('button', { name: /^Key:/ }), 'home-setup-sheet-key', visit, fail);
+  // Difficulty 1 is scales (R89): the phone's first chip is Difficulty; Key and the rest sit behind More options.
+  if (phone) await openVisitClose(page, page.getByRole('button', { name: /^Difficulty:/ }), 'home-setup-sheet-difficulty', visit, fail);
 
   for (const hash of HASH_ROUTES_A11Y) {
     await go(page, hash);
@@ -50,7 +51,9 @@ export async function walkScreens(page: Page, wav: string, phone: boolean, visit
   await go(page, '#/');
   await chooseOutput(page, 'Wired headphones');
   await chooseMode(page, 'practice');
-  await page.getByRole('button', { name: /^Start (practice|ranked try)/ }).click();
+  // Difficulty 1 is scales (R89), which have no cover: step to 2 for the cover and the piece.
+  await setDifficulty(page, 2);
+  await page.getByRole('button', { name: START_NAME }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await visit('scan-cover');
   await page.getByRole('button', { name: 'Show the music' }).click();
@@ -96,7 +99,7 @@ export async function walkScreens(page: Page, wav: string, phone: boolean, visit
 
   // Calibration listening state (a pulse that must become a fill under reduced motion).
   await go(page, '#/calibrate');
-  const start = page.getByRole('button', { name: /^Start (practice|ranked try)/ });
+  const start = page.getByRole('button', { name: /^Start$/ });
   if ((await start.count()) > 0) {
     await start.click();
     await page.waitForTimeout(700);

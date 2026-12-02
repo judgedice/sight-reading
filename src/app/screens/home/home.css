@@ -190,34 +190,6 @@
   padding: var(--space-5) var(--card-x-padding-lg);
 }
 
-.home-inst-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  padding-bottom: var(--space-4);
-  border-bottom: 0.0625rem solid var(--border);
-}
-
-.home-inst-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.home-inst-name {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-family: var(--type-h2-family);
-  font-size: var(--type-h2-size);
-  font-weight: var(--type-h2-weight);
-  line-height: var(--type-h2-line);
-}
-
-.home-inst-sub {
-  margin: var(--space-1) 0 0;
-  color: var(--text-muted);
-  font-size: var(--type-small-size);
-}
-
 .home-range {
   padding-bottom: var(--space-4);
   border-bottom: 0.0625rem solid var(--border);
@@ -339,11 +311,6 @@
   gap: var(--space-2);
 }
 
-.home-setup-mode {
-  padding: 0 0 0.625rem;
-  border-bottom: 0.0625rem solid var(--border);
-}
-
 /* The mode pill beside Start, the XP line at its left (round 3, R79). */
 .home-go-mode {
   display: flex;
@@ -368,8 +335,13 @@
   grid-column: 1 / -1;
 }
 
-.home-warmups-pair .home-match-body {
+.home-warmups-pair .home-match-body,
+.home-warmups-pair .home-match-chevron {
   display: none;
+}
+
+.home-warmups-pair .home-match {
+  gap: var(--space-3);
 }
 
 /* "Warm up": one label over Match a note and Sing a scale, on both sizes. */
@@ -446,55 +418,25 @@
   padding: var(--space-2) var(--space-2) var(--space-1);
 }
 
-.home-summary-inst {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  width: 100%;
-  min-height: var(--target-min);
-  padding: var(--space-2);
-  border: 0;
-  border-radius: var(--radius-m);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.home-summary-inst:hover,
 .home-chip:hover {
   background: var(--surface-2-hover);
 }
 
-.home-summary-inst:active,
 .home-chip:active {
   background: var(--surface-2-pressed);
 }
 
-.home-summary-inst:focus-visible,
 .home-chip:focus-visible {
   outline: 0.125rem solid var(--focus-ring);
   outline-offset: 0.125rem;
 }
 
-.home-summary-inst-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.home-summary-inst-name {
-  font-size: var(--type-h3-size);
-  font-weight: 600;
-}
-
-.home-summary-inst-range {
+.home-summary-range {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-2);
   color: var(--text-muted);
   font-size: var(--type-caption-size);
 }
@@ -526,9 +468,16 @@
   cursor: pointer;
 }
 
-.home-chip[data-chip="tempo"],
-.home-chip[data-chip="length"] {
+.home-chips-more .home-chip {
   grid-column: span 3;
+}
+
+.home-chips-main .home-chip {
+  grid-column: span 6;
+}
+
+.home-chips[hidden] {
+  display: none;
 }
 
 .home-chip-label {
@@ -563,35 +512,197 @@
   color: var(--text-muted);
 }
 
-/* The calibration status is the card's last row, under a hairline (04-design section 1, phone). */
-.home-summary .home-cal-row {
-  width: 100%;
-  margin-top: var(--space-1);
-  padding: 0 var(--space-2);
-  border: 0;
-  border-top: 0.0625rem solid var(--border);
-  border-radius: 0;
-  background: transparent;
-}
-
-.home-summary .home-cal-row:hover {
-  background: var(--surface-2-hover);
-}
-
-/* The phone Mode has no label line: the segments say Ranked and Practice. */
-.home-narrow .su-mode .su-row-head {
-  position: absolute;
-  width: 0.0625rem;
-  height: 0.0625rem;
-  min-height: 0;
-  margin: -0.0625rem;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .home-go {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+/* ---- Keep my score and the timing status (R90) ------------------------------------------------------------------ */
+
+.home-keep {
+  min-width: 0;
+}
+
+.home-keep-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.home-keep-box {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target-min);
+  cursor: pointer;
+}
+
+.home-keep-input {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.home-keep-input:focus-visible {
+  outline: 0.125rem solid var(--focus-ring);
+  outline-offset: 0.125rem;
+}
+
+.home-keep-input[aria-disabled='true'],
+.home-keep-input[aria-disabled='true'] + .home-keep-label {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.home-keep-label {
+  font-family: var(--type-label-family);
+  font-size: var(--type-label-size);
+  font-weight: var(--type-label-weight);
+  line-height: var(--type-label-line);
+}
+
+.home-keep-hint {
+  margin: 0 0 0 calc(1.5rem + var(--space-3));
+}
+
+.home-keep-timing {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* The status: a green check (shape: a tick) or an exclamation in a triangle (shape: a button with words). */
+.home-timing {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ok);
+}
+
+.home-timing-ok {
+  justify-content: center;
+  min-width: var(--target-min);
+  min-height: var(--target-min);
+  cursor: default;
+}
+
+.home-timing-ok:focus-visible {
+  outline: 0.125rem solid var(--focus-ring);
+  outline-offset: 0.0625rem;
+  border-radius: var(--radius-s);
+}
+
+/* The tooltip: on hover and on keyboard focus. */
+.home-timing-ok::after {
+  content: attr(data-tip);
+  position: absolute;
+  inset-block-end: calc(100% - var(--space-1));
+  inset-inline-end: 0;
+  z-index: 2;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-s);
+  background: var(--toast-bg);
+  color: var(--toast-text);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.home-timing-ok:hover::after,
+.home-timing-ok:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+}
+
+.home-timing-warn {
+  min-height: var(--target-min);
+  padding: 0 var(--space-3);
+  border: 0.0625rem solid color-mix(in srgb, var(--caution) 55%, transparent);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--caution) 10%, var(--surface));
+  color: var(--caution);
+  font-family: var(--type-label-family);
+  font-size: var(--type-label-size);
+  font-weight: var(--type-label-weight);
+  line-height: var(--type-label-line);
+  cursor: pointer;
+}
+
+.home-timing-warn:hover {
+  background: color-mix(in srgb, var(--caution) 18%, var(--surface));
+}
+
+.home-timing-warn:focus-visible {
+  outline: 0.125rem solid var(--focus-ring);
+  outline-offset: 0.125rem;
+}
+
+/* ---- The instrument row: label, name, Change (R89) ------------------------------------------------------------- */
+
+.home-inst-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  padding-bottom: var(--space-4);
+  border-bottom: 0.0625rem solid var(--border);
+}
+
+.home-inst-label {
+  flex: none;
+  margin: 0;
+  color: var(--text-muted);
+  font-family: var(--type-label-family);
+  font-size: var(--type-label-size);
+  font-weight: var(--type-label-weight);
+  line-height: var(--type-label-line);
+}
+
+.home-inst-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--type-h2-family);
+  font-size: var(--type-h2-size);
+  font-weight: var(--type-h2-weight);
+  line-height: var(--type-h2-line);
+}
+
+.home-inst-row .ui-button {
+  flex: none;
+}
+
+/* Phone: the same row inside the summary card. */
+.home-summary .home-inst-row {
+  padding: var(--space-2);
+  border-bottom: 0;
+}
+
+.home-summary .home-inst-value {
+  font-size: var(--type-h3-size);
+  font-weight: 600;
+}
+
+.home-statement {
+  margin: 0;
+  padding: var(--space-2) var(--space-2) var(--space-3);
+  color: var(--text);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.home-summary .setup-more {
+  padding: 0 var(--space-2);
+  border-top: 0.0625rem solid var(--border);
 }

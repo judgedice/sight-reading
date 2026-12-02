@@ -26,6 +26,12 @@ export interface WizardWalk {
   visit?: (name: string) => Promise<void>;
   /** Ready's main button opens the first piece; the default, "Go to Home", opens Home. */
   finish?: 'home' | 'first-piece';
+  /**
+   * Home's difficulty when the walk ends. Everyone starts at difficulty 1 and difficulty 1 is scales (R89), which have no
+   * cover and no piece, so the loop specs (which read a piece) step Home to 2 in Practice by default. Pass 1 to stay
+   * on the difficulty 1 Home.
+   */
+  level?: number;
 }
 
 /**
@@ -70,17 +76,22 @@ export async function walkWizard(page: Page, o: WizardWalk): Promise<void> {
   } else {
     await page.getByRole('button', { name: 'Go to Home' }).click();
     await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
+    const level = o.level ?? 2;
+    if (level > 1) {
+      await chooseMode(page, 'practice');
+      await setDifficulty(page, level);
+    }
   }
 }
 
-/** Setup with the test clock, ending on Home at difficulty 1. `mic`: allow it (fake device) or decline with Not now. */
+/** Setup with the test clock, ending on Home at difficulty 2 in Practice (see `WizardWalk.level`). `mic`: allow it (fake device) or decline with Not now. */
 export async function onboard(page: Page, mic: 'allow' | 'decline'): Promise<void> {
   await page.goto(`./?testClock=1&testClockSec=${LOOP_T0_SEC}`);
   await walkWizard(page, { mic });
 }
 
-/** Home's Start: "Start practice" or "Start ranked try" (round 3, R79). */
-export const START_NAME = /^Start (practice|ranked try)/;
+/** Home's Start (R90): one button, "Start", at every difficulty; the "Keep my score" box says whether the try counts. */
+export const START_NAME = /^Start$/;
 
 /** Output lives in Settings > Sound (05 section 5.1): open it, pick `label`, and come back to Home. */
 export async function chooseOutput(page: Page, label: string): Promise<void> {
@@ -90,19 +101,45 @@ export async function chooseOutput(page: Page, label: string): Promise<void> {
   await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
 }
 
-/** Picks Ranked or Practice in Home's Mode control. */
+/**
+ * Ticks or unticks Home's "Keep my score" (R90): ticked is the ranked mode, unticked is Practice. A box that is
+ * unavailable (no timing measured, no microphone) stays unticked, as the old Ranked segment stayed unselected.
+ */
 export async function chooseMode(page: Page, mode: 'ranked' | 'practice'): Promise<void> {
-  await page
-    .getByTestId('screen-home')
-    .locator('[data-setup-row="mode"]')
-    .getByRole('radio', { name: mode === 'ranked' ? 'Ranked' : 'Practice' })
-    .click();
+  const keep = page.getByTestId('screen-home').getByRole('checkbox', { name: 'Keep my score' });
+  if (mode === 'ranked') await keep.check();
+  else await keep.uncheck();
 }
 
-/** Home setup: practice mode, wired headphones (no count-in recheck on speakers), then Start. */
+/**
+ * Steps Home's difficulty to `level`: the stepper in the form on desktop, in the setup sheet on phones (closed again after).
+ * Difficulty 1 is scales (R89), so a spec that needs a piece steps to 2 in Practice (the stepper is read-only while
+ * "Keep my score" is ticked).
+ */
+export async function setDifficulty(page: Page, level: number): Promise<void> {
+  const chip = page.locator('[data-chip="difficulty"]');
+  const phone = await chip.isVisible();
+  if (phone) await chip.click();
+  const row = page.locator('[data-setup-slot="difficulty"]');
+  const value = async (): Promise<number> => Number.parseInt((await row.locator('.ui-stepper-value').textContent()) ?? '', 10);
+  for (let i = 0; i < 12 && (await value()) !== level; i++) {
+    await row.getByRole('button', { name: (await value()) < level ? /^Increase/ : /^Decrease/ }).click();
+  }
+  expect(await value()).toBe(level);
+  if (phone) {
+    await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(page.getByTestId('setup-sheet')).toHaveCount(0);
+  }
+}
+
+/**
+ * Home setup: Practice (unticked), difficulty 2 (difficulty 1 is scales, R89), wired headphones (no count-in recheck on
+ * speakers), then Start.
+ */
 export async function setupAndStart(page: Page): Promise<void> {
   await chooseOutput(page, 'Wired headphones');
   await chooseMode(page, 'practice');
+  await setDifficulty(page, 2);
   await page.getByRole('button', { name: START_NAME }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
 }

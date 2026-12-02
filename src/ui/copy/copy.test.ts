@@ -46,8 +46,9 @@ describe('formatMessage', () => {
 describe('copy() and the typed key union', () => {
   it('reproduces the spec strings exactly', () => {
     expect(copy('welcome.headline')).toBe('Read it. Play it. See how it went.');
+    // R90: "Ranked" is "Score kept" in everything the player reads, so the notice no longer says "Switch to Practice".
     expect(copy('scan.ranked.notice', { seconds: 30 })).toBe(
-      "You'll have 30 seconds to read, then the count-in starts by itself. Want more time? Switch to Practice.",
+      "You'll have 30 seconds to read, then the count-in starts by itself. Want more time? Practise it instead.",
     );
     expect(copy('scan.startingIn', { n: 5 })).toBe('Starting in 5');
     expect(copy('play.status.bar', { n: 4, total: 10 })).toBe('Bar 4 of 10');
@@ -56,7 +57,7 @@ describe('copy() and the typed key union', () => {
     expect(copy('ranked.reason.seen-before')).toBe("You've seen this piece before, so it isn't sight reading any more.");
     expect(copy('results.counts.total', { n: 42 })).toBe('42 notes');
     expect(copy('results.stops', { n: 1, bar: 5, beats: 2 })).toBe('Stops: 1 (bar 5, 2 beats)');
-    expect(copy('streak.atRisk', { n: 1, days: 6 })).toBe('1 more ranked try today keeps your 6-day streak.');
+    expect(copy('streak.atRisk', { n: 1, days: 6 })).toBe('1 more try that keeps your score today keeps your 6-day streak.');
     expect(copy('rankup.headline', { rank: 'Section player' })).toBe('New rank: Section player!');
     expect(copy('credit.source', { encoder: 'OpenScore Lieder contributors', corpus: 'OpenScore Lieder' })).toBe(
       'Typeset by OpenScore Lieder contributors · OpenScore Lieder · CC BY 4.0',
@@ -313,7 +314,7 @@ const SPEC: Readonly<Record<string, string>> = {
   "progress.instrumentLevel": "Difficulty {level}",
   "progress.ladder.future": "{xp} XP, difficulty {level}",
   "progress.best": "Best at difficulty {level}: {score}",
-  "progress.window.label": "Recent ranked tries at this difficulty",
+  "progress.window.label": "Recent tries with score kept at this difficulty", // R90: was "Recent ranked tries at this difficulty"
   "empty.progress.body": "Play a piece and your score, difficulty and rank show up here.",
   "settings.placement.hint": "Plays three short pieces to find your difficulty again.",
   "settings.section.audio": "Sound",
@@ -385,7 +386,7 @@ const SPEC: Readonly<Record<string, string>> = {
   "setup.fallback.difficulty": "Difficulty set to {level}: no music yet for {instrument} at difficulty {from}.",
   "setup.mode.ranked.hint": "At your difficulty, with timed reading and fresh music. Full XP, and good tries move you up.",
   "setup.mode.practice.hint": "Any difficulty, no time limit, listen first if you like. A quarter of the XP, and your difficulty stays the same.",
-  "setup.mode.blocked.mic": "Ranked needs the microphone.",
+  "setup.mode.blocked.mic": "Keeping your score needs the microphone.",
   "action.calibrateNow": "Calibrate now",
   "action.turnOnMic": "Turn on microphone",
   "home.loadingMusic": "Loading music…",
@@ -408,7 +409,7 @@ const SPEC: Readonly<Record<string, string>> = {
   "reference.caption.voice": "Plays the key chord, then your first note.",
   "reference.caption.instrument": "Plays the key chord, so you hear the key.",
   "reference.info.voice": "This is your reference. It's the key of the piece: you hear its home chord, then the first note you'll sing. Find your pitch from there. We mark your pitch relative to this start, in any octave that suits your voice. It also plays just before the count-in; you can turn that off in Settings.",
-  "reference.info.instrument": "The key chord is the home chord of this piece, at concert pitch. It gives away no notes, so you can use it in ranked tries too.",
+  "reference.info.instrument": "The key chord is the home chord of this piece, at concert pitch. It gives away no notes, so you can use it when your score is kept too.",
   "reference.info.button": "About {control}",
   "reference.playing.chord": "Key chord: {key}",
   "reference.playing.first": "First note: {note}",
@@ -428,7 +429,7 @@ const SPEC: Readonly<Record<string, string>> = {
   "listen.confirm.title": "Listen first?",
   "listen.confirm.body": "Hearing the music before you play makes this a practice try. It earns less XP and doesn't count toward your rank.",
   "listen.confirm.yes": "Listen, make it practice",
-  "listen.confirm.no": "Keep it ranked",
+  "listen.confirm.no": "Keep my score",
   "ranked.reason.listened-first": "You listened first, so this one is practice.",
   "action.hearBar": "Hear bar {bar}",
   "shortcuts.l": "Listen or stop",
@@ -468,7 +469,7 @@ const SPEC: Readonly<Record<string, string>> = {
   "settings.audio.metronomeVolume.hint": "Plays one click when you let go.",
   "scan.practice.readHint": "Read it through. Start when you are ready.",
   "setup.empty.title": "No piece fits these settings",
-  "scan.sounds.listenRanked": "In a ranked try, this makes it practice. We ask first.",
+  "scan.sounds.listenRanked": "When your score is kept, this makes it practice. We ask first.",
 };
 
 /** Strings allowed to contain the word "level" (a sound level, say). Expected to stay empty. */

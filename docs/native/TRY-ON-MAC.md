@@ -89,3 +89,19 @@ This is the one thing that could not be tried anywhere else: the clip plays from
 
 Report back: the macOS version, which case happened in step 3, and anything in the Console.
 
+### Chord clips: the loopback player page (what only your Mac can show)
+
+What was found on Linux with the real player: a page on `tauri://localhost` sends YouTube no Referer, and the player then shows "Error 153, video player configuration error" (it also sends the message `onError` with the code 153). The app now frames a tiny page of its own, served from `http://127.0.0.1:<random port>` by the app itself, which holds only YouTube's player; YouTube then sees an http page as its parent. On Linux the player loaded inside the app and said it was ready, with no error. Whether the **picture and sound** play in the Mac's web view (WKWebView) cannot be seen anywhere else. Use a debug build (`pnpm tauri build --debug`, or `pnpm tauri dev`) so you can inspect the page; the steps above stay as they are, and these add to step 3.
+
+1. Press **Video**, then **Play the clip**. Within about 15 seconds the panel's box should go from "Loading the clip" (and "Still loading..." after about 5 seconds) to a YouTube picture that starts playing by itself, with sound. Write down the time it took.
+2. Right-click the panel, choose **Inspect Element**, and open the **Console** and **Network** tabs before you press **Play the clip**. Expected: a request to `http://127.0.0.1:<number>/player.html?v=<11 letters>...` that answers 200, then requests to `www.youtube-nocookie.com`. No line starting "Refused to frame", "Content Security Policy" or "Blocked loading mixed active content".
+3. If it still does not play, read what the panel's frame shows (in Inspect Element, **Elements**, find the `iframe` with `data-testid="clip-frame"`, and look at the page inside it; the frame inside that page is YouTube's), and write down the text:
+   - **"Error 153" / "Video player configuration error"**: YouTube still sees no usable Referer. Send the Network entry of `embed/<id>` (its request headers: is there a `Referer`?).
+   - **Another YouTube message** such as "Video unavailable", "This video is unavailable" or "Sign in to confirm you're not a bot": the page loaded and YouTube refused that video or this connection; try **Use my own link** with another video, and report the exact text.
+   - **A black or empty box and no text**, with the Network tab showing `player.html` answered 200 and `www.youtube-nocookie.com` requests: the player is there but the picture does not start; report whether there is a play button and what the Console says (autoplay rules or the `allow` list of the frame are the usual cause).
+   - **No `player.html` request, or the panel says "This clip could not play inside the app" at once**: the app could not start its local page or the web view refused to frame an http address from `tauri://localhost` (the Console says "Refused to frame" or "mixed content"). Send the Console text.
+   - **`player.html` answers an error (400, 404, 421)**: send the status and the address in the Network tab.
+4. The panel's `data-phase` (in Elements, on the `section` with `data-testid="clip-panel"`) is `ready` once the player has said it is ready, and `failed` when the strum took over.
+5. Close the panel and quit the app. The local page is only available while the app runs: nothing is left listening (in Terminal, `lsof -iTCP -sTCP:LISTEN -P | grep -i sightread` should print nothing after quitting; while the app runs it may list one `127.0.0.1` port after you pressed **Play the clip**, and none before).
+
+Report back: the macOS version, the time to the first picture, whether sound played, and for any failure the frame's text and the Console lines.

@@ -253,7 +253,7 @@ export function createCalibrationServices(d: CalibrationServicesDeps): Calibrati
   return {
     capabilities: d.capabilities,
     maxRtlMs: d.configs.grading.ranked.maxRtlMs,
-    plan: (mode) => withNativePhases(calibrationPlan(budget, mode), mode, d.native != null),
+    plan: (mode) => withNativePhases(calibrationPlan(budget, mode), mode, Boolean(d.native)),
     clickSound: () => d.settings.get().practice.clickTimbre,
     prefs: () => ({ outputMode: d.settings.get().practice.outputMode, inputDeviceId: d.settings.get().audio.inputDeviceId }),
     async setPrefs(p) {

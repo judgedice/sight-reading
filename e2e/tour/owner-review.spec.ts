@@ -30,7 +30,7 @@ import { readFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { oldWordsIn } from '../a11y/copy-match.ts';
-import { chooseOutput, LOOP_T0_SEC, pagePlan, watchErrors } from '../loop/flow.ts';
+import { chooseOutput, LOOP_T0_SEC, pagePlan, setDifficulty, watchErrors } from '../loop/flow.ts';
 import { installLiveWatch, liveMarks, planWithoutPickup, writeToneWav, writeTrailingWav } from '../loop/trail.ts';
 
 test.skip(process.env['E2E_TOUR'] !== '1', 'run with -c e2e/tour/playwright.tour.config.ts');
@@ -79,6 +79,9 @@ function makePoints(rows: Row[]): (n: number, point: string, body: () => Promise
 }
 
 async function openRow(page: Page, row: 'key' | 'time' | 'difficulty'): Promise<Locator> {
+  // R90: Key, Time signature, Tempo and Length sit behind "More options" (above difficulty 1).
+  const more = page.getByTestId('more-options');
+  if (row !== 'difficulty' && (await more.isVisible()) && (await more.getAttribute('aria-expanded')) !== 'true') await more.click();
   if (isPhone(page)) {
     await page.locator(`[data-chip="${row}"]`).click();
     const sheet = page.getByTestId('setup-sheet');
@@ -217,19 +220,20 @@ test('owner review: baritone at difficulty 1, the fifteen points, then a graded 
   await shot('practice', false);
 
   await point(4, 'calibration status stays on screen, with no banner', async () => {
-    const status = home.getByTestId('cal-status');
+    // R90: not calibrated is an exclamation with "Calibrate timing" beside Keep my score; there is no status pill.
+    const status = home.getByTestId('timing-calibrate');
     await expect(status).toBeVisible();
-    await expect(status).toContainText('Not calibrated');
+    await expect(status).toContainText('Calibrate timing');
     const text = await page.evaluate(() => document.body.innerText);
     expect(text).not.toMatch(/Calibrate once/i);
     expect(text).not.toMatch(/Ranked needs a calibrated setup/i);
-    // One calibration prompt on Practice, not two: the status and the link inside the Ranked hint.
+    // One calibration prompt on Home, not two: the button beside the Keep my score box.
     await expect(page.getByRole('button', { name: /^Calibrate now$/ })).toHaveCount(0);
   });
 
   await point(2, 'hear the instrument in the picker: Play my range plays 4 notes from the voice-baritone set', async () => {
     if (isPhone(page)) {
-      await home.locator('.home-summary-inst').click();
+      await home.getByTestId('instrument-row').getByRole('button').click();
     } else {
       await expect(home.getByTestId('play-range')).toBeVisible();
     }
@@ -266,11 +270,17 @@ test('owner review: baritone at difficulty 1, the fifteen points, then a graded 
   await expect(row.getByText(/1\s*of 10/).first()).toBeVisible();
   await closeRow(page);
 
-  await point(7, 'the key note says what difficulty 1 uses', async () => {
+  // Difficulty 1 is scales (R89): no key row. Step to difficulty 2 (Practice) for the piece options.
+  await point(16, 'difficulty 1 is scales: one statement, no key, time signature, tempo or length', async () => {
+    await expect(home.getByText('Scales: the simplest place to start')).toBeVisible();
+    await expect(page.locator('[data-chip="key"], [data-setup-slot="key"]').filter({ visible: true })).toHaveCount(0);
+    await setDifficulty(page, 2);
+  });
+
+  await point(7, 'the key note says what difficulty 2 uses', async () => {
     row = await openRow(page, 'key');
     const text = await row.innerText();
-    expect(text).toContain('Difficulty 1 uses major keys with up to 1 sharp or flat.');
-    expect(text).toContain('Minor keys start at difficulty 2.');
+    expect(text).toContain('Difficulty 2 uses major and minor keys with up to 1 sharp or flat.');
     expect(text).not.toMatch(/More keys from/i);
     await shot('practice-key', !isPhone(page));
     await closeRow(page);
@@ -328,8 +338,9 @@ test('owner review: baritone at difficulty 1, the fifteen points, then a graded 
 
   // Practice mode (Ranked needs calibration), then the read-through.
   await chooseOutput(page, 'Wired headphones');
-  await home.locator('[data-setup-row="mode"]').getByRole('radio', { name: 'Practice' }).click();
-  await page.getByRole('button', { name: /^Start (practice|ranked try)/ }).click();
+  await expect(home.getByRole('checkbox', { name: 'Keep my score' })).not.toBeChecked();
+  await setDifficulty(page, 2);
+  await page.getByRole('button', { name: /^Start$/ }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await shot('cover');
   await page.getByRole('button', { name: 'Show the music' }).click();
@@ -410,7 +421,8 @@ test('owner review: baritone at difficulty 1, the fifteen points, then a graded 
   // ---- Part two: a graded try (the test clock puts bar 1 at a known time in the fake capture) --------------------
   await page.goto(`./?testClock=1&testClockSec=${LOOP_T0_SEC}#/`);
   await expect(home).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: /^Start (practice|ranked try)/ }).click();
+  await setDifficulty(page, 2);
+  await page.getByRole('button', { name: /^Start$/ }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Show the music' }).click();
   await expect(scan.locator('[data-expected-idx]').first()).toBeVisible({ timeout: 30_000 });

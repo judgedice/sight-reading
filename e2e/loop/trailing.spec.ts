@@ -35,7 +35,7 @@ test('trailing voice at difficulty 1: no ghost or extra mark during the try, no 
   // Difficulty 1: everyone starts there (round 3, R75).
   await chooseMode(page, 'practice');
   await expect(home.getByText(/1\s*of 10/).first()).toBeVisible();
-  await page.getByRole('button', { name: /^Start (practice|ranked try)/ }).click();
+  await page.getByRole('button', { name: /^Start$/ }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Show the music' }).click();
   const scan = page.getByTestId('screen-practice.scan');

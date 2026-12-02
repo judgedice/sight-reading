@@ -72,7 +72,7 @@ export function shownWarnings(warnings: readonly CalWarning[]): { id: CalWarning
   return out;
 }
 
-/** The "Device choice is locked while we listen." line, named by both device selects while they are disabled. */
+/** The "The output choice is locked while we measure." line, named by the output select while it is disabled. */
 const LOCKED_ID = 'cal-devices-locked';
 
 const OUTPUT_OPTIONS: readonly { value: OutputMode; key: TextKey }[] = [
@@ -103,7 +103,7 @@ const STATUS_TEXT: Partial<Record<StageStatus, TextKey>> = {
   passed: 'calibrate.stage.status.passed',
   failed: 'calibrate.stage.status.failed',
   done: 'calibrate.stage.status.done',
-  skipped: 'calibrate.stage.status.skipped',
+  skipped: 'calibrate.stage.status.notNeeded',
 };
 
 /** Plain names for the audio-check rows, and what a failure means (owner feedback: words a musician uses). */
@@ -161,7 +161,7 @@ function stageDetail(st: CalPlan['stages'][number], sound: ClickTimbre): string 
   }
 }
 
-/** "2 of 4 · Learning your click sound: 6 clicks in Classic" (one stage: no count). */
+/** "2 of 4 · Your click sound: 6 clicks in Classic" (one step: no count). */
 function stageLine(plan: CalPlan, id: CalStageId, sound: ClickTimbre): string {
   const i = plan.stages.findIndex((s) => s.id === id);
   const st = plan.stages[i];
@@ -323,7 +323,7 @@ function Checks({ checks, plan }: { checks: SelfTestOutcome; plan: CalPlan }) {
   );
 }
 
-/** "Stage 1, Timing, didn't pass." for the failed stage, or where a run that threw stopped. */
+/** "Step 1, Measuring, didn't pass." for the failed step, or where a run that threw stopped. */
 function failedStageText(state: CalState): string | null {
   const plan = state.plan;
   if (!plan) return null;

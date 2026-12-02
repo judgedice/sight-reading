@@ -292,7 +292,7 @@ function Actions({ state, record, h, where, barHasNext = false }: { state: Heade
   return (
     <div className={cls} data-testid={`res-actions-${where}`}>
       {h.onNext && !barHasNext ? <NextButton onClick={h.onNext} scale={scale} /> : null}
-      {h.onTryAgain && scale ? <Button label={text('action.sameScaleAgain')} onClick={h.onTryAgain} /> : null}
+      {h.onTryAgain && scale ? <Button label={text(record.score?.ranked === true ? 'action.sameScaleAgainPractice' : 'action.sameScaleAgain')} onClick={h.onTryAgain} /> : null}
       {h.onTryAgain && !scale ? (
         <span title={text('results.practice.tooltip')} className="res-try-again">
           <Button label={text('action.tryAgainPractice')} onClick={h.onTryAgain} />
@@ -317,7 +317,9 @@ export function ResultsPanel(props: ResultsPanelProps) {
   const graded = s !== null && record.listening && state.kind !== 'void';
   const dataState = state.kind === 'void' ? 'void' : graded ? 'graded' : 'not-graded';
   // A scale try earns nothing and moves nothing: one plain line says so, in place of XP and rank (PLAN ruling 68).
-  const scale = record.kind === 'scale';
+  // Except a kept score at difficulty 1 (R90): it is ranked, so it reads like any ranked try.
+  const isScale = record.kind === 'scale';
+  const scale = isScale && record.score?.ranked !== true;
   const xp = xpView(record, configs, profile);
   const xpText = scale ? text('results.scale.practice') : graded ? xp.headline : state.kind === 'void' ? text('xp.headline', { xp: 0 }) : null;
   const rank = profile && !scale ? rankLine(configs, profile) : null;
@@ -447,8 +449,8 @@ export function ResultsPanel(props: ResultsPanelProps) {
 
       {pinned ? (
         <div className="res-pinned" data-testid="res-pinned">
-          {props.onNext ? <NextButton onClick={props.onNext} scale={scale} /> : null}
-          {props.onTryAgain ? <Button label={text(scale ? 'action.sameScaleAgain' : 'action.tryAgainPractice')} onClick={props.onTryAgain} /> : null}
+          {props.onNext ? <NextButton onClick={props.onNext} scale={isScale} /> : null}
+          {props.onTryAgain ? <Button label={text(isScale ? (scale ? 'action.sameScaleAgain' : 'action.sameScaleAgainPractice') : 'action.tryAgainPractice')} onClick={props.onTryAgain} /> : null}
         </div>
       ) : null}
     </div>

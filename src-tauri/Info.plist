@@ -4,5 +4,10 @@
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Sightread listens while you play or sing so it can mark the notes. The sound stays on this device. It is not recorded and not uploaded.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

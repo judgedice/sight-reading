@@ -5,7 +5,7 @@
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { axeSeriousViolations } from './design/helpers.ts';
-import { LOOP_T0_SEC, chooseOutput, watchErrors } from './loop/flow.ts';
+import { LOOP_T0_SEC, chooseOutput, setDifficulty, watchErrors } from './loop/flow.ts';
 import { writeToneWav } from './loop/trail.ts';
 
 const WAV = join(process.cwd(), 'test-results', 'wizard-e2e', 'g3.wav');
@@ -86,7 +86,7 @@ test('the wizard: three named steps, a fixed footer, Hear you hears a voice, ski
   // Timing: skip it. The footer says what it costs.
   await expect(page.getByTestId('calibration-card')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('Skipped, your tries are practice until you run it.')).toBeVisible();
-  await expectPrimaryRightmost(page, 'Start timing check');
+  await expectPrimaryRightmost(page, 'Start calibration');
   expect(await axeSeriousViolations(page)).toEqual([]);
 
   // A reload mid sound check resumes there (at the Microphone stage: the browser is asked again).
@@ -134,7 +134,7 @@ test('skips: "Not now" leaves the microphone off and Ready says what that means'
   await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
 });
 
-test('Home: the tab is Home, headphones without calibration never say Ranked, and Calibrate has Back to where it came from', async ({ page }) => {
+test('Home: the tab is Home, headphones without calibration never keep the score, and Calibrate has Back to where it came from', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto(`./?testClock=1&testClockSec=${LOOP_T0_SEC}`);
   await expect(page.getByTestId('screen-welcome')).toBeVisible({ timeout: 60_000 });
@@ -154,14 +154,27 @@ test('Home: the tab is Home, headphones without calibration never say Ranked, an
   await expect(page.getByRole('link', { name: 'Practice', exact: true })).toHaveCount(0);
   await expect(home.getByRole('heading', { name: 'Warm up' })).toBeVisible();
 
-  // The review's case: Wired headphones and no finished calibration. Home must not offer Ranked, and the cover agrees.
+  // The review's case: Wired headphones and no finished calibration. Home must not offer a kept score, and the cover agrees.
+  // R90: one box, "Keep my score", unavailable with its reason and the one Calibrate control beside it.
   await chooseOutput(page, 'Wired headphones');
-  const ranked = home.locator('[data-setup-row="mode"]').getByRole('radio', { name: 'Ranked' });
-  await expect(ranked).toHaveAttribute('aria-disabled', 'true');
-  await ranked.click({ force: true });
+  const keep = home.getByRole('checkbox', { name: 'Keep my score' });
+  await expect(keep).toHaveAttribute('aria-disabled', 'true');
+  await expect(home.getByText('Measure timing first.')).toBeVisible();
+  await keep.click({ force: true });
+  await expect(keep).not.toBeChecked();
   await expect(home.getByTestId('mode-pill').first()).toHaveAttribute('data-mode', 'practice');
-  await expect(page.getByRole('button', { name: /^Start ranked try/ })).toHaveCount(0);
-  await page.getByRole('button', { name: /^Start practice/ }).click();
+  // Difficulty 1 is scales (R89): no key, time signature or tempo, one plain statement, and Start opens the scale at once.
+  await expect(home.getByText('Scales: the simplest place to start')).toBeVisible();
+  await expect(home.locator('[data-setup-slot="key"], [data-setup-slot="time"], [data-setup-slot="tempo"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(page.getByTestId('scan-scale-chip')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('screen-practice.scan')).toHaveAttribute('data-mode', 'practice');
+  await page.evaluate(() => (location.hash = '#/'));
+  await expect(home).toBeVisible({ timeout: 15_000 });
+  // Above difficulty 1 the options are back, and Start opens the cover (a piece).
+  await setDifficulty(page, 2);
+  await expect(home.getByTestId('more-options')).toBeVisible();
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('mode-chip')).toHaveAttribute('data-mode', 'practice');
   await expect(page.getByTestId('scan-cover')).not.toContainText('to read, then the count-in starts by itself');
@@ -169,7 +182,7 @@ test('Home: the tab is Home, headphones without calibration never say Ranked, an
   await expect(home).toBeVisible({ timeout: 15_000 });
 
   // #/calibrate has Back, to Home from Home and to Settings > Sound from there.
-  await home.getByRole('button', { name: 'Calibrate', exact: true }).first().click();
+  await home.getByRole('button', { name: 'Calibrate timing' }).click();
   await expect(page.getByTestId('screen-calibrate')).toBeVisible();
   await page.getByTestId('calibrate-back').click();
   await expect(home).toBeVisible();

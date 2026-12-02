@@ -58,5 +58,7 @@ if [ -z "$only" ] || [ "$only" = main ]; then run main 23.4 || status=1; fi
 if [ -z "$only" ] || [ "$only" = timing ]; then run timing 41.7 || status=1; fi
 if [ -z "$only" ] || [ "$only" = data ]; then run data 23.4 || status=1; fi
 if [ -z "$only" ] || [ "$only" = chords ]; then run chords 23.4 || status=1; fi
+# `youtube` (the real embedded player in the shell, needs the internet) runs only when named: E2E_YOUTUBE=1 makes it assert.
+if [ "$only" = youtube ]; then run youtube 23.4 || status=1; fi
 if [ "$status" -ne 0 ]; then echo "e2e-linux: FAIL (see $OUT)" >&2; exit 1; fi
 echo "e2e-linux: PASS ($OUT)"

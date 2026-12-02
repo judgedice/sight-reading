@@ -142,6 +142,41 @@ const pct = (xs, p) => {
 const stagesOf = () =>
   sync(`return [...document.querySelectorAll('[data-testid="ob-stages"] .ob-stage')].map((e) => ({ stage: e.dataset.stage, status: e.dataset.status }));`);
 
+/**
+ * Every sound shown (no sound without a step on screen): starts recording, in the page, each step of the calibration's step
+ * list as it becomes the highlighted one (`aria-current="step"`), and forgets the phases the native service has reported.
+ * Install before pressing Start; `checkStepsShown` reads the result once the run has ended.
+ */
+const watchSteps = () =>
+  sync(`
+    window.__calSeen = [];
+    const note = () => {
+      const el = document.querySelector('[data-testid="cal-stages"] .cal-stage-row[aria-current="step"]');
+      const id = el && el.dataset.stage;
+      if (id && window.__calSeen[window.__calSeen.length - 1] !== id) window.__calSeen.push(id);
+    };
+    if (window.__calObs) window.__calObs.disconnect();
+    window.__calObs = new MutationObserver(note);
+    window.__calObs.observe(document.body, { attributes: true, childList: true, subtree: true, attributeFilter: ['aria-current'] });
+    if (window.__sr && window.__sr.native) window.__sr.native.phases.length = 0;
+    return true;`);
+
+/**
+ * After a run: every phase the native service reported (`sr.native.phases`: the engine's pre-check and cross-check, each
+ * 8 clicks) was a highlighted step on screen, the highlighted steps came in the order of the plan, and every step has a row.
+ * `expected` is the order the card must have highlighted; `phases` the native phases this run must have reported.
+ */
+async function checkStepsShown(tag, expected, phases) {
+  const got = await sync(`return { seen: window.__calSeen || [], rows: [...document.querySelectorAll('[data-testid="cal-stages"] .cal-stage-row')].map((r) => ({ id: r.dataset.stage, name: (r.querySelector('.cal-stage-name b') || {}).textContent || '', status: r.dataset.status })) };`);
+  const reported = await page(`return sr.native ? [...sr.native.phases] : null;`);
+  R.measurements.stepsShown = { ...(R.measurements.stepsShown ?? {}), [tag]: { reported, ...got } };
+  log(`     steps (${tag}): reported by the native service ${JSON.stringify(reported)}; highlighted on screen ${JSON.stringify(got.seen)}; rows ${got.rows.map((x) => `${x.name} [${x.status}]`).join(', ')}`);
+  check(JSON.stringify(reported) === JSON.stringify(phases), `${tag}: the native service reported the phases ${JSON.stringify(phases)} (${JSON.stringify(reported)})`);
+  check((reported ?? []).every((ph) => got.seen.includes(ph)), `${tag}: every phase the native service reported was a highlighted step on screen (${JSON.stringify(reported)} in ${JSON.stringify(got.seen)})`);
+  check(JSON.stringify(got.seen) === JSON.stringify(expected), `${tag}: the highlighted steps came in the plan's order ${JSON.stringify(expected)} (${JSON.stringify(got.seen)})`);
+  check(expected.every((id) => got.rows.some((x) => x.id === id && x.name !== '')), `${tag}: every highlighted step has a named row in the list (${got.rows.map((x) => x.id).join(',')})`);
+}
+
 async function finish(failure) {
   R.failures.push(...(failure ? [`aborted: ${failure.message}`] : []));
   if (failure) {
@@ -270,10 +305,10 @@ async function dataScenario() {
     await s.wf(`${testid('ob-hear')} || ${testid('calibration-card')}`, 'the stage after the microphone', 30000);
     if (await s.S(`return !!${testid('ob-hear')}`)) await s.btn('Skip this check');
     await s.wf(testid('calibration-card'), 'the timing stage');
-    await s.btn('Start timing check');
+    await s.btn('Start calibration');
     await s.wf(`['measured', 'loopback-failed', 'playalong-failed'].includes(${testid('calibration-card')}?.dataset.step)`, 'the timing check to end', 90000);
     check((await s.S(`return ${testid('calibration-card')}.dataset.step`)) === 'measured', 'onboarding: calibration measured');
-    await s.btn('Yes');
+    await s.btn('Yes, I can hear it');
     await sleep(300);
     await s.btn('Next');
     await s.wf(testid('ob-ready'), 'the Ready step');
@@ -570,7 +605,7 @@ async function chordsScenario() {
   R.measurements.chordClip = { phase: clip.phase, failedText: clip.text };
   log(`     clip: ${clip.phase}${clip.text ? ` (${clip.text})` : ''}`);
   check(clip.phase === 'ready' || (clip.phase === 'failed' && clip.text === 'This clip could not play inside the app. The strum plays instead. Open it on YouTube to watch it.' && clip.prominent === 'true'), `the clip plays, or falls back with the shell's line and a prominent Open on YouTube (${JSON.stringify({ phase: clip.phase, text: clip.text, prominent: clip.prominent })})`);
-  check(clip.src === null || clip.src.startsWith('https://www.youtube-nocookie.com/embed/'), `the only frame is the no-cookie embed (${clip.src})`);
+  check(clip.src === null || /^http:\/\/127\.0\.0\.1:\d+\/player\.html\?v=[A-Za-z0-9_-]{11}/.test(clip.src), `the only frame of the app is the engine's loopback player page (${clip.src})`);
   check(!clip.errors.some((e) => e.startsWith('csp:')) && !clip.errors.some((e) => e.startsWith('console.error')), `no CSP violation or console error when the panel opens (${JSON.stringify(clip.errors.slice(0, 3))})`);
   await s.S(`document.querySelector('[data-testid="clip-close"]').click();`);
   await s.wf(`document.querySelectorAll('iframe').length === 0 && !document.querySelector('[data-testid="clip-panel"]')`, 'the panel to close and its frame to go', 10000);
@@ -715,7 +750,119 @@ async function chordsScenario() {
   await wd('DELETE', `/session/${s.id}`).catch(() => undefined);
 }
 
+// ---- scenario `youtube`: the real embedded player inside the shell (opt-in: E2E_YOUTUBE=1) --------------------------------------
+// Needs the internet (www.youtube.com, www.youtube-nocookie.com, i.ytimg.com). Types a progression, opens the first clip, takes
+// the notice, and records for SR_YT_WATCH_MS (default 25 s): the panel's phase over time, every message the page receives
+// (origin and data), the frame's own text and referrer read through WebDriver, CSP violations, and a screenshot. With
+// E2E_YOUTUBE=1 it also asserts that the player said it was ready (`onReady`) and no error event came. SR_YT_PROBE=<json> adds
+// frames made by the page itself with other attributes (see `variants` below), to find which attribute decides the result.
+async function youtubeScenario() {
+  const PROGRESSION = 'Em7b5 A7 Cm7 F7 Fm7 Bb7 Ebmaj7';
+  const strict = process.env.E2E_YOUTUBE === '1';
+  const watchMs = Number(process.env.SR_YT_WATCH_MS ?? 25000);
+  const s = bind(sid, '1');
+  await s.wf(`${testid('screen-welcome')} || ${testid('screen-home')} || ${testid('boot-error')}`, 'the first screen', 60000);
+  await s.wf('window.__sr', 'window.__sr (SR_E2E_HOOKS=1)', 10000);
+  await s.S(`
+    window.__yt = { msgs: [], csp: [], t0: performance.now() };
+    window.addEventListener('message', (e) => window.__yt.msgs.push({ t: Math.round(performance.now() - window.__yt.t0), origin: e.origin, data: typeof e.data === 'string' ? e.data.slice(0, 400) : JSON.stringify(e.data).slice(0, 400) }));
+    document.addEventListener('securitypolicyviolation', (e) => window.__yt.csp.push(e.violatedDirective + ' ' + e.blockedURI));`);
+  await s.btn('Get started');
+  await s.wf(testid('ob-instrument'), 'the instrument step');
+  await s.btn('Flute', { radio: true });
+  await sleep(300);
+  await s.btn('Next: sound check');
+  await s.wf(testid('ob-mic'), 'the microphone stage');
+  await s.btn('Not now');
+  await s.wf(testid('ob-ready'), 'the Ready step');
+  await s.btn('Go to Home');
+  await s.wf(testid('screen-home'), 'Home', 20000);
+  await s.S(`[...document.querySelectorAll('nav[aria-label="Sightread"] a')].find((a) => a.textContent.trim() === 'Guitar chords').click();`);
+  await s.wf(`${testid('screen-chords')}`, 'the Guitar chords section', 15000);
+  await s.btn('Type the chords instead');
+  await s.wf(`document.querySelector('textarea')`, 'the typed entry', 15000);
+  await s.S(`const el = document.querySelector('textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, arguments[0]); el.dispatchEvent(new Event('input', { bubbles: true }));`, [PROGRESSION]);
+  await s.wf(`/7 chords ready/.test(document.body.innerText)`, '"7 chords ready"', 10000);
+  await s.btn('Add these chords');
+  await s.wf(`document.querySelectorAll('[data-testid="chord-row"]').length === 7`, 'seven chord rows', 20000);
+  await s.S(`document.querySelector('[data-testid="chord-video"]').click();`);
+  await s.wf(`document.querySelector('[data-testid="clip-accept"]')`, 'the notice', 10000);
+  await s.S(`window.__yt.t0 = performance.now(); document.querySelector('[data-testid="clip-accept"]').click();`);
+
+  /** The text, address and referrer seen from inside the frame element `sel` and, below it, any frame inside that (WebDriver can enter a cross-origin frame). */
+  const insideFrame = async (sel) => {
+    const read = () => s.S(`const f = document.querySelector('iframe'); return { href: location.href, referrer: document.referrer, ancestors: location.ancestorOrigins ? [...location.ancestorOrigins] : null, hasChildFrame: !!f, childSrc: f ? f.src.replace(/[?].*$/, '') : null, text: (document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').slice(0, 300), nodes: document.getElementsByTagName('*').length, player: !!document.querySelector('.html5-video-player'), errorShown: !!document.querySelector('.ytp-error'), errorText: (document.querySelector('.ytp-error, .ytp-error-content-wrap') || {}).textContent || null, video: (() => { const v = document.querySelector('video'); return v ? { readyState: v.readyState, networkState: v.networkState, paused: v.paused, error: v.error ? v.error.code : null, src: v.src ? v.src.slice(0, 30) : null } : null; })() };`);
+    const enter = async (css) => {
+      const el = Object.values(await wd('POST', `/session/${s.id}/element`, { using: 'css selector', value: css }))[0];
+      await wd('POST', `/session/${s.id}/frame`, { id: { 'element-6066-11e4-a52e-4f735466cecf': el } });
+    };
+    try {
+      await enter(sel);
+      try {
+        const outer = await read();
+        if (!outer.hasChildFrame) return outer;
+        await enter('iframe');
+        const inner = await read();
+        return { ...outer, inner };
+      } finally {
+        await wd('POST', `/session/${s.id}/frame`, { id: null });
+      }
+    } catch (e) {
+      return { error: String(e).slice(0, 200) };
+    }
+  };
+
+  const timeline = [];
+  const t0 = Date.now();
+  let last = '';
+  while (Date.now() - t0 < watchMs) {
+    const ph = await s.S(`return document.querySelector('[data-testid="clip-panel"]')?.dataset.phase ?? 'gone';`);
+    if (ph !== last) timeline.push(`${Date.now() - t0}ms:${ph}`);
+    last = ph;
+    await sleep(250);
+  }
+  const seen = await s.S(`return { msgs: window.__yt.msgs, csp: window.__yt.csp, src: document.querySelector('iframe')?.getAttribute('src') ?? null, failed: document.querySelector('[data-testid="clip-failed"]')?.textContent ?? null };`);
+  const inside = await insideFrame('iframe[data-testid="clip-frame"]');
+  await s.shotAs('youtube');
+  R.measurements.youtube = { timeline, ...seen, inside, msgEvents: seen.msgs.map((m) => { try { return JSON.parse(m.data).event; } catch { return m.data.slice(0, 40); } }) };
+  log(`     phases: ${timeline.join(' ')}`);
+  log(`     src: ${seen.src}`);
+  log(`     inside the frame: ${JSON.stringify(inside)}`);
+  log(`     page received ${seen.msgs.length} messages: ${R.measurements.youtube.msgEvents.join(',')}`);
+  for (const m of seen.msgs.slice(0, 12)) log(`       ${m.t}ms ${m.origin} ${m.data.slice(0, 160)}`);
+  log(`     csp violations: ${JSON.stringify(seen.csp)}; failed text: ${seen.failed}`);
+
+  const probe = process.env.SR_YT_PROBE ? JSON.parse(process.env.SR_YT_PROBE) : [];
+  R.measurements.youtubeVariants = {};
+  for (const v of probe) {
+    // Another frame made by the page: v = { name, src, attrs: { sandbox, referrerpolicy, allow, ... } }. One at a time.
+    await s.S(`document.querySelector('[data-testid="clip-close"]')?.click(); document.querySelectorAll('iframe.yt-probe').forEach((f) => f.remove()); window.__yt.msgs.length = 0; window.__yt.csp.length = 0;
+      const f = document.createElement('iframe'); f.className = 'yt-probe'; f.id = 'yt-probe'; f.style.cssText = 'position:fixed;left:10px;top:10px;width:480px;height:300px;z-index:99999;background:#fff';
+      for (const [k, val] of Object.entries(arguments[1])) f.setAttribute(k, val); f.src = arguments[0]; document.body.append(f);`, [v.src, v.attrs ?? {}]);
+    await sleep(v.waitMs ?? 12000);
+    const got = await s.S(`return { msgs: window.__yt.msgs.map((m) => m.data.slice(0, 160)), csp: window.__yt.csp };`);
+    const ins = await insideFrame('#yt-probe');
+    R.measurements.youtubeVariants[v.name] = { ...got, inside: ins };
+    log(`     variant ${v.name}: ${JSON.stringify({ events: got.msgs.map((d) => { try { return JSON.parse(d).event + (JSON.parse(d).info && typeof JSON.parse(d).info === 'number' ? ':' + JSON.parse(d).info : ''); } catch { return d.slice(0, 30); } }), csp: got.csp, inside: ins })}`);
+    await s.shotAs(`variant-${v.name}`);
+  }
+
+  if (strict) {
+    const events = R.measurements.youtube.msgEvents;
+    check(events.includes('onReady'), `the real player says onReady (${events.join(',')})`);
+    check(!events.includes('onError'), 'the real player sends no onError');
+    check(!timeline.some((t) => t.endsWith(':failed')), `the panel never fell back (${timeline.join(' ')})`);
+    check(timeline.some((t) => t.endsWith(':ready')), `the panel reaches ready (${timeline.join(' ')})`);
+    check(seen.csp.length === 0, `no CSP violation (${JSON.stringify(seen.csp)})`);
+  }
+}
+
 try {
+  if (scenario === 'youtube') {
+    await youtubeScenario();
+    await finish(null);
+    process.exit(R.failures.length > 0 ? 1 : 0);
+  }
   if (scenario === 'chords') {
     await chordsScenario();
     await finish(null);
@@ -786,7 +933,14 @@ try {
     await page(`sr.native.precheckDisabled = true; return sr.native.precheckDisabled;`);
   }
   const tCal = Date.now();
-  await click('Start timing check');
+  // The steps the card must highlight, in order: the engine's pre-check only when it runs, then the run's own steps and the cross-check.
+  const stepOrder = scenario === 'main' ? ['quick', 'timing', 'template', 'pitch', 'count-in', 'confirm'] : ['timing', 'template', 'pitch', 'count-in', 'confirm'];
+  const nativePhases = scenario === 'main' ? ['quick', 'confirm'] : ['confirm'];
+  const idleRows = await sync(`return [...document.querySelectorAll('[data-testid="cal-io"] dt')].map((e) => e.textContent)`);
+  check(JSON.stringify(idleRows) === JSON.stringify(['Sound comes out of', 'Sound comes in from']), `the first screen has the two plain rows (${JSON.stringify(idleRows)})`);
+  check(!(await sync(`return [...document.querySelectorAll('button')].some((b) => /hear the click/i.test(b.textContent))`)), 'the first screen has no click preview');
+  await watchSteps();
+  await click('Start calibration');
   await waitFor(`${testid('calibration-card')}?.dataset.step === 'loopback-running'`, 'the timing check to start', 15000);
   await sleep(2500);
   await shot('timing-running');
@@ -796,8 +950,9 @@ try {
   R.stages.timing = { step: calStep, tookMs: firstRunMs, resultText: await sync(`return ${testid('cal-result')}?.innerText ?? ${testid('cal-fail')}?.innerText ?? null`) };
   await shot('timing-result');
   if (!check(calStep === 'measured', `speaker calibration measured (step ${calStep}: ${R.stages.timing.resultText})`)) throw new Error('calibration did not complete');
+  await checkStepsShown('first run', stepOrder, nativePhases);
   // The card asks whether the clicks were audible; nothing on the fake device can hear, the answer is the player's.
-  await click('Yes');
+  await click('Yes, I can hear it');
   await sleep(300);
   await shot('timing-answered');
   // The stored calibration after each run: the first, then more runs of the card's own "Calibrate again" for the spread.
@@ -806,13 +961,15 @@ try {
   const runMs = [firstRunMs];
   for (let k = 1; k < CALIBRATION_RUNS; k++) {
     const tRun = Date.now();
+    await watchSteps();
     await click('Calibrate again');
     await waitFor(`${testid('calibration-card')}?.dataset.step === 'loopback-running'`, `calibration run ${k + 1} to start`, 15000);
     await waitFor(`['measured', 'loopback-failed', 'playalong-failed'].includes(${testid('calibration-card')}?.dataset.step)`, `calibration run ${k + 1} to end`, 90000);
     runMs.push(Date.now() - tRun);
     const step = await sync(`return ${testid('calibration-card')}.dataset.step`);
     check(step === 'measured', `calibration run ${k + 1} measured (step ${step})`);
-    await click('Yes').catch(() => undefined);
+    await checkStepsShown(`run ${k + 1}`, stepOrder, nativePhases);
+    await click('Yes, I can hear it').catch(() => undefined);
     await sleep(300);
     runs.push(await storedNow());
   }

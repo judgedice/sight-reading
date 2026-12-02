@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-video-host"
+description = "Enables the video_host command without any pre-configured scope."
+commands.allow = ["video_host"]
+
+[[permission]]
+identifier = "deny-video-host"
+description = "Denies the video_host command without any pre-configured scope."
+commands.deny = ["video_host"]

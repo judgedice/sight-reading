@@ -88,6 +88,7 @@ export function fakeServices(o: { caps?: Partial<PlatformCapabilities>; loopback
       s.calls.push(`prefs:${JSON.stringify(p)}`);
     },
     inputDevices: async () => [{ id: 'mic1', label: 'Built-in mic' }],
+    inputName: async () => 'Built-in mic',
     unlock: () => {
       s.calls.push('unlock');
       return Promise.resolve(o.route ?? route);

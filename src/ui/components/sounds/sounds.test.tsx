@@ -15,7 +15,7 @@ import type { SoundsModel } from './types.ts';
 // The reference text as 05 section 10 sets it, quoted here on purpose so a catalogue edit cannot drift unnoticed.
 const VOICE_INFO =
   "This is your reference. It's the key of the piece: you hear its home chord, then the first note you'll sing. Find your pitch from there. We mark your pitch relative to this start, in any octave that suits your voice. It also plays just before the count-in; you can turn that off in Settings.";
-const INSTRUMENT_INFO = 'The key chord is the home chord of this piece, at concert pitch. It gives away no notes, so you can use it in ranked tries too.';
+const INSTRUMENT_INFO = 'The key chord is the home chord of this piece, at concert pitch. It gives away no notes, so you can use it when your score is kept too.';
 
 let current: Mounted | null = null;
 afterEach(() => {
@@ -250,7 +250,7 @@ describe('SoundsExplainSheet', () => {
     expect(qa('.sd-explain-row')).toHaveLength(3);
     expect(qa('.sd-explain-title').map((el) => el.textContent)).toEqual(['Listen first', 'Hear the tempo', 'Hear starting pitch']);
     expect(qa('.sd-explain-row[data-highlight=true]').map((el) => el.dataset['sound'])).toEqual(['reference']);
-    expect(q('.sd-explain-extra').textContent).toBe('In a ranked try, this makes it practice. We ask first.');
+    expect(q('.sd-explain-extra').textContent).toBe('When your score is kept, this makes it practice. We ask first.');
   });
 
   it('lists four rows for a clarinet: the dock sounds plus Check my tuning', () => {
@@ -297,7 +297,7 @@ describe('LiveCaption', () => {
 describe('ListenConfirm', () => {
   const noop = (): void => undefined;
 
-  it('on desktop is a dialog with Keep it ranked primary and focused, and states the time left', () => {
+  it('on desktop is a dialog with Keep my score primary and focused, and states the time left', () => {
     stubMedia(() => false);
     current = mount(<ListenConfirm open secondsLeft={18} onKeepRanked={noop} onListen={noop} />);
     expect(q('[role=dialog]').classList.contains('ui-modal')).toBe(true);
@@ -305,17 +305,17 @@ describe('ListenConfirm', () => {
     expect(q('.ui-modal-body').textContent).toContain("Hearing the music before you play makes this a practice try. It earns less XP and doesn't count toward your rank.");
     expect(q('[data-testid=confirm-time]').textContent).toBe('0:18 left');
     const keep = document.activeElement as HTMLElement;
-    expect(keep.textContent).toBe('Keep it ranked');
+    expect(keep.textContent).toBe('Keep my score');
     expect(keep.classList.contains('ui-button-primary')).toBe(true);
-    expect(qa('.ui-modal-foot .ui-button').map((b) => b.textContent)).toEqual(['Listen, make it practice', 'Keep it ranked']);
+    expect(qa('.ui-modal-foot .ui-button').map((b) => b.textContent)).toEqual(['Listen, make it practice', 'Keep my score']);
   });
 
-  it('on phones is a sheet with Keep it ranked first, primary and focused', () => {
+  it('on phones is a sheet with Keep my score first, primary and focused', () => {
     stubMedia((query) => query.includes('max-width: 639'));
     current = mount(<ListenConfirm open secondsLeft={18} onKeepRanked={noop} onListen={noop} />);
     expect(q('[role=dialog]').classList.contains('ui-sheet')).toBe(true);
-    expect(qa('.sd-confirm-actions .ui-button').map((b) => b.textContent)).toEqual(['Keep it ranked', 'Listen, make it practice']);
-    expect((document.activeElement as HTMLElement).textContent).toBe('Keep it ranked');
+    expect(qa('.sd-confirm-actions .ui-button').map((b) => b.textContent)).toEqual(['Keep my score', 'Listen, make it practice']);
+    expect((document.activeElement as HTMLElement).textContent).toBe('Keep my score');
   });
 
   it.each([['dialog'], ['sheet']] as const)('%s: Escape and a scrim tap keep it ranked, and nothing starts', (presentation) => {
@@ -348,7 +348,7 @@ describe('ListenConfirm', () => {
     expect(keep).not.toHaveBeenCalled();
   });
 
-  it('closes as "Keep it ranked" when the time reaches 0 while it is open', () => {
+  it('closes as "Keep my score" when the time reaches 0 while it is open', () => {
     const keep = vi.fn();
     current = mount(<ListenConfirm open secondsLeft={1} presentation="dialog" onKeepRanked={keep} onListen={noop} />);
     expect(keep).not.toHaveBeenCalled();

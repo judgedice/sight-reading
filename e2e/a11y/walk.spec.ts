@@ -24,7 +24,7 @@ test.skip(process.env['E2E_A11Y'] !== '1', 'run with -c e2e/a11y/playwright.a11y
 const LEVEL = /\blevel\b/i;
 
 /** With A11Y_SHOTS=1 these screens are saved to docs/redesign/shots-build/qa/<project>/ (08-plan rule 5). */
-const SHOT_SCREENS = new Set(['welcome', 'onboarding-instrument-picked', 'home', 'home-instrument-dialog', 'home-setup-sheet-key', '#/settings/audio', '#/progress', 'scan-cover', 'read-through', 'count-in', 'take', 'results', 'results-setup-sheet', 'history-attempt', '#/calibrate', 'calibrate-listening']);
+const SHOT_SCREENS = new Set(['welcome', 'onboarding-instrument-picked', 'home', 'home-instrument-dialog', 'home-setup-sheet-difficulty', '#/settings/audio', '#/progress', 'scan-cover', 'read-through', 'count-in', 'take', 'results', 'results-setup-sheet', 'history-attempt', '#/calibrate', 'calibrate-listening']);
 
 test('every screen: no "level", catalogue copy, axe, targets, motion, disabled reasons', async ({ page, hasTouch }, info) => {
   const name = info.project.name;

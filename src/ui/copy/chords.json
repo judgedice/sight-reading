@@ -144,6 +144,7 @@
   "chords.video.notice": "This plays from YouTube and needs the internet. YouTube will see that this device played the clip. Your page and your chords are not sent.",
   "chords.video.noticeAccept": "Play the clip",
   "chords.video.loading": "Loading the clip",
+  "chords.video.loadingSlow": "Still loading. A slow connection can take a while.",
   "chords.video.frameTitle": "Video clip: {title}",
   "chords.video.label.yours": "Your pick",
   "chords.video.label.shows": "Shows this shape",

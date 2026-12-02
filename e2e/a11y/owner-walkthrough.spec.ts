@@ -81,7 +81,7 @@ test('a baritone picks a voice, sees the range, sets key and time, hears the pit
   await page.evaluate(() => (location.hash = '#/'));
   await expect(page.getByTestId('screen-home')).toBeVisible();
   await page.getByRole('radio', { name: 'Practice' }).click();
-  await page.getByRole('button', { name: /^Start (practice|ranked try)/ }).click();
+  await page.getByRole('button', { name: /^Start$/ }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Show the music' }).click();
   await expect(page.getByTestId('screen-practice.scan')).toHaveAttribute('data-state', 'scanning');

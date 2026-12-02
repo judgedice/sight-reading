@@ -21,6 +21,9 @@ const isPhone = (page: Page): boolean => (page.viewportSize()?.width ?? 1280) < 
 
 /** Opens a setup row: on phones through its summary chip (the setup sheet), on desktop it is already on screen. */
 async function openRow(page: Page, row: 'key' | 'time'): Promise<Locator> {
+  // R90: Key, Time signature, Tempo and Length sit behind "More options".
+  const more = page.getByTestId('more-options');
+  if ((await more.isVisible()) && (await more.getAttribute('aria-expanded')) !== 'true') await more.click();
   if (isPhone(page)) {
     await page.locator(`[data-chip="${row}"]`).click();
     const sheet = page.getByTestId('setup-sheet');
@@ -115,17 +118,15 @@ test('screen tour: onboarding, home, scan, take with a wrong and a late note, re
   const home = page.getByTestId('screen-home');
   await expect(home).toBeVisible({ timeout: 15_000 });
   await shot('home');
-  // Round 2: the calibration status sits on Practice (no banner), and it opens a popover with the plain detail line.
-  const calStatus = home.getByTestId('cal-status');
-  await expect(calStatus).toContainText('Not calibrated');
-  await calStatus.click();
-  await expect(page.getByText(/^Tries count as practice until you calibrate\./).filter({ visible: true }).first()).toBeVisible();
+  // R90: the timing status is one small icon beside "Keep my score": an exclamation with "Calibrate timing" while the
+  // sound setup has no measured timing, and the box says why it is unavailable. No banner, no popover.
+  await expect(home.getByTestId('timing-calibrate')).toContainText('Calibrate timing');
+  await expect(home.getByRole('checkbox', { name: 'Keep my score' })).toHaveAttribute('aria-disabled', 'true');
   await shot('home-calibration-status', false);
-  await page.keyboard.press('Escape');
   await chooseOutput(page, 'Wired headphones');
 
   // The picker lists Baritone among the launch voices.
-  await (isPhone(page) ? home.locator('.home-summary-inst') : home.getByRole('button', { name: /Change instrument/ }).first()).click();
+  await home.getByRole('button', { name: /Change instrument/ }).first().click();
   await expect(page.locator('[role="radio"][data-instrument="voice-baritone"]')).toHaveCount(1);
   await shot('picker');
   // Round 2: "Play my range" plays the instrument's own sound and names each note while it sounds.
@@ -156,7 +157,7 @@ test('screen tour: onboarding, home, scan, take with a wrong and a late note, re
   await expect(home).toBeVisible();
 
   await chooseMode(page, 'practice');
-  await page.getByRole('button', { name: /^Start (practice|ranked try)/ }).click();
+  await page.getByRole('button', { name: /^Start$/ }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await shot('scan-cover');
 

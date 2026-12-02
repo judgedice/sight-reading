@@ -93,6 +93,10 @@ export const tokens = {
         "light": "#7F5A00",
         "dark": "#E2B460"
       },
+      "ok": {
+        "light": "#1B6E37",
+        "dark": "#5FD38A"
+      },
       "danger": {
         "light": "#B8360F",
         "dark": "#FF7A52"
@@ -560,6 +564,16 @@ export const tokens = {
         "claimed": {
           "light": 6.14,
           "dark": 8.94
+        }
+      },
+      {
+        "id": "ok-on-surface",
+        "fg": "ok",
+        "bg": "surface",
+        "min": 4.5,
+        "claimed": {
+          "light": 6.2,
+          "dark": 9.14
         }
       },
       {

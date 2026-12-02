@@ -72,7 +72,7 @@ for (const look of LOOKS.filter((l) => !process.env['E2E_LOOK'] || l.name === pr
     await expect(page.getByTestId('calibration-card')).toBeVisible({ timeout: 15_000 });
     await shot('wizard-2c-sound-timing');
     // The fake microphone sings, so it never hears the clicks: the fallback shows, with why.
-    await page.getByRole('button', { name: 'Start timing check' }).click();
+    await page.getByRole('button', { name: 'Start calibration' }).click();
     await expect(page.getByTestId('cal-fail')).toBeVisible({ timeout: 60_000 });
     await shot('wizard-2d-sound-timing-fallback');
     await page.getByRole('button', { name: 'Skip for now' }).click();

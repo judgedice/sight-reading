@@ -8,7 +8,7 @@ import type { AudioBackend, KeyValue, PlatformCapabilities, PlatformServices, Wo
 import type { AppSettings, AttemptRecord, AttributionsFile, Calibration, Configs, CorpusManifest, PlayerProfile, PracticeSettings, PreparedExcerpt, Rng, ScalesConfig } from '../../core/types.ts';
 import { MatchNoteService, PracticeSession, type PracticeSessionOptions, type RankedAvailability, type SoundPrefs } from '../../session/index.ts';
 import { metronomeSoundOf } from '../../core/click-sounds.ts';
-import { countEligible, countUnseenRanked, prefetchNeighbours } from '../../corpus/index.ts';
+import { countEligible, countUnseenRanked, nextScaleId, prefetchNeighbours, scaleSetFor } from '../../corpus/index.ts';
 import { createProfile, postRevealSkipAllowed, respondToLevelOffer, setInstrumentLevel, startPlacement } from '../../grade/index.ts';
 import { ghostPitch } from '../../follow/index.ts';
 import { bindNotation, type FrameNotation } from '../../ui/score-frame/index.ts';
@@ -63,6 +63,8 @@ export interface AppRuntime {
   createCaptureChannel?: () => { port1: MessagePortLike; port2: unknown };
   /** The native calibration service (AUDIO-DESIGN section 5); absent on the web, where nothing changes. */
   nativeCalibration?: NativeCalibration | null;
+  /** The shell's loopback player page for chord clips (its address; starts the listener on first use). Absent on the web. */
+  videoHost?: () => Promise<string>;
   settings: AppSettings;
   profile: PlayerProfile | undefined;
   storageLost: boolean;
@@ -164,6 +166,19 @@ export function composeApp(rt: AppRuntime): ComposedApp {
   const today = createValue<TodayStats>({ takes: 0, ranked: 0, xp: 0, tries: 0 });
   const lastTry = createValue<LastTry | null>(null);
   const sessionAttempts: AttemptRecord[] = [];
+  const latestScale = new Map<string, { scaleId: string; score: number | null }>();
+  /**
+   * The scale Start runs at difficulty 1 (R89): the set's first scale, then the next one in the set (wrapping, as "Next
+   * scale" does) once the last try at a scale passed (a C or better, `grading.passGrade`), else that scale again.
+   */
+  const scaleToday = (instrumentId: string): string | null => {
+    const set = scaleSetFor(scales, instrumentId);
+    if (!set) return null;
+    const last = latestScale.get(instrumentId);
+    if (!last || !set.scales.some((x) => x.id === last.scaleId)) return set.scales[0]?.id ?? null;
+    const pass = cfg.grading.grades.scale.find((g) => g.grade === cfg.grading.grades.passGrade)?.minScore ?? 70;
+    return last.score !== null && last.score >= pass ? nextScaleId(set, last.scaleId) : last.scaleId;
+  };
 
   // Every "Hear it" sound reads the player's settings as they are now (Settings can change them between takes).
   const soundPrefs = (): SoundPrefs => {
@@ -198,6 +213,11 @@ export function composeApp(rt: AppRuntime): ComposedApp {
       xp: todays.reduce((n, a) => n + (a.score?.xp.total ?? 0), 0),
       tries: countTries(todays),
     });
+    // The newest scale try per instrument, for the scale Start runs at difficulty 1 (R89).
+    latestScale.clear();
+    for (const a of [...recent].sort((x, y) => y.createdAt.localeCompare(x.createdAt))) {
+      if (a.kind === 'scale' && a.scale && !latestScale.has(a.instrumentId)) latestScale.set(a.instrumentId, { scaleId: a.scale.id, score: a.score?.score ?? null });
+    }
     // The newest try that reached bar 1 (newest first by time, whatever order the store answers in).
     const newest = [...recent].filter(reachedBarOne).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     const next: LastTry | null = newest
@@ -479,9 +499,10 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     pickerSound,
     openMatch,
     scales,
-    startScale(scaleId, bpm) {
+    scaleToday: (instrumentId) => scaleToday(instrumentId),
+    startScale(scaleId, bpm, keep) {
       session.stopSounds();
-      session.prepareScale(scaleId, settings.get().practice, bpm ?? undefined).catch(() => undefined);
+      session.prepareScale(scaleId, settings.get().practice, bpm ?? undefined, { keep: keep === true }).catch(() => undefined);
       // The chooser's click is the gesture that shows the music (no cover), so audio opens here, as "Show the music"
       // opens it for an excerpt (05 W1). The scale is already on screen: prepareScale is synchronous up to the scan.
       session.ensureAudio().catch(() => undefined);
@@ -789,7 +810,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     loadReader: () => import('../screens/chords/reader.ts').then((m) => m.loadReaderPort()),
     // Playing a shape is output only (the same unlock as the sound controls); the microphone setting is put back after it.
     sound: { audio: platform.audio, listening: () => settings.get().practice.listening },
-    videos: { kv },
+    videos: { kv, ...(rt.videoHost ? { loopbackPlayer: rt.videoHost } : {}) },
     newId: () => platform.idGen(),
     now: () => platform.clockWall(),
   };

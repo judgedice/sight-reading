@@ -155,7 +155,7 @@ describe('Skip after reveal', () => {
     click(button(copy('action.skip')));
     expect(onSkip).toHaveBeenCalled();
     m.render(<SkipSheet open limitExceeded perRanked={5} onSkip={onSkip} onKeepReading={onKeep} />);
-    expect(document.body.textContent).toContain('Your next piece will be practice: one skip per 5 ranked tries.');
+    expect(document.body.textContent).toContain('Your next piece will be practice: one skip per 5 tries that keep your score.');
     click(button(copy('action.keepReading')));
     expect(onKeep).toHaveBeenCalled();
   });

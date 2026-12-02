@@ -4,6 +4,7 @@
 //   pnpm exec playwright test -c e2e/a11y/playwright.a11y.config.ts keyboard.spec.ts
 import { expect, test, type Page } from '@playwright/test';
 import { isPhone } from './helpers.ts';
+import { setDifficulty } from '../loop/flow.ts';
 import { onboardWithVisits } from './onboard.ts';
 import { go } from './routes.ts';
 
@@ -180,7 +181,13 @@ test('the instrument dialog and the phone setup sheet move focus in and give it 
   if (!phone) return;
 
   // The setup sheet, from each chip: focus lands on the chosen row's control, and Escape returns it to the chip.
+  // Difficulty 1 is scales (R89): its Home has the Difficulty chip only. Key, Time signature and Length are chips at
+  // difficulty 2 and above, behind "More options".
   for (const [name, row] of [[/^Key:/, 'key'], [/^Time signature:/, 'time'], [/^Difficulty:/, 'difficulty'], [/^Length:/, 'length']] as const) {
+    if (row === 'key') {
+      await setDifficulty(page, 2);
+      await page.getByTestId('more-options').click();
+    }
     const chip = page.getByRole('button', { name });
     await chip.focus();
     await page.keyboard.press('Enter');
@@ -213,7 +220,9 @@ type Sr = { __sr: { session: { current: { settings: Record<string, unknown> } | 
 
 test('the listen confirm focuses Keep it ranked and gives focus back to Listen first', async ({ page }) => {
   await onboardWithVisits(page, async () => undefined);
-  await page.getByRole('button', { name: /^Start (practice|ranked try)/ }).click();
+  // Difficulty 1 is scales (R89), which have no cover: step up to a piece first.
+  await setDifficulty(page, 2);
+  await page.getByRole('button', { name: /^Start$/ }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => page.evaluate(() => (window as unknown as Sr).__sr.session.current !== null), { timeout: 30_000 }).toBe(true);
   // Ranked needs a calibrated route and the fake microphone hears no clicks: ask the session for the ranked excerpt the way Start does.

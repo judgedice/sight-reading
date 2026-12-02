@@ -36,9 +36,12 @@ describe('the bundled origin cannot change between releases', () => {
     expect(connect).not.toContain('https://ipc.localhost');
   });
 
-  it('lets the shell frame the video site\'s no-cookie player and nothing broader (Guitar chords clips)', () => {
+  it('lets the shell frame the engine\'s loopback player page and nothing broader (Guitar chords clips)', () => {
     const csp = tauriConf.app.security.csp as Record<string, string>;
-    expect(csp['frame-src']).toBe('https://www.youtube-nocookie.com');
+    // The video site's player cannot be framed by a `tauri://` page (it sends no Referer: "Error 153"), so the app frames a page of
+    // the engine's own on 127.0.0.1 (any port: it is chosen at run time), which frames the site's player under its own policy.
+    expect(csp['frame-src']).toBe('http://127.0.0.1:*');
+    expect(csp['frame-src']).not.toMatch(/youtube|https:|localhost|0\.0\.0\.0/);
     // Nothing else gained a way to reach the site: the page still connects, runs scripts and loads media from itself only.
     expect(csp['script-src']).toBe("'self'");
     expect(csp['connect-src']).not.toMatch(/youtube/);

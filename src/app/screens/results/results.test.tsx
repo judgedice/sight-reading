@@ -257,7 +257,7 @@ describe('ResultsPanel', () => {
     expect(document.querySelector(`[aria-label="${name}"]`)).toBeTruthy();
     // The mode pill under the score (round 3, R79).
     expect($('[data-testid="results-mode"]').getAttribute('data-mode')).toBe('ranked');
-    expect($('[data-testid="results-mode"]').textContent).toBe('Ranked');
+    expect($('[data-testid="results-mode"]').textContent).toBe('Score kept'); // R90: the ranked mode reads "Score kept"
     expect($('.res-head-left [data-testid="results-mode"]')).toBeTruthy();
     expect(document.body.textContent).toContain(copy(`grade.${s.grade}`));
     // Ranked: no reason line.

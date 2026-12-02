@@ -301,7 +301,8 @@ describe('DifficultyControl', () => {
     current = mount(<DifficultyControl row={difficultyRow(true)} onChange={() => undefined} onFindLevel={() => undefined} />);
     expect($$('.ui-stepper')).toHaveLength(0);
     expect($('[data-locked="true"]').textContent).toContain('Difficulty 1 of 10, Your difficulty');
-    expect(document.body.textContent).toContain('Ranked tries are at your difficulty. It moves up as you do. To choose another, switch to Practice.');
+    // R90: "Ranked" reads "Score kept" and the way out is the Keep my score box, not a Practice segment.
+    expect(document.body.textContent).toContain('Tries that keep your score are at your difficulty. To choose another, untick Keep my score.');
     expect($$('[data-testid="find-difficulty"]')).toHaveLength(0);
   });
 });
@@ -310,7 +311,7 @@ describe('ModePill (R79)', () => {
   it('Ranked is solid brass, Practice dashed; the accessible name is the visible text', () => {
     current = mount(<ModePill mode="ranked" />);
     expect($('[data-testid="mode-pill"]').getAttribute('data-mode')).toBe('ranked');
-    expect($('[data-testid="mode-pill"]').textContent).toBe('Ranked');
+    expect($('[data-testid="mode-pill"]').textContent).toBe('Score kept'); // R90: the name of the ranked mode
     current.render(<ModePill mode="practice" detail="seen before" />);
     expect($('[data-testid="mode-pill"]').getAttribute('data-mode')).toBe('practice');
     expect($('[data-testid="mode-pill"]').textContent).toBe('Practice · seen before');
@@ -368,13 +369,13 @@ describe('ModeControl', () => {
   });
 
   it.each([
-    ['calibration', 'Ranked needs calibration on this device.', 'Calibrate'],
-    ['mic', 'Ranked needs the microphone.', 'Turn on microphone'],
+    ['calibration', 'Keeping your score needs timing measured on this device.', 'Calibrate'],
+    ['mic', 'Keeping your score needs the microphone.', 'Turn on microphone'],
   ] as const)('blocked by %s: Ranked stays focusable, is never chosen, and the hint line names the reason with its fix as a link', (block, reason, fix) => {
     const sent: string[] = [];
     const fixed: string[] = [];
     current = mount(<ModeControl value="practice" rankedBlock={block} onChange={(v) => sent.push(v)} onFix={(b) => fixed.push(b)} />);
-    const ranked = byName('Ranked');
+    const ranked = byName('Score kept');
     expect(ranked.getAttribute('aria-disabled')).toBe('true');
     expect(ranked.hasAttribute('disabled')).toBe(false);
     expect(byId(ranked.getAttribute('aria-describedby')!).textContent).toBe(reason);
@@ -393,7 +394,7 @@ describe('ModeControl', () => {
     expect($('.su-mode-hint').textContent).toBe(`Any difficulty, no time limit, listen first if you like. A quarter of the XP, and your difficulty stays the same. ${reason} ${fix}`);
     current.render(<ModeControl value="practice" rankedBlock={block} onChange={() => undefined} />);
     expect($$('button').filter((b) => b.textContent === fix)).toHaveLength(0);
-    expect(byId(byName('Ranked').getAttribute('aria-describedby')!).textContent).toBe(reason);
+    expect(byId(byName('Score kept').getAttribute('aria-describedby')!).textContent).toBe(reason);
   });
 });
 

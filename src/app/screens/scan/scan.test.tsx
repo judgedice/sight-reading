@@ -70,7 +70,7 @@ describe('Cover', () => {
     expect(cover.textContent).toContain(copy('scan.cover'));
     expect(cover.textContent).toContain(copy('scan.ranked.notice', { seconds: 30 }));
     expect(cover.textContent).toContain(copy('scan.skipFreeHint'));
-    expect(chip()).toBe('Ranked');
+    expect(chip()).toBe('Score kept'); // R90: the ranked mode reads "Score kept"
     expect($('[data-testid="mode-chip"]').getAttribute('data-mode')).toBe('ranked');
     expect(document.body.textContent).not.toContain(src.composer);
     expect(document.body.textContent).not.toContain(src.work);
@@ -89,7 +89,7 @@ describe('Cover', () => {
   it('R79: a ranked request that cannot be ranked says Practice with the reason, on the cover and when it changes', () => {
     const h = harness();
     render(h);
-    expect(chip()).toBe('Ranked');
+    expect(chip()).toBe('Score kept'); // R90: the ranked mode reads "Score kept"
     act(() => h.view.setState({ mode: 'practice', practiceReason: 'calibration' }));
     expect(chip()).toBe('Practice · timing not measured');
     expect(announced()).toBe('Now a practice try: timing not measured.');
@@ -244,7 +244,7 @@ describe('Read-through', () => {
     const h = harness();
     render(h);
     await reveal(h, 24);
-    expect(chip()).toContain('Ranked · 0:24 to read');
+    expect(chip()).toContain('Score kept · 0:24 to read');
     expect($('[data-testid="mode-chip"] [role="img"]').getAttribute('aria-label')).toBe(copy('scan.timeLeft', { time: '0:24' }));
     expect($('.scan-summary').textContent).toContain('Difficulty 3');
     expect($('.sf-host').getAttribute('data-arrangement')).toBe('all');
@@ -445,7 +445,7 @@ describe('Read-through', () => {
 });
 
 describe('Sounds and the reference (05 sections 8.8, 10; section 16 items 9, 10 and 13)', () => {
-  it('item 9: ranked Listen first opens the confirm; Keep it ranked changes nothing and plays nothing', async () => {
+  it('item 9: ranked Listen first opens the confirm; Keep my score changes nothing and plays nothing', async () => {
     const h = harness();
     render(h);
     await reveal(h, 24);
@@ -458,7 +458,7 @@ describe('Sounds and the reference (05 sections 8.8, 10; section 16 items 9, 10 
     click(button(copy('listen.confirm.no')));
     expect(confirm()).toBeNull();
     expect(h.listenFirst).not.toHaveBeenCalled();
-    expect(chip()).toContain('Ranked · 0:24 to read');
+    expect(chip()).toContain('Score kept · 0:24 to read');
     expect(h.sounds.getState().playing).toBeNull();
   });
 
@@ -497,7 +497,7 @@ describe('Sounds and the reference (05 sections 8.8, 10; section 16 items 9, 10 
     expect(announced()).toBe(copy('listen.stopped'));
   });
 
-  it('item 9: at 0 the open confirm closes as Keep it ranked', async () => {
+  it('item 9: at 0 the open confirm closes as Keep my score', async () => {
     const h = harness();
     render(h);
     await reveal(h, 3);

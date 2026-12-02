@@ -149,6 +149,8 @@ export interface SetupSheetProps {
   onNoteExpire?: ((row: FallbackRow, stamp: number) => void) | undefined;
   /** Focus goes here when the sheet closes (the chip that opened it). Default: the element focused at open. */
   returnFocus?: (() => HTMLElement | null) | undefined;
+  /** Difficulty 1 is scales on Home (R89): this sentence replaces the piece rows (see `SetupForm`). */
+  statement?: string | undefined;
 }
 
 /**
@@ -171,6 +173,7 @@ export function SetupSheet({
   notes,
   onNoteExpire,
   returnFocus,
+  statement,
 }: SetupSheetProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const [picking, setPicking] = useState(false);
@@ -231,6 +234,7 @@ export function SetupSheet({
             notes={notes}
             onNoteExpire={onNoteExpire}
             onHearTempo={onHearTempo}
+            statement={statement}
           />
         </div>
       </Sheet>

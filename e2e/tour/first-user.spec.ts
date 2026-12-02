@@ -112,14 +112,14 @@ test('first-time user: three takes on three instruments, results, tips, history,
     await expect(home.getByTestId('mode-pill').first()).toHaveAttribute('data-mode', 'practice');
     await expect(page.getByRole('button', { name: /^Start practice/ })).toBeVisible();
     await check(`home before take ${i + 1}`);
-    await page.getByRole('button', { name: /^Start (practice|ranked try)/ }).click();
+    await page.getByRole('button', { name: /^Start$/ }).click();
     const cover = page.getByTestId('scan-cover');
     const empty = page.getByTestId('empty-pool');
     await expect(cover.or(empty)).toBeVisible({ timeout: 30_000 });
     if (await empty.isVisible()) {
       issues.push(`take ${i + 1}: empty pool at level ${level} for ${t.instrument}`);
       await empty.getByRole('button').first().click();
-      await page.getByRole('button', { name: /^Start (practice|ranked try)/ }).click();
+      await page.getByRole('button', { name: /^Start$/ }).click();
       await expect(cover).toBeVisible({ timeout: 30_000 });
     }
     // When Home says Practice, the cover says Practice (R79), and the try strip after it.

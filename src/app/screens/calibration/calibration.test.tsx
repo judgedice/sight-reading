@@ -113,7 +113,7 @@ describe('CalibrationCard', () => {
     const svc = fakeServices();
     const done = vi.fn();
     current = mount(wrap(<CalibrationCard services={svc} onDone={done} allowSkip />));
-    expect(document.body.textContent).toContain('It takes about 15 seconds. You will hear short clicks and a tone from your speakers. Stay quiet until it ends.');
+    expect(document.body.textContent).toContain('About 15 seconds. You will hear short clicks and a tone from your speakers. Stay quiet until it ends.');
     // The first screen has one primary action and no click preview.
     expect(names()).toEqual(['Skip for now', 'Start calibration']);
     expect(document.body.textContent).toContain('Skipped, your tries are practice until you run it.');
@@ -161,13 +161,13 @@ describe('CalibrationCard', () => {
     const svc = fakeServices({ output: 'wired', playAlong: [playAlongBad(), playAlongBad()] });
     const done = vi.fn();
     current = mount(wrap(<CalibrationCard services={svc} onDone={done} allowSkip />));
-    expect(document.body.textContent).toContain('It takes about 10 seconds. You will hear 8 steady clicks in your headphones. Sing or play one short note on each.');
+    expect(document.body.textContent).toContain('About 10 seconds. You will hear 8 steady clicks in your headphones. Sing or play one short note on each.');
     await press('Start calibration');
     expect([...document.querySelectorAll('.cal-stage-row')].map((r) => r.getAttribute('data-stage'))).toEqual(['play-along']);
     expect(document.body.textContent).toContain("Step 1, Play along, didn't pass.");
     // Headphones: the speaker checks did not run, and say why (under Details for support).
     const skipped = [...document.querySelectorAll('.cal-check[data-status="skipped"] .cal-check-name')].map((n) => n.textContent);
-    expect(skipped).toEqual(['Pitch check', 'Clicks heard', 'Timing confirmed', 'Screen speed']);
+    expect(skipped).toEqual(['Test tone', 'Clicks heard', 'Timing confirmed', 'Screen speed']);
     expect(document.body.textContent).toContain("Needs the speakers, so it doesn't run with headphones.");
     expect(names()).not.toContain('Use an estimate');
     await press('Try again');
@@ -244,10 +244,13 @@ describe('CalibrationCard', () => {
         ),
       );
     };
-    it('idle: two plain rows (out and in), the preview, Start calibration and Skip for now in the footer, no click preview', () => {
+    it('idle: two plain rows (out and in), the preview, Start calibration and Skip for now in the footer, no click preview', async () => {
       mountWizard(fakeServices());
+      await act(async () => {
+        await Promise.resolve();
+      });
       expect(document.querySelector('.ob-stage-title')?.textContent).toBe('Check the sound delay');
-      expect(document.querySelector('.ob-text')?.textContent).toBe('We need to know how long sound takes to leave your speakers and come back into the microphone, so the marks on your notes are fair.');
+      expect(document.querySelector('.ob-text')?.textContent).toBe('We measure how long sound needs to get from your speakers into the microphone, so the marks on your notes are fair.');
       const rows = [...document.querySelectorAll('[data-testid="cal-io"] .cal-io-row')].map((row) => row.querySelector('dt')?.textContent);
       expect(rows).toEqual(['Sound comes out of', 'Sound comes in from']);
       // Output is a choice (speakers, wired headphones, Bluetooth); the microphone is a name, never a select.
@@ -319,7 +322,7 @@ describe('CalibrationCard', () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(names()).not.toContain('Hear the click');
-    expect(document.body.textContent).toContain('Device choice is locked while we listen.');
+    expect(document.body.textContent).toContain('The output choice is locked while we measure.');
     expect([...document.querySelectorAll('select')].every((x) => x.closest('[aria-disabled="true"]') !== null || x.disabled || x.getAttribute('aria-disabled') === 'true')).toBe(true);
     // The mark of the click that has sounded is lit; the others wait.
     expect(document.querySelectorAll('.cal-dots')[0]!.querySelectorAll('.cal-dot[data-state="sounding"], .cal-dot[data-state="heard"]')).toHaveLength(1);
@@ -327,7 +330,7 @@ describe('CalibrationCard', () => {
       release(loopbackOk());
       await new Promise((r) => setTimeout(r, 0));
     });
-    expect(document.body.textContent).not.toContain('Device choice is locked');
+    expect(document.body.textContent).not.toContain('The output choice is locked');
     // The result asks the question, and the preview is offered there to help answer it.
     expect(names()).toContain('Hear the click');
     await press('Hear the click');
@@ -386,6 +389,30 @@ describe('stages', () => {
     expect(stageStatuses(s)).toEqual(['passed', 'done', 'passed', 'failed']);
   });
 
+  it('the native phases are steps with no mark per click; one that was never reported reads as not needed, and a reported one is highlighted', () => {
+    const plan = { ...speakerPlan(), stages: [{ id: 'quick' as const, sounds: 8, accented: 0 }, ...speakerPlan().stages, { id: 'confirm' as const, sounds: 8, accented: 0 }] };
+    let s = calReducer(initialCalState(), { type: 'start-loopback', plan });
+    // The engine reports its clicks whole: no marks for these, marks for the run's own steps.
+    expect(s.marks.quick).toBeUndefined();
+    expect(s.marks.confirm).toBeUndefined();
+    expect(s.marks.template).toHaveLength(6);
+    s = calReducer(s, { type: 'stage', stage: 'quick' });
+    expect(stageStatuses(s)).toEqual(['now', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming']);
+    s = calReducer(s, { type: 'stage', stage: 'timing' });
+    expect(stageStatuses(s)[0]).toBe('done');
+    // Pre-check never reported (switched off): it reads as skipped once the run moves on.
+    let off = calReducer(initialCalState(), { type: 'start-loopback', plan });
+    off = calReducer(off, { type: 'stage', stage: 'timing' });
+    expect(stageStatuses(off)[0]).toBe('skipped');
+    // A run that failed ends without the cross-check, which reads as not needed; one that reported it is done.
+    const failed = calReducer(off, { type: 'loopback-done', outcome: loopbackBad(), warnings: [] });
+    expect(stageStatuses(failed)).toEqual(['skipped', 'failed', 'done', 'failed', 'failed', 'skipped']);
+    let ok = calReducer(initialCalState(), { type: 'start-loopback', plan });
+    for (const stage of ['quick', 'timing', 'template', 'pitch', 'count-in', 'confirm'] as const) ok = calReducer(ok, { type: 'stage', stage });
+    ok = calReducer(ok, { type: 'loopback-done', outcome: loopbackOk(), warnings: [] });
+    expect(stageStatuses(ok)).toEqual(['done', 'passed', 'done', 'passed', 'passed', 'done']);
+  });
+
   it('shows the stage line in one polite live region, changing per stage, and names the stage a thrown run stopped in', async () => {
     const svc = fakeServices();
     let p: CalProgress | null = null;
@@ -411,7 +438,7 @@ describe('stages', () => {
     expect(document.querySelector('[data-stage="template"] .cal-mark')?.getAttribute('data-state')).toBe('sounding');
     expect(document.querySelector('[data-stage="template"]')?.getAttribute('aria-current')).toBe('step');
     act(() => p?.onStage('count-in'));
-    expect(now()).toBe('4 of 4 · Double-checking: a one-bar count-in: one loud click, then 3 softer');
+    expect(now()).toBe('4 of 4 · Double-checking: a one-bar count-in, one loud click then 3 softer');
     expect(document.querySelectorAll('[data-stage="count-in"] .cal-mark[data-accent="true"]')).toHaveLength(1);
     await act(async () => {
       fail(new Error('device gone'));

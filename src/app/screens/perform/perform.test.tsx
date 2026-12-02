@@ -88,7 +88,7 @@ describe('Performance screen', () => {
     expect($('.perform').getAttribute('data-mode')).toBe('ranked');
     // The mode during the try, right of Stop (round 3, R79).
     expect($('[data-testid="try-mode"]').getAttribute('data-mode')).toBe('ranked');
-    expect($('[data-testid="try-mode"]').textContent).toBe('Ranked');
+    expect($('[data-testid="try-mode"]').textContent).toBe('Score kept'); // R90: the ranked mode reads "Score kept"
     expect($('.perform-stop [data-testid="try-mode"]')).toBeTruthy();
     expect($('.perform-centre-text').textContent).toBe(copy('play.status.countIn'));
     expect($('.perform-tempo').textContent).toContain('♩ = 100');
