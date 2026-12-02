@@ -18,6 +18,18 @@ Branch `claude/native-tauri`, started from `claude/modest-hopper-enh3o5` at `4b8
 - Native app: waiting for the owner's first run on a Mac (`docs/native/TRY-ON-MAC.md`).
 - Guitar chords section (PLAN R87): built and verified here; waiting for the owner to try it.
 
+## State on 2026-12-02
+
+- Chord clips: the shell plays them through a loopback page (`src-tauri/src/video.rs`), because the bundled origin sends no referrer and the embed refuses it. The real player loads in the Linux shell. Playback inside the macOS webview is not yet seen.
+- Chords screen: a repeated chord keeps one shape; each diagram, in the list and the chart grid, names its bottom and top note.
+- Home (R89, R90): difficulty 1 is scales with no key, time or tempo shown; "Keep my score" replaces the two modes; one timing icon (check when calibrated, exclamation when not).
+- Calibration: plain words, every sound has a step on screen, one name for the action ("Calibrate timing"; repeats are "Calibrate again"). A unit test in `copy.test.ts` rejects the retired names.
+- QA: `docs/qa/OWNER-REQUESTS.md` lists every owner request with the test that protects it (125 rows: 109 protected, 13 weak, 3 unprotected). `pnpm qa:ledger` fails when a cited test is gone. Run the gated suites in `docs/qa/README.md` before telling the owner a batch is done. The tour suite rewrites tracked screenshots: restore them afterwards.
+- Verified on the combined tree: typecheck, lint, copy lint, 5427 unit tests, `pnpm test:e2e` 111 passed, build and size, shell build, smoke and all four shell scenarios. Gates were last run one commit set earlier (194 of 195).
+- Owner's Mac, from their backup: two routes, 21.9 ms (2026-11-30) and 37.6 ms (2026-12-02), spread under 0.1 ms each. The second route key differs because the input device or sample rate changed, so the recalibration prompt was correct. Its predicted value (60.7 ms) was far from the measured one: the prediction is not reliable on that device.
+- Open for the owner: microphone picker (not built); whether the first piece after setup should be a scale; the 3 ms loopback floor (R86); the clips in `config/chord-videos.json` are unverified guesses that the owner corrects on device.
+- Lesson: tests that read checked-in text files must ignore line ends, because Windows checkouts hold CRLF.
+
 ## Guitar chords (R87), state on 2026-11-30
 
 - Code: `src/guitar/` (symbols, voicings, optimizer; pure), `src/chordsheet/` (page reading in a worker; small glyph classifier, no wasm; pdf.js only as a fallback for PDFs that are not a single scan), `src/app/screens/chords/` (routes `#/chords`, `#/chords/:id`; own lazy chunk and copy catalogue), `src/store/charts.ts` (IndexedDB v2, `pages` Blob store; chart data in kv, in backups without page images), native print command `print_page`.
