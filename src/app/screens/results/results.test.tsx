@@ -1098,6 +1098,28 @@ describe('a scale try on results (PLAN ruling 68)', () => {
     expect(done).toEqual(['nextScale', 'again']);
   });
 
+  it('a scale kept at difficulty 1 (ranked) reads like any ranked try: the pill says Score kept, XP and the rank line show, and Same scale again is practice (R90)', () => {
+    const kept = (): AttemptRecord => {
+      const r = scaleRecord();
+      return { ...r, score: { ...r.score!, ranked: true, rankedReasons: [], xp: { total: 12, base: 10, factors: [] } } };
+    };
+    const f = fixture({ record: kept() });
+    f.services.actions.tryAgain = () => undefined;
+    renderScreen(f);
+    // Still labelled as the scale, and still without a composer.
+    expect($('[data-testid="res-scale-title"]').textContent).toBe('Five-note scale in B♭ major');
+    // Ranked: no "Scales are practice" line, the XP, the mode pill and the rank line.
+    expect(q('[data-testid="res-scale-practice"]')).toBeNull();
+    expect($('[data-testid="results-mode"]').getAttribute('data-mode')).toBe('ranked');
+    expect($('[data-testid="results-mode"]').textContent).toBe('Score kept');
+    expect(document.body.textContent).toMatch(/\+12 XP/);
+    expect(q('[data-testid="res-rank"]')).not.toBeNull();
+    // Next scale carries on; the same scale again is a practice try, as for a piece.
+    expect([...document.querySelectorAll('button')].some((b) => b.textContent === copy('action.nextScale'))).toBe(true);
+    expect([...document.querySelectorAll('button')].some((b) => b.textContent === copy('action.sameScaleAgainPractice'))).toBe(true);
+    expect([...document.querySelectorAll('button')].some((b) => b.textContent === copy('action.sameScaleAgain'))).toBe(false);
+  });
+
   it('never opens the session summary after a scale', () => {
     const rec = attemptFrom('case05-key-signature-f-sharp');
     const f = fixture({ record: scaleRecord() });

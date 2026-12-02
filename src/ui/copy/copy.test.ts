@@ -73,7 +73,7 @@ describe('copy() and the typed key union', () => {
       b: 8,
       licenceShort: 'CC0',
     })).toBe('Schubert (1797–1828) · Heidenröslein, D 257 · bars 1–8 · CC0');
-    expect(copy('onboarding.timing.pass', { ms: 42 })).toBe('Measured: 42 ms. Timing marks will be fair.');
+    expect(copy('onboarding.timing.pass', { ms: 42 })).toBe('Delay measured: 42 ms. Timing marks will be fair.');
   });
 
   it('exposes a key union that matches en.json, with the expected count', () => {
@@ -329,7 +329,7 @@ const SPEC: Readonly<Record<string, string>> = {
   "settings.practice.beta": "Show more instruments (less tested)",
   "tips.showBetween": "Show a tip after each try",
   "badge.beta": "less tested",
-  "calibrate.audibility.hint": "Try the Woodblock or Beep sound, or wired headphones.",
+  "calibrate.audibility.hint": "A different click sound can cut through better. Try Woodblock or Beep in Settings, or use wired headphones.",
   "calibrate.audibility.link": "Open metronome sound settings",
   "error.clockRate": "Your device's audio clock is running at the wrong speed, so timing can't be measured. Close other apps that play sound, then try again.",
   "shortcuts.space": "Show the music, then Start playing",
@@ -463,7 +463,7 @@ const SPEC: Readonly<Record<string, string>> = {
   "listen.fromBar": "From bar {n}",
   "results.void.cleanScore": "Clean score. Nothing is marked when a try is not graded.",
   "tips.offToast": "Tips turned off. Turn them on in Settings > Practice.",
-  "calibrate.devicesLocked": "Device choice is locked while we listen.",
+  "calibrate.devicesLocked": "The output choice is locked while we measure.",
   "settings.audio.click.keepsCalibration": "Changing the sound keeps your calibration.",
   "settings.audio.click.playing": "Playing: {sound}",
   "settings.audio.metronomeVolume.hint": "Plays one click when you let go.",

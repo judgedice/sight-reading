@@ -40,8 +40,15 @@ test('a baritone picks a voice, sees the range, sets key and time, hears the pit
   await page.getByRole('button', { name: 'Go to Home' }).click();
   await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
 
-  // 3. Set a key: G major.
+  // Difficulty 1 is scales (R89): raise the difficulty first, so the piece options exist, then open "More options" (R90).
   const phone = /^p\d+/.test(test.info().project.name);
+  if (phone) await page.getByRole('button', { name: /^Difficulty:/ }).click();
+  // One step: from difficulty 3 up the keys fold behind one Key button, and this walk picks G major from the row.
+  await page.getByRole('button', { name: /Increase Difficulty/ }).click();
+  if (phone) await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByTestId('more-options').click();
+
+  // 3. Set a key: G major.
   if (phone) await page.getByRole('button', { name: /^Key:/ }).click();
   const gMajor = page.getByRole('radio', { name: /^G major/ });
   await gMajor.click();
@@ -49,11 +56,7 @@ test('a baritone picks a voice, sees the range, sets key and time, hears the pit
   done('set the key to G major');
   if (phone) await page.getByRole('button', { name: 'Done' }).click();
 
-  // 4. Set a time signature: raise the difficulty until a second meter is offered, then choose one that is not 4/4 if it
-  //    is available, else the one shown.
-  if (phone) await page.getByRole('button', { name: /^Difficulty:/ }).click();
-  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: /Increase Difficulty/ }).click();
-  if (phone) await page.getByRole('button', { name: 'Done' }).click();
+  // 4. Set a time signature: a second meter is offered now; choose one that is not 4/4 if it is available, else the one shown.
   if (phone) await page.getByRole('button', { name: /^Time signature:/ }).click();
   const time = page.locator('[data-setup-row="time"]').getByRole('radio');
   const timeCount = await time.count();
@@ -80,7 +83,8 @@ test('a baritone picks a voice, sees the range, sets key and time, hears the pit
 
   await page.evaluate(() => (location.hash = '#/'));
   await expect(page.getByTestId('screen-home')).toBeVisible();
-  await page.getByRole('radio', { name: 'Practice' }).click();
+  // R90: Practice is the unticked "Keep my score" box (unavailable here).
+  await expect(page.getByRole('checkbox', { name: 'Keep my score' })).not.toBeChecked();
   await page.getByRole('button', { name: /^Start$/ }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Show the music' }).click();

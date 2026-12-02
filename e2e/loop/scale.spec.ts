@@ -5,7 +5,7 @@
 // Run with -c e2e/loop/playwright.loop.config.ts (the production build and the fake microphone).
 import { expect, test, type Page } from '@playwright/test';
 import { loadLoopHelpers } from './bundle.ts';
-import { chooseOutput, LOOP_T0_SEC, pagePlan, walkWizard, watchErrors } from './flow.ts';
+import { chooseMode, chooseOutput, LOOP_T0_SEC, pagePlan, storeCalibration, walkWizard, watchErrors } from './flow.ts';
 
 test.skip(process.env['E2E_LOOP'] !== '1', 'run with -c e2e/loop/playwright.loop.config.ts');
 
@@ -13,6 +13,12 @@ test.skip(process.env['E2E_LOOP'] !== '1', 'run with -c e2e/loop/playwright.loop
 async function onboardBaritone(page: Page): Promise<void> {
   await page.goto(`./?testClock=1&testClockSec=${LOOP_T0_SEC}`);
   await walkWizard(page, { mic: 'allow', instrument: /^Baritone voice/ });
+}
+
+/** Same, but staying on the difficulty 1 Home (R89: scales) instead of stepping up to a piece. */
+async function onboardBaritoneAtOne(page: Page): Promise<void> {
+  await page.goto(`./?testClock=1&testClockSec=${LOOP_T0_SEC}`);
+  await walkWizard(page, { mic: 'allow', instrument: /^Baritone voice/, level: 1 });
 }
 
 interface PageRecord {
@@ -98,5 +104,57 @@ test('scale try: Practice > Scales > five-note scale in C, sung through the fake
   await page.getByRole('button', { name: 'Next scale' }).first().click();
   await expect(scan).toHaveAttribute('data-state', 'scanning', { timeout: 30_000 });
   await expect(scan.getByTestId('scan-scale-chip')).toHaveText('Scale: Five-note scale in D major');
+  expect(errors).toEqual([]);
+});
+
+test('difficulty 1 Home: Keep my score ticked and Start sing the first scale, and it counts (R89, R90)', async ({ page }, info) => {
+  test.setTimeout(240_000);
+  const h = await loadLoopHelpers();
+  const wav = process.env['E2E_LOOP_WAV']!;
+  const errors = watchErrors(page);
+  await onboardBaritoneAtOne(page);
+  await chooseOutput(page, 'Wired headphones');
+  const home = page.getByTestId('screen-home');
+  // A measured timing check for this sound setup: the box becomes available and the status is a check.
+  await storeCalibration(page, 95, 'wired');
+  await expect(home.getByTestId('timing-ok')).toBeVisible({ timeout: 20_000 });
+  const keep = home.getByRole('checkbox', { name: 'Keep my score' });
+  await expect(keep).not.toHaveAttribute('aria-disabled', 'true', { timeout: 15_000 });
+  await chooseMode(page, 'ranked');
+  await expect(keep).toBeChecked();
+  // Difficulty 1 is scales: one statement, no key, time signature, tempo or length.
+  await expect(home.getByText('Scales: the simplest place to start')).toBeVisible();
+  await expect(home.locator('[data-setup-slot="key"], [data-setup-slot="time"], [data-setup-slot="tempo"]')).toHaveCount(0);
+  const before = await page.evaluate(() => (window as unknown as { __sr: { session: { currentProfile: { xp: number; instruments: Record<string, { window: unknown[] }> } | null } } }).__sr.session.currentProfile);
+  expect(before?.xp ?? 0).toBe(0);
+
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  const scan = page.getByTestId('screen-practice.scan');
+  await expect(scan).toHaveAttribute('data-state', 'scanning', { timeout: 30_000 });
+  await expect(page.getByTestId('scan-cover')).toHaveCount(0);
+  await expect(scan.getByTestId('scan-scale-chip')).toHaveText('Scale: Five-note scale in C major');
+  await expect(scan.getByTestId('mode-chip')).toContainText('Score kept');
+  await expect(scan.locator('[data-expected-idx]').first()).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => page.evaluate(() => document.fonts.check('30pt Bravura')), { timeout: 15_000 }).toBe(true);
+  const plan = await pagePlan(page);
+  h.writeSungWav(wav, plan, LOOP_T0_SEC);
+  info.annotations.push({ type: 'take', description: `bpm ${plan.bpm}, ${plan.expected.length} notes, ends ${plan.endSec.toFixed(1)} s` });
+  await page.getByRole('button', { name: 'Start playing' }).click();
+  await expect(page.getByTestId('screen-practice.play')).toBeVisible({ timeout: 15_000 });
+
+  // Results: ranked like any try: XP, the rank line, a level-window entry; no "Scales are practice" line.
+  const results = page.getByTestId('results-panel');
+  await expect(results).toBeVisible({ timeout: (plan.endSec + 30) * 1000 });
+  await expect(results).toHaveAttribute('data-state', 'graded');
+  await expect(page.getByTestId('res-scale-practice')).toHaveCount(0);
+  await expect(page.getByTestId('res-rank')).toBeVisible();
+  await expect(page.getByTestId('results-mode')).toHaveAttribute('data-mode', 'ranked');
+  const record = await pageRecord(page);
+  expect(record).toMatchObject({ kind: 'scale', scale: { id: 'five-note-c' }, levelServed: 1 });
+  expect(record!.score!.ranked).toBe(true);
+  expect(record!.score!.xp.total).toBeGreaterThan(0);
+  const after = await page.evaluate(() => (window as unknown as { __sr: { session: { currentProfile: { xp: number; instruments: Record<string, { window: unknown[] }> } | null } } }).__sr.session.currentProfile);
+  expect(after!.xp).toBe(record!.score!.xp.total);
+  expect(after!.instruments['voice-baritone']!.window).toHaveLength(1);
   expect(errors).toEqual([]);
 });

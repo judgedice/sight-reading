@@ -1,0 +1,73 @@
+{
+  "difficulty-1-not-calibrated-desktop": {
+    "total": 13,
+    "controls": [
+      "Change instrument",
+      "Play my range",
+      "Hear A2",
+      "Hear D3",
+      "Hear D4",
+      "Hear A4",
+      "Match a noteSing one note and see if you",
+      "Sing a scaleUp and down, scored, always ",
+      "",
+      "Calibrate timing",
+      "Decrease Difficulty",
+      "Increase Difficulty",
+      "StartSpace"
+    ]
+  },
+  "difficulty-3-not-calibrated-desktop": {
+    "total": 14,
+    "controls": [
+      "Change instrument",
+      "Play my range",
+      "Hear A2",
+      "Hear C3",
+      "Hear E4",
+      "Hear A4",
+      "Match a noteSing one note and see if you",
+      "Sing a scaleUp and down, scored, always ",
+      "",
+      "Calibrate timing",
+      "Decrease Difficulty",
+      "Increase Difficulty",
+      "More optionsKey Any · Time signature Any",
+      "StartSpace"
+    ]
+  },
+  "difficulty-3-calibrated-desktop": {
+    "total": 14,
+    "controls": [
+      "Change instrument",
+      "Play my range",
+      "Hear A2",
+      "Hear C3",
+      "Hear E4",
+      "Hear A4",
+      "Match a noteSing one note and see if you",
+      "Sing a scaleUp and down, scored, always ",
+      "",
+      "Decrease Difficulty",
+      "Increase Difficulty",
+      "Find my difficulty",
+      "More optionsKey Any · Time signature Any",
+      "StartSpace"
+    ]
+  },
+  "difficulty-1-calibrated-desktop": {
+    "total": 10,
+    "controls": [
+      "Change instrument",
+      "Play my range",
+      "Hear A2",
+      "Hear D3",
+      "Hear D4",
+      "Hear A4",
+      "Match a noteSing one note and see if you",
+      "Sing a scaleUp and down, scored, always ",
+      "",
+      "StartSpace"
+    ]
+  }
+}

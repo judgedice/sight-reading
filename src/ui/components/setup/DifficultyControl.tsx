@@ -64,7 +64,8 @@ export function DifficultyControl({ row, onChange, label = copy('row.level'), fa
           </p>
         </div>
         {statement ? <p className="su-hint su-hint-strong su-diff-desc">{statement}</p> : null}
-        <p className="su-hint">{copy('setup.difficulty.rankedLocked')}</p>
+        {/* With the scales statement the row is plain: the statement says what Start does, the box says the rest. */}
+        {statement ? null : <p className="su-hint">{copy('setup.difficulty.rankedLocked')}</p>}
         {extra}
       </SetupRowFrame>
     );

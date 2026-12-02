@@ -4,7 +4,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { LOOP_T0_SEC } from './loop/flow.ts';
+import { LOOP_T0_SEC, raiseDifficulty } from './loop/flow.ts';
 import { writeToneWav } from './loop/trail.ts';
 
 test.skip(process.env['E2E_ROUND3_SHOTS'] !== '1', 'set E2E_ROUND3_SHOTS=1');
@@ -103,12 +103,14 @@ for (const look of LOOKS.filter((l) => !process.env['E2E_LOOK'] || l.name === pr
     });
     await page.reload();
     await expect(home).toBeVisible({ timeout: 30_000 });
-    const ranked = home.locator('[data-setup-row="mode"]').getByRole('radio', { name: 'Ranked' });
-    await expect(ranked).not.toHaveAttribute('aria-disabled', 'true', { timeout: 15_000 });
-    await ranked.click();
-    await expect(page.getByRole('button', { name: /^Start ranked try/ })).toBeVisible();
+    // Difficulty 1 is scales (R89) with no cover: raise the player's difficulty to 2 for the cover and the piece.
+    await raiseDifficulty(page, 2);
+    const keep = home.getByRole('checkbox', { name: 'Keep my score' });
+    await expect(keep).not.toHaveAttribute('aria-disabled', 'true', { timeout: 15_000 });
+    await keep.check();
+    await expect(page.getByRole('button', { name: /^Start$/ })).toBeVisible();
     await shot('home-ranked');
-    await page.getByRole('button', { name: /^Start ranked try/ }).click();
+    await page.getByRole('button', { name: /^Start$/ }).click();
     await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
     await shot('cover-ranked');
     await page.getByRole('button', { name: 'Show the music' }).click();

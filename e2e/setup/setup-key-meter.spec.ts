@@ -47,6 +47,9 @@ const isPhone = (page: Page): boolean => (page.viewportSize()?.width ?? 1280) < 
 
 /** Opens the row: on phones through its summary chip (the setup sheet), on desktop it is already on screen. */
 async function openRow(page: Page, row: 'difficulty' | 'key' | 'time'): Promise<Locator> {
+  // R90: Key, Time signature, Tempo and Length sit behind "More options" (above difficulty 1, which is scales, R89).
+  const more = page.getByTestId('more-options');
+  if (row !== 'difficulty' && (await more.isVisible()) && (await more.getAttribute('aria-expanded')) !== 'true') await more.click();
   if (isPhone(page)) {
     await page.locator(`[data-chip="${row}"]`).click();
     const sheet = page.getByTestId('setup-sheet');
@@ -88,8 +91,7 @@ async function closeRow(page: Page, row: string): Promise<void> {
 
 async function chooseInstrument(page: Page, instrument: string): Promise<void> {
   const home = page.getByTestId('screen-home');
-  if (isPhone(page)) await home.locator('.home-summary-inst').click();
-  else await home.getByRole('button', { name: 'Change instrument' }).click();
+  await home.getByRole('button', { name: 'Change instrument' }).click();
   const dialog = page.getByRole('dialog');
   const name = CARD[instrument];
   if (!name) throw new Error(`no picker card name for ${instrument}`);
@@ -119,7 +121,8 @@ for (const instrument of ['flute', 'voice-bass', 'voice-baritone', 'trumpet-bb']
     await onboard(page, 'allow');
     await chooseInstrument(page, instrument);
     const home = page.getByTestId('screen-home');
-    await home.locator('[data-setup-row="mode"]').getByRole('radio', { name: 'Practice', exact: true }).click();
+    // Practice: the "Keep my score" box is unavailable here (no timing measured), so the difficulty stepper is free.
+    await expect(home.getByRole('checkbox', { name: 'Keep my score' })).not.toBeChecked();
 
     // A few difficulties up, so more than one time signature and key have music.
     const diff = await openRow(page, 'difficulty');

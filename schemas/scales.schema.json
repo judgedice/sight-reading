@@ -118,7 +118,7 @@
         },
         "level": {
           "type": "number",
-          "description": "The difficulty a scale try is graded at (tolerances, count-in). A scale try never changes the player's difficulty, XP, rank or streak."
+          "description": "The difficulty a scale try is graded at (tolerances, count-in). A scale try never changes the player's difficulty; its XP, rank and streak change only for a score kept at difficulty 1 on Home (R90)."
         },
         "rhythm": {
           "type": "object",

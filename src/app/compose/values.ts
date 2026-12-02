@@ -51,7 +51,14 @@ export function derived<T>(sources: readonly Readable<unknown>[], compute: () =>
       return current;
     },
     subscribe(listener) {
-      if (listeners.size === 0) unsubs = sources.map((s) => s.subscribe(recompute));
+      if (listeners.size === 0) {
+        unsubs = sources.map((s) => s.subscribe(recompute));
+        // A source may have changed since the last `get` (nothing was listening, so nothing recomputed): a screen that
+        // rendered, then subscribed after its data loaded, would keep the stale value (the timing icon showed "Calibrate
+        // timing" for a calibrated setup on some loads).
+        const next = compute();
+        if (!equal(next, current)) current = next;
+      }
       listeners.add(listener);
       return () => {
         listeners.delete(listener);

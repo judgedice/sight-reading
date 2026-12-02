@@ -2,7 +2,7 @@
 // and not, at 1440 x 900 and 390 x 844, light theme (R89, R90). Not part of the default run:
 //   E2E_HOME_SHOTS=1 pnpm exec playwright test e2e/home-shots.spec.ts --project=chromium --trace off
 // Set E2E_SHOTS_OUT to write elsewhere (the before-and-after counts used it).
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { LOOP_T0_SEC, raiseDifficulty, storeCalibration } from './loop/flow.ts';
@@ -69,12 +69,13 @@ for (const look of LOOKS) {
     test.setTimeout(240_000);
     const page = await open(browser, look);
     const results: string[] = [];
+    const counts: Record<string, { total: number; controls: string[] }> = {};
     const shot = async (name: string): Promise<void> => {
       await page.waitForTimeout(400);
       await page.screenshot({ path: join(OUT, `${name}-${look.name}.png`), fullPage: false });
       const c = await countControls(page);
       results.push(`${name} ${look.name}: ${c.total} controls`);
-      console.log(`COUNT ${name} ${look.name}: ${c.total} :: ${c.names.join(' | ')}`);
+      counts[`${name}-${look.name}`] = { total: c.total, controls: c.names };
     };
     await page.goto(`./?testClock=1&testClockSec=${LOOP_T0_SEC}`);
     // The setup wizard as the round 3 shots walk it: the fake microphone sings, so Hear you passes and Timing falls back.
@@ -91,20 +92,32 @@ for (const look of LOOKS) {
     await page.getByRole('button', { name: 'Go to Home' }).click();
     await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
     await shot('difficulty-1-not-calibrated');
+    // Difficulty 3 with every option shown: Practice (before R90) or "Keep my score" unticked (after).
+    const untick = async (): Promise<void> => {
+      const keep = page.getByTestId('screen-home').getByRole('checkbox', { name: /Keep my score/ });
+      if ((await keep.count()) > 0) {
+        if (await keep.isChecked()) await keep.uncheck();
+      } else {
+        await page.getByTestId('screen-home').locator('[data-setup-row="mode"]').getByRole('radio', { name: 'Practice' }).click();
+      }
+    };
+    await raiseDifficulty(page, 3);
+    await untick();
+    await shot('difficulty-3-not-calibrated');
     await storeCalibration(page);
     // The status is a check once the stored timing check has loaded (after R90); before it, the pill said so in words.
     await expect(page.getByTestId('timing-ok').or(page.getByTestId('cal-status'))).toBeVisible({ timeout: 20_000 });
-    await shot('difficulty-1-calibrated');
-    await raiseDifficulty(page, 3);
-    // Difficulty 3 with every option shown: Practice (before R90) or "Keep my score" unticked (after).
-    const keep = page.getByTestId('screen-home').getByRole('checkbox', { name: /Keep my score/ });
-    if ((await keep.count()) > 0) {
-      if (await keep.isChecked()) await keep.uncheck();
-    } else {
-      await page.getByTestId('screen-home').locator('[data-setup-row="mode"]').getByRole('radio', { name: 'Practice' }).click();
-    }
+    await untick();
     await shot('difficulty-3-calibrated');
-    expect(results.length).toBe(3);
+    await raiseDifficulty(page, 1);
+    await expect(page.getByTestId('timing-ok').or(page.getByTestId('cal-status'))).toBeVisible({ timeout: 20_000 });
+    // The owner's flow at difficulty 1: timing calibrated, the score kept (a tick; before R90 the Ranked segment).
+    const keep = page.getByTestId('screen-home').getByRole('checkbox', { name: /Keep my score/ });
+    if ((await keep.count()) > 0) await keep.check();
+    else await page.getByTestId('screen-home').locator('[data-setup-row="mode"]').getByRole('radio', { name: 'Ranked' }).click();
+    await shot('difficulty-1-calibrated');
+    writeFileSync(join(OUT, `counts-${look.name}.json`), JSON.stringify(counts, null, 2));
+    expect(results.length).toBe(4);
     await page.context().close();
   });
 }

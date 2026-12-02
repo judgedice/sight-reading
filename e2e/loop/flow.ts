@@ -158,9 +158,11 @@ export async function pagePlan(page: Page): Promise<PagePlan> {
  * (R90: "Timing calibrated"). The test clock runs with RTL 0, so this is only for the specs that look at the
  * calibrated look or at "Keep my score" being allowed.
  */
-export async function storeCalibration(page: Page, roundTripMs = 95): Promise<void> {
-  await page.evaluate(async (ms) => {
-    const sr = (window as unknown as { __sr: { session: { ensureAudio(): Promise<{ routeKey: string; outputMode: string }> } } }).__sr;
+export async function storeCalibration(page: Page, roundTripMs = 95, outputMode: 'speakers' | 'wired' | 'bluetooth' = 'speakers'): Promise<void> {
+  await page.evaluate(async ([ms, mode]) => {
+    const sr = (window as unknown as { __sr: { audio: { setOutputMode?(m: string): void }; session: { ensureAudio(): Promise<{ routeKey: string; outputMode: string }> } } }).__sr;
+    // The route's key includes the output mode, and the backend learns it from the practice setup: say it here.
+    sr.audio.setOutputMode?.(mode);
     const route = await sr.session.ensureAudio();
     await new Promise<void>((resolve, reject) => {
       const req = indexedDB.open('srt');
@@ -175,7 +177,7 @@ export async function storeCalibration(page: Page, roundTripMs = 95): Promise<vo
       };
       req.onerror = () => reject(req.error);
     });
-  }, roundTripMs);
+  }, [roundTripMs, outputMode] as const);
   await page.reload();
   await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 30_000 });
 }

@@ -1,6 +1,6 @@
 // Practice screen, round 2 (01-ux section 6, 04-design section 1): one screen with no scrolling at 1440 x 900
-// (difficulties 1, 5 and 10) and 390 x 844 (difficulty 1), the key note at difficulty 1, no calibration banner, one
-// Calibrate control while Ranked is blocked, and phone chip labels that never meet their chevrons.
+// (difficulties 1, 5 and 10) and 390 x 844 (difficulty 1), the key note at difficulty 2, no calibration banner, one
+// Calibrate control while Keep my score is unavailable, and phone chip labels that never meet their chevrons.
 // Run with -c e2e/setup/playwright.setup.config.ts.
 import { expect, test, type Page } from '@playwright/test';
 import { watchErrors } from '../loop/flow.ts';
@@ -101,34 +101,40 @@ test('no scrolling at 1440 x 900 (difficulties 1, 5, 10) and 390 x 844 (difficul
   expect(errors).toEqual([]);
 });
 
-test('difficulty 1 says which keys it uses and when minor keys start; never "More keys from"', async ({ page }) => {
+test('difficulty 1 is scales with no key row; difficulty 2 says which keys it uses behind More options; never "More keys from"', async ({ page }) => {
   await toPractice(page);
-  await setDifficulty(page, 1);
+  // R89: difficulty 1 is scales: one statement and no piece options.
+  await expect(page.getByTestId('screen-home').getByText('Scales: the simplest place to start')).toBeVisible();
+  await expect(page.locator('[data-setup-slot="key"], [data-chip="key"]').filter({ visible: true })).toHaveCount(0);
+  await setDifficulty(page, 2);
+  // R90: Key, Time signature, Tempo and Length are behind "More options".
+  await page.getByTestId('more-options').click();
   if (isPhone(page)) await page.locator('[data-chip="key"]').click();
   const key = page.locator('[data-setup-slot="key"]');
-  await expect(key).toContainText('Difficulty 1 uses major keys with up to 1 sharp or flat. Minor keys start at difficulty 2.');
+  await expect(key).toContainText('Difficulty 2 uses major and minor keys with up to 1 sharp or flat.');
   await expect(page.getByText('More keys from', { exact: false })).toHaveCount(0);
   // The row label is "Time signature" (owner point 8).
   await expect(page.locator('[data-setup-slot="time"] .su-label')).toHaveText('Time signature');
 });
 
-test('no calibration banner; one Calibrate control while Ranked is blocked; the pill reads Not calibrated', async ({ page }) => {
+test('no calibration banner; one Calibrate control while Keep my score is unavailable; the status is an exclamation with "Calibrate timing"', async ({ page }) => {
   await toPractice(page);
   const home = page.getByTestId('screen-home');
   await expect(home.getByText('Calibrate once', { exact: false })).toHaveCount(0);
-  await expect(home.locator('[data-setup-row="mode"]').getByRole('radio', { name: 'Ranked' })).toHaveAttribute('aria-disabled', 'true');
-  await expect(home.getByTestId('cal-status')).toContainText('Not calibrated');
-  // Exactly one control offers "Calibrate" (case-sensitive: the pill's "Not calibrated" is not one). Desktop: the
-  // link in the Mode line. Phone: the summary card's calibration row; the Mode line names the reason without a link.
+  await expect(home.getByRole('checkbox', { name: 'Keep my score' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(home.getByText('Measure timing first.')).toBeVisible();
+  await expect(home.getByTestId('timing-calibrate')).toContainText('Calibrate timing');
+  // Exactly one control offers "Calibrate" (R90): the button beside the box, on both sizes; the reason is text.
   await expect(home.getByRole('button', { name: /Calibrate\b/ })).toHaveCount(1);
-  const fix = home.locator('[data-setup-row="mode"]').getByRole('button', { name: 'Calibrate', exact: true });
-  await expect(fix).toHaveCount(isPhone(page) ? 0 : 1);
   await expect(home.getByRole('button', { name: 'Calibrate now' })).toHaveCount(0);
 });
 
 test('phone: chip labels never meet their chevrons; "Time signature" is never shortened', async ({ page }) => {
   test.skip(!isPhone(page), 'phone only');
   await toPractice(page);
+  // Difficulty 1 is scales (R89) with the Difficulty chip only; the other four are behind "More options" above it.
+  await setDifficulty(page, 2);
+  await page.getByTestId('more-options').click();
   const chips = page.locator('[data-chip]');
   await expect(chips).toHaveCount(5);
   for (let i = 0; i < 5; i++) {

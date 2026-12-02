@@ -1,0 +1,50 @@
+{
+  "difficulty-1-not-calibrated-phone": {
+    "total": 7,
+    "controls": [
+      "",
+      "Calibrate timing",
+      "Change instrument",
+      "Difficulty: 1. Change",
+      "Start",
+      "Match a note",
+      "Sing a scale"
+    ]
+  },
+  "difficulty-3-not-calibrated-phone": {
+    "total": 8,
+    "controls": [
+      "",
+      "Calibrate timing",
+      "Change instrument",
+      "Difficulty: 3. Change",
+      "More optionsKey Any · Time signature Any",
+      "Start",
+      "Match a note",
+      "Sing a scale"
+    ]
+  },
+  "difficulty-3-calibrated-phone": {
+    "total": 7,
+    "controls": [
+      "",
+      "Change instrument",
+      "Difficulty: 3. Change",
+      "More optionsKey Any · Time signature Any",
+      "Start",
+      "Match a note",
+      "Sing a scale"
+    ]
+  },
+  "difficulty-1-calibrated-phone": {
+    "total": 6,
+    "controls": [
+      "",
+      "Change instrument",
+      "Difficulty: 1. Change",
+      "Start",
+      "Match a note",
+      "Sing a scale"
+    ]
+  }
+}

@@ -49,17 +49,17 @@ test('ranked read-through: Listen first asks, makes the take practice, and resul
   const scan = page.getByTestId('screen-practice.scan');
   await expect(scan).toHaveAttribute('data-state', 'scanning');
   const chip = page.getByTestId('mode-chip');
-  await expect(chip).toContainText('Ranked');
+  await expect(chip).toContainText('Score kept'); // R90: the ranked mode reads "Score kept"
   await expect(chip).toContainText('to read');
 
-  // The confirm: Keep it ranked changes nothing.
+  // The confirm: Keep my score changes nothing.
   const listen = page.getByRole('button', { name: /^Listen first/ });
   await listen.click();
   const confirm = page.getByRole('dialog', { name: 'Listen first?' });
   await expect(confirm).toBeVisible();
   await expect(confirm).toContainText('left');
-  await expect(confirm.getByRole('button', { name: 'Keep it ranked' })).toBeFocused();
-  await confirm.getByRole('button', { name: 'Keep it ranked' }).click();
+  await expect(confirm.getByRole('button', { name: 'Keep my score' })).toBeFocused();
+  await confirm.getByRole('button', { name: 'Keep my score' }).click();
   await expect(confirm).toBeHidden();
   await expect(scan).toHaveAttribute('data-mode', 'ranked');
 

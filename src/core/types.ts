@@ -1503,7 +1503,7 @@ export interface ScalesConfig {
   _source: string;
   /**
    * The difficulty a scale try is graded at (tolerances, count-in). A scale try never changes the player's
-   * difficulty, XP, rank or streak.
+   * difficulty; its XP, rank and streak change only for a score kept at difficulty 1 on Home (R90).
    */
   level: number;
   rhythm: {

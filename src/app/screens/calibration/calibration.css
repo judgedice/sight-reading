@@ -199,9 +199,9 @@
 
 .cal-pulse {
   margin: 0;
-  font-size: var(--type-count-size);
-  line-height: var(--type-count-line);
-  font-weight: var(--type-count-weight);
+  font-size: var(--type-h2-size);
+  line-height: var(--type-h2-line);
+  font-weight: var(--type-h2-weight);
   color: var(--accent);
   animation: cal-pulse var(--dur-slow) var(--ease-in-out) infinite alternate;
 }
@@ -544,4 +544,9 @@
 
 .cal-result > .ui-button {
   align-self: flex-start;
+}
+
+/* Scrolled into view as it starts, clear of the setup footer fixed to the bottom. */
+.cal-stage-row {
+  scroll-margin-block: var(--space-5) 7rem;
 }

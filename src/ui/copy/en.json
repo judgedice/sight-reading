@@ -76,7 +76,7 @@
   "onboarding.mic.body": "We listen while you {act} so we can mark each note. Sound is analysed on this device. Nothing is recorded or uploaded.",
   "onboarding.calibration.iosNote": "On iPhone and iPad, tries earn XP only after this check.",
   "banner.micOff": "Microphone off",
-  "calibrate.playAlong.playNow": "Play now",
+  "calibrate.playAlong.playNow": "Sing or play a short note on each click",
   "calibrate.in.label": "Sound comes in from",
   "calibrate.in.default": "Your default microphone",
   "calibrate.stayQuiet": "Stay quiet until it ends.",

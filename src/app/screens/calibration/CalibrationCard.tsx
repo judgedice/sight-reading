@@ -348,6 +348,7 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
   const [prefs, setPrefsState] = useState<AudioPrefs>(() => services.prefs());
   const [micName, setMicName] = useState<string | null>(null);
   const alive = useRef(true);
+  const cardRef = useRef<HTMLElement | null>(null);
   const [hearing, setHearing] = useState(false);
   useEffect(() => {
     alive.current = true;
@@ -366,6 +367,14 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
   useEffect(() => {
     readMic();
   }, [readMic]);
+
+  // The step playing now stays in view: on a small window the list sits below the first screen's text (and the setup's footer).
+  const playing = state.step === 'loopback-running' || state.step === 'playalong-running' ? state.stage : null;
+  useEffect(() => {
+    if (playing === null) return;
+    const row = cardRef.current?.querySelector<HTMLElement>('.cal-stage-row[aria-current="step"]');
+    row?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
+  }, [playing]);
 
   const caps = services.capabilities;
   const mandatory = calibrationIsMandatoryPath(caps);
@@ -473,7 +482,7 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
     note: showSkip ? text('onboarding.timing.skipNote') : null,
   };
   const section = (
-    <section className="cal cal-wizard" data-testid="calibration-card" data-variant={variant} data-step={state.step} aria-labelledby={titleId}>
+    <section ref={cardRef} className="cal cal-wizard" data-testid="calibration-card" data-variant={variant} data-step={state.step} aria-labelledby={titleId}>
       <h2 id={titleId} className="ob-stage-title" tabIndex={-1}>
         {text('onboarding.timing.title')}
         {ios ? <span className="cal-beta">{` ${text('app.beta')}`}</span> : null}

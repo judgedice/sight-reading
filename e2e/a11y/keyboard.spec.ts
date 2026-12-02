@@ -124,7 +124,10 @@ test('radio groups: one Tab stop, arrows, Home and End (onboarding, Practice, se
   await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
 
   if (!isPhone(info.project.name)) {
-    // Phones show the rows as chips; the groups live in the sheet (below). Desktop shows Key, Time, Length and Mode inline.
+    // Phones show the rows as chips; the groups live in the sheet (below). Desktop shows Key, Time and Length inline once
+    // "More options" is open above difficulty 1 (which is scales and has none, R89); Mode is the Keep my score box now.
+    await setDifficulty(page, 2);
+    await page.getByTestId('more-options').click();
     await expectRadioGroups(page, 'Practice', 3);
   }
   await go(page, '#/settings/audio');
@@ -138,6 +141,9 @@ test('radio groups: one Tab stop, arrows, Home and End (onboarding, Practice, se
 test('radio groups in the phone setup sheet', async ({ page }, info) => {
   test.skip(!isPhone(info.project.name), 'the sheet is the phone layout');
   await onboardWithVisits(page, async () => undefined);
+  // Difficulty 1 is scales (R89): Key, Time signature and Length are chips from difficulty 2, behind "More options".
+  await setDifficulty(page, 2);
+  await page.getByTestId('more-options').click();
   for (const row of [/^Key:/, /^Time signature:/, /^Length:/]) {
     await page.getByRole('button', { name: row }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
@@ -218,7 +224,7 @@ test('the instrument dialog\'s radio group is one Tab stop with arrows, Home and
 
 type Sr = { __sr: { session: { current: { settings: Record<string, unknown> } | null; prepare(s: Record<string, unknown>): Promise<unknown> } } };
 
-test('the listen confirm focuses Keep it ranked and gives focus back to Listen first', async ({ page }) => {
+test('the listen confirm focuses Keep my score and gives focus back to Listen first', async ({ page }) => {
   await onboardWithVisits(page, async () => undefined);
   // Difficulty 1 is scales (R89), which have no cover: step up to a piece first.
   await setDifficulty(page, 2);
@@ -240,7 +246,7 @@ test('the listen confirm focuses Keep it ranked and gives focus back to Listen f
   await page.keyboard.press('Enter');
   const confirm = page.getByRole('dialog', { name: 'Listen first?' });
   await expect(confirm).toBeVisible();
-  await expect(confirm.getByRole('button', { name: 'Keep it ranked' })).toBeFocused();
+  await expect(confirm.getByRole('button', { name: 'Keep my score' })).toBeFocused();
   for (let i = 0; i < 8; i++) {
     await page.keyboard.press('Tab');
     expect(await confirm.evaluate((d) => d.contains(document.activeElement)), `Tab ${i} left the confirm for ${await focused(page)}`).toBe(true);

@@ -1025,10 +1025,15 @@ try {
   check(lbMs.every((v) => Math.abs(v - loopMs) <= 0.3), `measureLoopback is ${loopMs} +/- 0.3 ms`);
 
   // ---- (d) one synthetic try -------------------------------------------------------------------------------------------------
-  await click('Practice', 'the Practice mode', { scope: '[data-testid="screen-home"] [data-setup-row="mode"]', role: 'radio' });
+  // R90: Practice is the unticked "Keep my score" box (onboarding left it ticked: the timing check passed). Difficulty 1 is
+  // scales (R89), which have no cover and no piece, and this try reads a piece with a cover: step the difficulty to 2
+  // (the stepper is free in Practice), then Start, the one button at every difficulty.
+  await sync(`const box = document.querySelector('[data-testid="screen-home"] [data-setup-row="keep"] input[type=checkbox]'); if (box && box.checked) box.click(); return true;`);
+  await sleep(200);
+  await click('Increase Difficulty', 'the difficulty stepper', { scope: '[data-testid="screen-home"] [data-setup-slot="difficulty"]' });
   await sleep(200);
   await shot('home-practice');
-  await click('Start practice', 'Start practice', { prefix: true });
+  await click('Start', 'Start', { prefix: true });
   await waitFor(testid('scan-cover'), 'the cover', 30000);
   await shot('cover');
   await click('Show the music', 'Show the music', { prefix: true });

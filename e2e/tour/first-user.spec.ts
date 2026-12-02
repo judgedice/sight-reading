@@ -102,15 +102,15 @@ test('first-time user: three takes on three instruments, results, tips, history,
     await card.click();
     await page.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(card).toHaveCount(0);
-    // No measured calibration (R79): Ranked is blocked, so Home says Practice; the cover must say the same.
-    const ranked = home.locator('[data-setup-row="mode"]').getByRole('radio', { name: 'Ranked' });
-    await expect(ranked).toHaveAttribute('aria-disabled', 'true');
-    // A ranked request cannot be made: the radio is blocked (it stays focusable, a click does nothing).
-    if (t.mode === 'ranked') await ranked.click({ force: true });
+    // No measured calibration (R79): a kept score is blocked, so Home says Practice; the cover must say the same.
+    const keep = home.getByRole('checkbox', { name: 'Keep my score' });
+    await expect(keep).toHaveAttribute('aria-disabled', 'true');
+    // A kept score cannot be asked for: the box is unavailable (it stays focusable, a click does nothing).
+    if (t.mode === 'ranked') await keep.click({ force: true });
     else await chooseMode(page, t.mode);
     const level = await pickDifficulty(page, rnd);
     await expect(home.getByTestId('mode-pill').first()).toHaveAttribute('data-mode', 'practice');
-    await expect(page.getByRole('button', { name: /^Start practice/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Start$/ })).toBeVisible();
     await check(`home before take ${i + 1}`);
     await page.getByRole('button', { name: /^Start$/ }).click();
     const cover = page.getByTestId('scan-cover');

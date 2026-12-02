@@ -307,6 +307,22 @@ describe('DifficultyControl', () => {
   });
 });
 
+describe('DifficultyControl statement (R89)', () => {
+  it('replaces the description, the few-pieces tag and the relation note, in both the stepper and the read-only row', () => {
+    current = mount(<DifficultyControl row={difficultyRow(false)} onChange={() => undefined} statement="Scales: the simplest place to start" />);
+    expect($('.su-diff-desc').textContent).toBe('Scales: the simplest place to start');
+    expect(document.body.textContent).not.toContain('One above your difficulty');
+    expect(document.body.textContent).not.toContain('Adds eighths');
+    expect($$('.su-few')).toHaveLength(0);
+    expect($$('.ui-stepper')).toHaveLength(1);
+    current.render(<DifficultyControl row={difficultyRow(true)} onChange={() => undefined} statement="Scales: the simplest place to start" />);
+    expect($('.su-diff-desc').textContent).toBe('Scales: the simplest place to start');
+    expect($$('.ui-stepper')).toHaveLength(0);
+    // The read-only row stays plain with the statement: no line about why the difficulty is fixed.
+    expect(document.body.textContent).not.toContain('Tries that keep your score are at your difficulty');
+  });
+});
+
 describe('ModePill (R79)', () => {
   it('Ranked is solid brass, Practice dashed; the accessible name is the visible text', () => {
     current = mount(<ModePill mode="ranked" />);

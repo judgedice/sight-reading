@@ -67,11 +67,11 @@ test('the popover text is the catalogue text, and the button has a native title'
   );
 });
 
-test('the listen confirm focuses Keep it ranked; Escape and a scrim tap keep it ranked', async ({ page }) => {
+test('the listen confirm focuses Keep my score; Escape and a scrim tap keep it ranked', async ({ page }) => {
   await open(page, 'kind=voice&confirm=1');
   const dialog = page.getByRole('dialog', { name: 'Listen first?' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Keep it ranked' })).toBeFocused();
+  await expect(dialog.getByRole('button', { name: 'Keep my score' })).toBeFocused();
   await expect(dialog).toContainText('0:18 left');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
@@ -84,7 +84,7 @@ test('on a phone the confirm is a sheet: a scrim tap and a swipe down keep it ra
   await open(page, 'kind=voice&confirm=1', PHONE);
   const sheet = page.getByRole('dialog', { name: 'Listen first?' });
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByRole('button', { name: 'Keep it ranked' })).toBeFocused();
+  await expect(sheet.getByRole('button', { name: 'Keep my score' })).toBeFocused();
   await expect(sheet.locator('.ui-icon-button')).toBeHidden();
   await page.waitForTimeout(600); // the sheet slides in
   const box = (await page.locator('[data-testid=sheet-grabber]').boundingBox())!;
