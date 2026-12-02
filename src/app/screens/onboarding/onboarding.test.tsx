@@ -319,7 +319,7 @@ describe('OnboardingScreen', () => {
     // Timing.
     expect($('[data-testid="ob-sound"]').getAttribute('data-stage')).toBe('timing');
     expect($('[data-stage="hear"]').getAttribute('data-status')).toBe('done');
-    expect(text()).toContain('Sound comes from');
+    expect(text()).toContain('Sound comes out of');
     expect(text()).toContain('Skipped, your tries are practice until you run it.');
     await press('Skip for now');
     // Step 3: Ready.
@@ -345,10 +345,10 @@ describe('OnboardingScreen', () => {
     await press('Next: sound check');
     await press('Allow microphone');
     await press('Skip this check');
-    await press('Start timing check');
-    expect(text()).toContain('Measured:');
+    await press('Start calibration');
+    expect(text()).toContain('Delay measured:');
     await press('Next');
-    expect($('[data-row="timing"]').textContent).toMatch(/Measured, \d+ ms/);
+    expect($('[data-row="timing"]').textContent).toMatch(/Delay measured, \d+ ms/);
     expect($('[data-row="hear"]').textContent).toContain('Skipped');
     expect($('[data-testid="ob-ready-mode"] [data-testid="mode-pill"]').getAttribute('data-mode')).toBe('ranked');
     await press('Go to Home');
@@ -413,7 +413,7 @@ describe('OnboardingScreen', () => {
     await press('Allow microphone');
     await press('Skip this check');
     expect(names()).not.toContain('Skip for now');
-    expect(names()).toContain('Start timing check');
+    expect(names()).toContain('Start calibration');
   });
 
   it('without the match engine the stage list has no Hear you and the microphone opens Timing', async () => {

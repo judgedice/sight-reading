@@ -115,3 +115,69 @@ export async function pagePlan(page: Page): Promise<PagePlan> {
     return { instrumentId: p.inst.id, bpm: p.bpm, beatsPerBar: p.beatsPerBar, endSec: p.endSec, expected: p.expected } as PagePlan;
   });
 }
+
+/**
+ * Stores a measured timing check for the route the page would use, the way a passed check does, then reloads Home
+ * (R90: "Timing calibrated"). The test clock runs with RTL 0, so this is only for the specs that look at the
+ * calibrated look or at "Keep my score" being allowed.
+ */
+export async function storeCalibration(page: Page, roundTripMs = 95): Promise<void> {
+  await page.evaluate(async (ms) => {
+    const sr = (window as unknown as { __sr: { session: { ensureAudio(): Promise<{ routeKey: string; outputMode: string }> } } }).__sr;
+    const route = await sr.session.ensureAudio();
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open('srt');
+      req.onsuccess = () => {
+        const tx = req.result.transaction('calibrations', 'readwrite');
+        tx.objectStore('calibrations').put({
+          routeKey: route.routeKey, platform: 'web', outputMode: route.outputMode, method: 'loopback', roundTripMs: ms, spreadMs: 1, clicksDetected: 10,
+          clickLeakDb: -30, noiseFloorDb: -70, templates: {}, sanityToneCents: 1, aecSuspected: false, clockRateError: null, measuredAt: new Date().toISOString(), stale: false,
+        });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }, roundTripMs);
+  await page.reload();
+  await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 30_000 });
+}
+
+/**
+ * Raises the player's difficulty (the profile's level for the chosen instrument and Home's saved difficulty), the way
+ * accepting a move-up offer does, then reloads. Difficulty 1 is scales (R89), so the specs that need a piece raise it.
+ */
+export async function raiseDifficulty(page: Page, level: number): Promise<void> {
+  await page.evaluate(async (to) => {
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open('srt');
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(['profile', 'kv'], 'readwrite');
+        const profiles = tx.objectStore('profile');
+        const all = profiles.getAll();
+        all.onsuccess = () => {
+          for (const p of all.result as { id: string; activeInstrumentId: string; instruments: Record<string, { level: number }> }[]) {
+            const inst = p.instruments[p.activeInstrumentId];
+            if (inst) inst.level = to;
+            profiles.put(p);
+          }
+        };
+        const kv = tx.objectStore('kv');
+        const cur = kv.get('settings');
+        cur.onsuccess = () => {
+          const s = cur.result as { practice: { level: number | 'random' } } | undefined;
+          if (s) {
+            s.practice.level = to;
+            kv.put(s, 'settings');
+          }
+        };
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }, level);
+  await page.reload();
+  await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 30_000 });
+}

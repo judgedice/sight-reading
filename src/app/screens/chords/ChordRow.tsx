@@ -1,4 +1,4 @@
-import { fingerText, fretText, toChordDiagram, type Voicing } from '../../../guitar/index.ts';
+import { fingerText, fretText, outerNotes, toChordDiagram, type Voicing } from '../../../guitar/index.ts';
 import { chordsCopy } from '../../../ui/copy/chords.ts';
 import { Button } from '../../../ui/components/form/Button.tsx';
 import type { ChordPlayer, PlayState } from './chord-player.ts';
@@ -32,6 +32,7 @@ export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate,
   const n = row.number;
   const mine = v ? { key: row.chord.id, voicing: v } : null;
   const sounding = mine !== null && playState.key === mine.key;
+  const ends = v ? outerNotes(v) : null;
   return (
     <li
       className="ch-row"
@@ -61,6 +62,11 @@ export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate,
                 {fretText(v)}
               </span>
               <span className="ch-meta">{chordsCopy('chords.row.fingers', { fingers: fingerText(v) })}</span>
+              {ends ? (
+                <span className="ch-meta" data-testid="chord-ends">
+                  {chordsCopy('chords.row.ends', ends)}
+                </span>
+              ) : null}
             </div>
             {mine ? <PlayButton player={player} state={playState} item={mine} label={chordsCopy('chords.play.chord', { n, name: row.spoken })} /> : null}
             {mine ? <VideoButton itemKey={mine.key} voicing={v} parsed={row.parsed} label={chordsCopy('chords.video.buttonLabel', { n, name: row.spoken })} /> : null}

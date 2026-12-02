@@ -1,7 +1,7 @@
 {
   "$schema": "../schemas/scales.schema.json",
   "configVersion": "scales-1.0.0",
-  "_source": "PLAN ruling 68 (scales are generated drill material, never excerpts); 02 §1.4 (tiers); 02 §2.3 (difficulty 1: quarters and halves, 4/4)",
+  "_source": "PLAN ruling 68 (scales are generated drill material, never excerpts); 02 §1.4 (tiers); 02 §2.3 (difficulty 1: quarters and halves, 4/4); R89 (difficulty 1 is scales: every launch instrument has a set, and the default tempo 68 is the middle of difficulty 1's 60 to 76, so a kept try counts towards the level window)",
   "level": 1,
   "rhythm": {
     "_source": "02 §2.3 difficulty 1 cells: quarter notes, the last note held (a half or a whole) so the scale lands",
@@ -36,13 +36,134 @@
       "instrumentId": "voice-baritone",
       "span": ["A2", "D4"],
       "scales": [
-        { "id": "five-note-c", "pattern": "five-note", "tonic": "C3", "mode": "major", "bpm": 66 },
-        { "id": "five-note-d", "pattern": "five-note", "tonic": "D3", "mode": "major", "bpm": 66 },
-        { "id": "five-note-bb", "pattern": "five-note", "tonic": "Bb2", "mode": "major", "bpm": 66 },
-        { "id": "octave-c", "pattern": "octave", "tonic": "C3", "mode": "major", "bpm": 66 },
-        { "id": "octave-bb", "pattern": "octave", "tonic": "Bb2", "mode": "major", "bpm": 66 },
+        { "id": "five-note-c", "pattern": "five-note", "tonic": "C3", "mode": "major", "bpm": 68 },
+        { "id": "five-note-d", "pattern": "five-note", "tonic": "D3", "mode": "major", "bpm": 68 },
+        { "id": "five-note-bb", "pattern": "five-note", "tonic": "Bb2", "mode": "major", "bpm": 68 },
+        { "id": "octave-c", "pattern": "octave", "tonic": "C3", "mode": "major", "bpm": 68 },
+        { "id": "octave-bb", "pattern": "octave", "tonic": "Bb2", "mode": "major", "bpm": 68 },
         { "id": "arpeggio-c", "pattern": "arpeggio", "tonic": "C3", "mode": "major", "bpm": 60 },
         { "id": "octave-a-minor", "pattern": "octave", "tonic": "A2", "mode": "minor", "bpm": 60 }
+      ]
+    },
+    {
+      "_source": "R89: written range is the instrument's tier B (02 §1.4), a difficulty 1 start. Only C, G and F major (difficulty 1 allows one accidental, levels.json). The first five-note scale sits inside tier A, the difficulty 1 band.",
+      "instrumentId": "voice-soprano",
+      "span": ["C4", "E5"],
+      "scales": [
+        { "id": "five-note-f", "pattern": "five-note", "tonic": "F4", "mode": "major", "bpm": 68 },
+        { "id": "octave-c", "pattern": "octave", "tonic": "C4", "mode": "major", "bpm": 68 },
+        { "id": "five-note-g", "pattern": "five-note", "tonic": "G4", "mode": "major", "bpm": 68 }
+      ]
+    },
+    {
+      "_source": "R89: written range is the instrument's tier B (02 §1.4), a difficulty 1 start. Only C, G and F major (difficulty 1 allows one accidental, levels.json). The first five-note scale sits inside tier A, the difficulty 1 band.",
+      "instrumentId": "voice-mezzo",
+      "span": ["B3", "D5"],
+      "scales": [
+        { "id": "five-note-c", "pattern": "five-note", "tonic": "C4", "mode": "major", "bpm": 68 },
+        { "id": "octave-c", "pattern": "octave", "tonic": "C4", "mode": "major", "bpm": 68 },
+        { "id": "five-note-f", "pattern": "five-note", "tonic": "F4", "mode": "major", "bpm": 68 }
+      ]
+    },
+    {
+      "_source": "R89: written range is the instrument's tier B (02 §1.4), a difficulty 1 start. Only C, G and F major (difficulty 1 allows one accidental, levels.json). The first five-note scale sits inside tier A, the difficulty 1 band.",
+      "instrumentId": "voice-alto",
+      "span": ["G3", "C5"],
+      "scales": [
+        { "id": "five-note-c", "pattern": "five-note", "tonic": "C4", "mode": "major", "bpm": 68 },
+        { "id": "octave-c", "pattern": "octave", "tonic": "C4", "mode": "major", "bpm": 68 }
+      ]
+    },
+    {
+      "_source": "R89: written range is the instrument's tier B (02 §1.4), a difficulty 1 start. Only C, G and F major (difficulty 1 allows one accidental, levels.json). The first five-note scale sits inside tier A, the difficulty 1 band.",
+      "instrumentId": "voice-tenor",
+      "span": ["C4", "E5"],
+      "scales": [
+        { "id": "five-note-f", "pattern": "five-note", "tonic": "F4", "mode": "major", "bpm": 68 },
+        { "id": "octave-c", "pattern": "octave", "tonic": "C4", "mode": "major", "bpm": 68 },
+        { "id": "five-note-g", "pattern": "five-note", "tonic": "G4", "mode": "major", "bpm": 68 }
+      ]
+    },
+    {
+      "_source": "R89: written range is the instrument's tier B (02 §1.4), a difficulty 1 start. Only C, G and F major (difficulty 1 allows one accidental, levels.json). The first five-note scale sits inside tier A, the difficulty 1 band.",
+      "instrumentId": "voice-bass",
+      "span": ["G2", "C4"],
+      "scales": [
+        { "id": "five-note-c", "pattern": "five-note", "tonic": "C3", "mode": "major", "bpm": 68 },
+        { "id": "octave-c", "pattern": "octave", "tonic": "C3", "mode": "major", "bpm": 68 }
+      ]
+    },
+    {
+      "_source": "R89: written range is the instrument's tier B (02 §1.4), a difficulty 1 start. Only C, G and F major (difficulty 1 allows one accidental, levels.json). The first five-note scale sits inside tier A, the difficulty 1 band.",
+      "instrumentId": "flute",
+      "span": ["D4", "G5"],
+      "scales": [
+        { "id": "five-note-g", "pattern": "five-note", "tonic": "G4", "mode": "major", "bpm": 68 },
+        { "id": "octave-f", "pattern": "octave", "tonic": "F4", "mode": "major", "bpm": 68 },
+        { "id": "five-note-f", "pattern": "five-note", "tonic": "F4", "mode": "major", "bpm": 68 }
+      ]
+    },
+    {
+      "_source": "R89: written range is the instrument's tier B (02 §1.4), a difficulty 1 start. Only C, G and F major (difficulty 1 allows one accidental, levels.json). The first five-note scale sits inside tier A, the difficulty 1 band.",
+      "instrumentId": "clarinet-bb",
+      "span": ["E3", "D5"],
+      "scales": [
+        { "id": "five-note-c", "pattern": "five-note", "tonic": "C4", "mode": "major", "bpm": 68 },
+        { "id": "octave-c", "pattern": "octave", "tonic": "C4", "mode": "major", "bpm": 68 },
+        { "id": "five-note-g", "pattern": "five-note", "tonic": "G3", "mode": "major", "bpm": 68 },
+        { "id": "octave-g", "pattern": "octave", "tonic": "G3", "mode": "major", "bpm": 68 }
+      ]
+    },
+    {
+      "_source": "R89: written range is the instrument's tier B (02 §1.4), a difficulty 1 start. Only C, G and F major (difficulty 1 allows one accidental, levels.json). The first five-note scale sits inside tier A, the difficulty 1 band.",
+      "instrumentId": "sax-alto",
+      "span": ["C4", "F5"],
+      "scales": [
+        { "id": "five-note-f", "pattern": "five-note", "tonic": "F4", "mode": "major", "bpm": 68 },
+        { "id": "octave-c", "pattern": "octave", "tonic": "C4", "mode": "major", "bpm": 68 },
+        { "id": "five-note-g", "pattern": "five-note", "tonic": "G4", "mode": "major", "bpm": 68 }
+      ]
+    },
+    {
+      "_source": "R89: written range is the instrument's tier B (02 §1.4), a difficulty 1 start. Only C, G and F major (difficulty 1 allows one accidental, levels.json). The first five-note scale sits inside tier A, the difficulty 1 band.",
+      "instrumentId": "trumpet-bb",
+      "span": ["Bb3", "D5"],
+      "scales": [
+        { "id": "five-note-c", "pattern": "five-note", "tonic": "C4", "mode": "major", "bpm": 68 },
+        { "id": "octave-c", "pattern": "octave", "tonic": "C4", "mode": "major", "bpm": 68 },
+        { "id": "five-note-f", "pattern": "five-note", "tonic": "F4", "mode": "major", "bpm": 68 }
+      ]
+    },
+    {
+      "_source": "R89: written range is the instrument's tier B (02 §1.4), a difficulty 1 start. Only C, G and F major (difficulty 1 allows one accidental, levels.json). The first five-note scale sits inside tier A, the difficulty 1 band.",
+      "instrumentId": "violin",
+      "span": ["G3", "B5"],
+      "scales": [
+        { "id": "five-note-c", "pattern": "five-note", "tonic": "C5", "mode": "major", "bpm": 68 },
+        { "id": "octave-c", "pattern": "octave", "tonic": "C4", "mode": "major", "bpm": 68 },
+        { "id": "five-note-g", "pattern": "five-note", "tonic": "G4", "mode": "major", "bpm": 68 },
+        { "id": "octave-g", "pattern": "octave", "tonic": "G4", "mode": "major", "bpm": 68 }
+      ]
+    },
+    {
+      "_source": "R89: written range is the instrument's tier B (02 §1.4), a difficulty 1 start. Only C, G and F major (difficulty 1 allows one accidental, levels.json). The first five-note scale sits inside tier A, the difficulty 1 band.",
+      "instrumentId": "cello",
+      "span": ["E2", "D4"],
+      "scales": [
+        { "id": "five-note-c", "pattern": "five-note", "tonic": "C3", "mode": "major", "bpm": 68 },
+        { "id": "octave-c", "pattern": "octave", "tonic": "C3", "mode": "major", "bpm": 68 },
+        { "id": "five-note-f", "pattern": "five-note", "tonic": "F3", "mode": "major", "bpm": 68 },
+        { "id": "octave-f", "pattern": "octave", "tonic": "F2", "mode": "major", "bpm": 68 }
+      ]
+    },
+    {
+      "_source": "R89: written range is the instrument's tier B (02 §1.4), a difficulty 1 start. Only C, G and F major (difficulty 1 allows one accidental, levels.json). The first five-note scale sits inside tier A, the difficulty 1 band.",
+      "instrumentId": "piano-rh",
+      "span": ["G3", "D5"],
+      "scales": [
+        { "id": "five-note-c", "pattern": "five-note", "tonic": "C4", "mode": "major", "bpm": 68 },
+        { "id": "octave-c", "pattern": "octave", "tonic": "C4", "mode": "major", "bpm": 68 },
+        { "id": "five-note-f", "pattern": "five-note", "tonic": "F4", "mode": "major", "bpm": 68 }
       ]
     }
   ]

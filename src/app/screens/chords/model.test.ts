@@ -49,6 +49,15 @@ describe('plan, pins and rows', () => {
     expect(rowName(rows[5]!, t)).toBe('boxNoBar:6:B flat 7:');
   });
 
+  it('gives a chord that comes back later the shape it had before', () => {
+    const { rows } = buildPlan(typedChart('Eø A7 | C-7 F7 | F-7 B♭7 | D♭7sus D7alt | E♭Δ A♭sus | B♭Δ | Eø A7 | D-7 | B♭-7 E♭7 | FΔ | Eø A7 | Aø D7alt | G7alt | C-7 | A♭7 | B♭° B♭Δ | Eø A7alt | Dø G7alt | C-7 F7 | B♭Δ'));
+    const f7 = rows.filter((r) => r.display === 'F7').map((r) => r.step!.voicing!.id);
+    expect(f7).toEqual(['x-6-7-5-6-x', 'x-6-7-5-6-x']);
+    const shapes = new Set(rows.map((r) => `${r.display} ${r.step!.voicing!.id}`));
+    expect(shapes.size).toBe(new Set(rows.map((r) => r.display)).size);
+    expect(rows.every((r) => !r.pinned)).toBe(true);
+  });
+
   it('names a chord with its bar when the bar is known', () => {
     const doc = typedChart('Cm7 | F7 | Bb7 | Ebmaj7');
     const { rows } = buildPlan(doc);

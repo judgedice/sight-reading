@@ -469,3 +469,75 @@
 .cal-fail-stage {
   font-weight: 600;
 }
+
+/* The two plain rows: where sound comes out and where it comes in (a name, not a choice: nothing applies an input choice). */
+.cal-io {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.cal-io-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+
+@media (min-width: 40rem) {
+  .cal-io-row {
+    grid-template-columns: 11rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+  }
+}
+
+.cal-io-row dt,
+.cal-io-row dd {
+  margin: 0;
+}
+
+.cal-io-mic {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 2.5rem;
+  color: var(--text);
+}
+
+.cal-io-mic span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.cal-stay,
+.cal-why {
+  margin: 0;
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  color: var(--text-muted);
+}
+
+.cal-audibility {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* A native phase has no mark per click (the engine reports it whole): the step's number pulses while it plays, and is a static highlight under reduced motion. */
+.cal-stage-row[data-step-level='true'][data-status='now'] .cal-stage-num {
+  animation: cal-pulse var(--dur-slow) var(--ease-in-out) infinite alternate;
+}
+
+.cal-stage-row[data-status='skipped'] .cal-stage-name b,
+.cal-stage-row[data-status='skipped'] .cal-stage-num {
+  color: var(--text-muted);
+}
+
+/* The step playing now is highlighted by a wash, its number and its "Now", so it never reads by colour alone. */
+.cal-stage-row[data-status='now'] {
+  margin: calc(-1 * var(--space-2));
+  padding: var(--space-2);
+  border-radius: var(--radius-m);
+  background: var(--brass-wash);
+}

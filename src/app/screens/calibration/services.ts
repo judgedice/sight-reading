@@ -10,8 +10,13 @@ import { createContext, useContext } from 'react';
 import type { PlatformCapabilities } from '../../../core/platform.ts';
 import type { AudioRouteInfo, Calibration, ClickTimbre, OutputMode } from '../../../core/types.ts';
 
-/** `CalibrationStageId`: the audible stages, in the order they can play. */
-export type CalStageId = 'timing' | 'template' | 'pitch' | 'count-in' | 'play-along';
+/**
+ * `CalibrationStageId` plus the two native-only phases: the audible stages, in the order they can play. `quick` is the
+ * native engine's 8-click loopback pre-check before the run and `confirm` its 8-click cross-check after it
+ * (`src/platform/native/calibration.ts`); both play clicks, so both are named steps on screen. Absent from the plan on
+ * the web.
+ */
+export type CalStageId = 'quick' | 'timing' | 'template' | 'pitch' | 'count-in' | 'confirm' | 'play-along';
 
 /** `CalibrationPlan`: what a run on an output will play, from config. */
 export interface CalPlan {
@@ -86,6 +91,12 @@ export interface CalibrationServices {
   setPrefs(p: Partial<AudioPrefs>): Promise<void>;
   /** Input devices to list; may be empty before the microphone is allowed. */
   inputDevices(): Promise<{ id: string; label: string }[]>;
+  /**
+   * The name of the microphone the app listens with, when the platform reports one (a browser after the microphone was
+   * allowed); null when it does not. Read-only: nothing applies a chosen input device (`AudioPrefs.inputDeviceId` is
+   * stored but no backend reads it), so the calibration screen shows the name and offers no choice.
+   */
+  inputName?(): Promise<string | null>;
   /** Call synchronously from the Start click (01 section 7.1, 05 W1). Resolves with the route after the permission prompt. */
   unlock(): Promise<AudioRouteInfo>;
   /** Speakers: timing clicks, template clicks, tone, then the audio check's one-bar count-in. */
@@ -96,8 +107,9 @@ export interface CalibrationServices {
   /** Offers the diagnostics text as a download. */
   exportDiagnostics(json: string): void;
   /**
-   * "Hear the click" (05 §8.4, designer's note 12): one bar of the chosen metronome sound at ♩ = 90. Before Start and
-   * on the result only, never while listening. Call from the click.
+   * "Hear the click" (05 §8.4, designer's note 12): one bar of the chosen metronome sound at ♩ = 90. Offered on the
+   * result only, beside the question it helps to answer; never on the first screen and never while measuring. Call from
+   * the click.
    */
   hearClick?(): Promise<void>;
   /** Stops the click preview at once (Start, leaving the screen). */

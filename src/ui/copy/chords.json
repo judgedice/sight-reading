@@ -101,6 +101,7 @@
   "chords.row.useShapeLabel": "Use this shape: {frets}, for chord {n}, {name}",
   "chords.row.noAlternatives": "There are no other shapes for this chord.",
   "chords.row.fingers": "fingers {fingers}",
+  "chords.row.ends": "{low} on the bottom, {high} on top",
   "chords.row.pinnedAnnounce": "Chord {n} now uses shape {frets}. The other chords were planned again around it.",
   "chords.row.unpinnedAnnounce": "Chord {n} is planned with the others again.",
   "chords.add.chord": "Add a chord",

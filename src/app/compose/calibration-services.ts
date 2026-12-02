@@ -21,8 +21,9 @@ import {
   type LoopbackRun,
   type SelfTestResult,
 } from '../../calibration/index.ts';
-import type { NativeCalibration, PendingLatency } from '../../platform/native/calibration.ts';
-import type { CalibrationServices, SelfTestItemId, SelfTestOutcome } from '../screens/calibration/services.ts';
+import type { NativeCalibration, NativePhaseProgress, PendingLatency } from '../../platform/native/calibration.ts';
+import { normalizeInputLabel } from '../../platform/shared/audio/route.ts';
+import type { CalibrationServices, CalPlan, SelfTestItemId, SelfTestOutcome } from '../screens/calibration/services.ts';
 import type { Readable } from '../screens/home/services.ts';
 import { KV_CAL_LAST_FAILURE, type CalFailure } from './calibration-status.ts';
 
@@ -55,6 +56,24 @@ export interface CalibrationServicesDeps {
    * where nothing here changes.
    */
   native?: NativeCalibration | null;
+}
+
+/**
+ * Clicks and about how long the engine's loopback plays (`NATIVE_LOOPBACK_CLICKS` in platform/native/calibration.ts,
+ * which this file imports only as a type so the web chunk does not carry it; a test pins the two together).
+ */
+export const NATIVE_PHASE_CLICKS = 8;
+const NATIVE_PHASE_SEC = 2;
+
+/**
+ * The plan the screen lists. On the web it is `calibrationPlan` as is. On native a speaker run adds the engine's two
+ * loopback phases, each a named step, so every sound the run makes has a step on screen: the pre-check before the
+ * timing clicks and the cross-check after the count-in (PLAN R86; `NativeCalibration`).
+ */
+export function withNativePhases(plan: CalPlan, mode: AppSettings['practice']['outputMode'], native: boolean): CalPlan {
+  if (!native || mode !== 'speakers') return plan;
+  const phase = (id: 'quick' | 'confirm'): CalPlan['stages'][number] => ({ id, sounds: NATIVE_PHASE_CLICKS, accented: 0 });
+  return { ...plan, stages: [phase('quick'), ...plan.stages, phase('confirm')], seconds: plan.seconds + 2 * NATIVE_PHASE_SEC };
 }
 
 /** Copy key (and its placeholder values) that explains a failed run; the status popover shows it. */
@@ -182,7 +201,8 @@ export function createCalibrationServices(d: CalibrationServicesDeps): Calibrati
     const clock = await clockRate();
     pendingLatency = null;
     const progress: CalibrationProgress = { onStage: o.onStage, onSound: o.onSound };
-    const profile = d.native ? await d.native.chooseProfile() : null;
+    const phases: NativePhaseProgress = { onPhase: (phase) => o.onStage(phase) };
+    const profile = d.native ? await d.native.chooseProfile(phases) : null;
     const run = await runLoopbackCalibration(deps, {
       route: r,
       timbre: d.settings.get().practice.clickTimbre,
@@ -194,7 +214,7 @@ export function createCalibrationServices(d: CalibrationServicesDeps): Calibrati
     const lb = run.loopback;
     if (!lb.accepted || !run.calibration) await failed('loopback', lb.failure, lb.clicksFound, lb.clicksScheduled);
     const checked = await checks(r, clock, run, progress);
-    if (d.native && run.calibration) pendingLatency = await d.native.describe(run.calibration, profile?.profile ?? 'standard');
+    if (d.native && run.calibration) pendingLatency = await d.native.describe(run.calibration, profile?.profile ?? 'standard', phases);
     return {
       accepted: lb.accepted,
       failure: lb.failure,
@@ -233,7 +253,7 @@ export function createCalibrationServices(d: CalibrationServicesDeps): Calibrati
   return {
     capabilities: d.capabilities,
     maxRtlMs: d.configs.grading.ranked.maxRtlMs,
-    plan: (mode) => calibrationPlan(budget, mode),
+    plan: (mode) => withNativePhases(calibrationPlan(budget, mode), mode, d.native != null),
     clickSound: () => d.settings.get().practice.clickTimbre,
     prefs: () => ({ outputMode: d.settings.get().practice.outputMode, inputDeviceId: d.settings.get().audio.inputDeviceId }),
     async setPrefs(p) {
@@ -247,6 +267,16 @@ export function createCalibrationServices(d: CalibrationServicesDeps): Calibrati
       d.saveSettings(next);
     },
     inputDevices: () => d.inputDevices(),
+    async inputName() {
+      try {
+        const all = await d.inputDevices();
+        const device = all.find((x) => x.id === 'default') ?? all[0];
+        // A browser that has not been allowed the microphone gives no label, and the list falls back to the id.
+        return device && device.label !== '' && device.label !== device.id ? normalizeInputLabel(device.label) : null;
+      } catch {
+        return null;
+      }
+    },
     unlock() {
       d.audio.setOutputMode?.(d.settings.get().practice.outputMode);
       d.audio.setInputEnabled?.(true);

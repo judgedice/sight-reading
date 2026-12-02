@@ -23,6 +23,23 @@ export const nativeLatencyKey = (routeKey: string): string => `${KV_NATIVE_LATEN
 
 export type NativeCalProfile = 'native-short' | 'standard';
 
+/**
+ * The two phases of the native service that make sound: `quick` is the pre-check (rule 3) before the run and `confirm`
+ * the cross-check (rule 5) after it. Each plays `NATIVE_LOOPBACK_CLICKS` clicks through the engine's own loopback.
+ */
+export type NativeCalPhase = 'quick' | 'confirm';
+/** Clicks the engine's loopback plays (`NativeAudioBackend.measureLoopback`). */
+export const NATIVE_LOOPBACK_CLICKS = 8;
+
+/**
+ * What the screen shows while a native phase plays (presentation only; nothing here changes what is played or measured).
+ * `onPhase` is called before the phase's first click is scheduled. The engine schedules and reports its clicks as a
+ * whole, so there is no per-click time: the screen highlights the step for as long as the phase lasts.
+ */
+export interface NativePhaseProgress {
+  onPhase?(phase: NativeCalPhase): void;
+}
+
 /** What `native:latency:<routeKey>` holds (JSON). */
 export interface NativeLatencyRecord {
   /** The engine's reported round trip (output plus input), ms; null when it could not say (trust C, or a missing part). */
@@ -104,10 +121,22 @@ export class NativeCalibration {
 
   constructor(private readonly d: NativeCalibrationDeps) {}
 
+  /**
+   * Every phase that made sound since the page loaded, in order (`window.__sr.native.phases`, for the end-to-end harness:
+   * each must have shown as a highlighted step on screen).
+   */
+  readonly phases: NativeCalPhase[] = [];
+
+  private enter(phase: NativeCalPhase, p: NativePhaseProgress | undefined): void {
+    this.phases.push(phase);
+    p?.onPhase?.(phase);
+  }
+
   /** Rule 3: on speakers, the engine's loopback first; the short profile only when it passes. Never throws. */
-  async chooseProfile(): Promise<ChosenProfile> {
+  async chooseProfile(progress?: NativePhaseProgress): Promise<ChosenProfile> {
     if (this.precheckDisabled) return { profile: 'standard' };
     try {
+      this.enter('quick', progress);
       return precheckPasses(await this.d.audio.measureLoopback()) ? { profile: 'native-short', gapSec: NATIVE_SHORT_GAP_SEC } : { profile: 'standard' };
     } catch {
       return { profile: 'standard' };
@@ -118,11 +147,12 @@ export class NativeCalibration {
    * The record for an accepted calibration. Loopback runs are cross-checked against the engine's own measurement
    * (the calibration stays whatever it says); a failing cross-check measurement is ignored. Never throws.
    */
-  async describe(c: Calibration, profile: NativeCalProfile): Promise<PendingLatency> {
+  async describe(c: Calibration, profile: NativeCalProfile, progress?: NativePhaseProgress): Promise<PendingLatency> {
     const report = this.d.audio.latencyReport();
     const record: NativeLatencyRecord = { predictedMs: predictedMsOf(report), measuredMs: c.roundTripMs, trust: report?.trust ?? 'C', at: c.measuredAt, profile };
     if (c.method === 'loopback') {
       try {
+        this.enter('confirm', progress);
         const e = await this.d.audio.measureLoopback();
         if (e.roundTripMs !== null && Math.abs(e.roundTripMs - c.roundTripMs) > CROSS_CHECK_MS) record.crossCheckMs = e.roundTripMs - c.roundTripMs;
       } catch {

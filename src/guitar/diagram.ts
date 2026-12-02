@@ -54,6 +54,22 @@ export function fingerText(voicing: Voicing): string {
   return voicing.fingers.map((f, s) => (f !== null ? String(f) : voicing.frets[s] === 0 ? '0' : '-')).join(' ');
 }
 
+/**
+ * The lowest and the highest sounding note of a shape, spelled for its chord with real accidentals ("E♭", "F"). Two
+ * shapes of one chord differ most audibly in these two notes, so a screen can say which is which.
+ */
+export function outerNotes(voicing: Voicing): { low: string; high: string } | null {
+  if (voicing.notes.length === 0) return null;
+  let low = voicing.notes[0]!;
+  let high = low;
+  for (const n of voicing.notes) {
+    if (n.midi < low.midi) low = n;
+    if (n.midi > high.midi) high = n;
+  }
+  const spell = (name: string): string => name.charAt(0) + name.slice(1).replace(/b/g, '♭').replace(/#/g, '♯');
+  return { low: spell(low.name), high: spell(high.name) };
+}
+
 /** One line of text for a voicing: frets, fingers, the chord in words, the family, the barre if any and the position. */
 export function describeVoicing(voicing: Voicing, chord: ParsedChord): string {
   const parts = [fretText(voicing), `fingers ${fingerText(voicing)}`, spokenChordName(chord), FAMILY_WORDS[voicing.family]];

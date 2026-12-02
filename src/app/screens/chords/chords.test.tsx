@@ -216,6 +216,20 @@ describe('chart', () => {
     expect([...document.querySelectorAll('[data-testid=chord-symbol]')].map((e) => e.textContent)).toEqual(['Eø', 'A7', 'C-7', 'F7']);
   });
 
+  it('says in words which note is on the bottom and on top, and plays a chord that comes back with the shape it had', async () => {
+    const { svc, charts } = setup();
+    await seedChart(charts, 'Cm7 F7 | Bbmaj7 | Bbm7 Eb7 | Fmaj7 | Cm7 F7');
+    await render(svc, <ChartScreen id="c1" />);
+    const rows = [...document.querySelectorAll('[data-testid=chord-row]')];
+    const text = (i: number, id: string): string => rows[i]!.querySelector(`[data-testid=${id}]`)!.textContent!;
+    expect(rows).toHaveLength(8);
+    for (let i = 0; i < rows.length; i++) expect(text(i, 'chord-ends')).toMatch(/^[A-G][♭♯]? on the bottom, [A-G][♭♯]? on top$/);
+    expect(text(7, 'chord-symbol')).toBe('F7');
+    expect(text(7, 'chord-frets')).toBe(text(1, 'chord-frets'));
+    expect(text(7, 'chord-ends')).toBe(text(1, 'chord-ends'));
+    expect(text(6, 'chord-frets')).toBe(text(0, 'chord-frets'));
+  });
+
   it('changes profile and symbol style, and saves both', async () => {
     const { svc, charts } = setup();
     await seedChart(charts);

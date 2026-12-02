@@ -394,6 +394,84 @@ describe('planFingerings: property test over random progressions', () => {
   });
 });
 
+describe("planFingerings: one shape for a chord that comes back (repeats: 'same')", () => {
+  const cs = chords(SAMPLE);
+  const symbolOf = (i: number): string => (cs[i] as ChordSymbol).symbol;
+  const shapes = (plan: Plan): number => new Set(plan.steps.map((s, i) => `${symbolOf(i)} ${s.voicing!.id}`)).size;
+  const symbols = new Set(cs.map((_, i) => symbolOf(i))).size;
+  const free = planFingerings(cs);
+  const same = planFingerings(cs, { repeats: 'same' });
+
+  it('the free plan follows the hand, so F7 is played with two shapes', () => {
+    // Bar 2 near the 5th fret, with the 7th on the bottom; bar 19 near the 8th, with the root on the bottom.
+    expect([free.steps[3]!.voicing!.id, free.steps[31]!.voicing!.id]).toEqual(['x-6-7-5-6-x', 'x-8-10-8-10-x']);
+    expect(planFingerings(cs, { repeats: 'free' })).toEqual(free);
+    expect(symbols).toBe(21);
+    expect(shapes(free)).toBe(29);
+  });
+
+  it('gives every repeated symbol one shape for three more frets of travel', () => {
+    expect(same.steps[3]!.voicing!.id).toBe('x-6-7-5-6-x');
+    expect(same.steps[31]!.voicing!.id).toBe('x-6-7-5-6-x');
+    expect(shapes(same)).toBe(symbols);
+    // Measured: 18 frets and a biggest move of 2 free; 21 frets and a biggest move of 1 with one shape per chord.
+    expect(free.totalTravel).toBe(18);
+    expect(same.totalTravel).toBe(21);
+    expect(same.maxShift).toBe(1);
+    expect(same.totalCost).toBeGreaterThanOrEqual(free.totalCost);
+    expect(same.totalCost - free.totalCost).toBeLessThan(3);
+    expect(same.steps.every((s) => !s.pinned)).toBe(true);
+    expect(planFingerings(cs, { repeats: 'same' })).toEqual(same);
+  });
+
+  it('keeps the register, the string set and the cost invariant', () => {
+    let sum = 0;
+    same.steps.forEach((s, i) => {
+      const v = s.voicing!;
+      expect(v.position).toBeGreaterThanOrEqual(3);
+      expect(v.position).toBeLessThanOrEqual(10);
+      expect(v.frets[5]).toBeNull();
+      const chord = cs[i] as ChordSymbol;
+      const prev = i > 0 ? (cs[i - 1] as ChordSymbol) : null;
+      const next = i + 1 < cs.length ? (cs[i + 1] as ChordSymbol) : null;
+      const minor =
+        chord.quality === 'dominant' &&
+        chord.sus === null &&
+        ((prev !== null && prev.quality === 'half-diminished' && prev.root.pc === (chord.root.pc + 7) % 12) || (next !== null && next.quality === 'minor' && next.root.pc === (chord.root.pc + 5) % 12));
+      sum += shapeCost(v, chord, PROFILES.comping, minor);
+      if (i > 0) sum += moveCost(same.steps[i - 1]!.voicing!, v);
+    });
+    expect(same.totalCost).toBeCloseTo(sum, 2);
+  });
+
+  it('stays close to the free plan in the other profiles', () => {
+    for (const profile of ['simple', 'full'] as ProfileName[]) {
+      const a = planFingerings(cs, { profile });
+      const b = planFingerings(cs, { profile, repeats: 'same' });
+      expect(shapes(b)).toBeLessThan(shapes(a));
+      expect(b.totalTravel - a.totalTravel).toBeLessThanOrEqual(4);
+      expect(b.maxShift).toBeLessThanOrEqual(5);
+    }
+  });
+
+  it('does not force one shape when the tune is far apart on the neck', () => {
+    // Pinned up at the 12th fret, the last C-7 keeps its place; the first two still share a shape.
+    const pinId = 'x-13-13-12-13-x';
+    const plan = planFingerings(cs, { repeats: 'same', pins: { 30: pinId } });
+    expect(plan.steps[30]!.voicing!.id).toBe(pinId);
+    expect(plan.steps.filter((s) => s.pinned)).toHaveLength(1);
+    expect(plan.steps[2]!.voicing!.id).toBe(plan.steps[22]!.voicing!.id);
+    expect(plan.maxShift).toBeLessThanOrEqual(5);
+  });
+
+  it('never throws on short or odd input', () => {
+    expect(planFingerings([], { repeats: 'same' }).steps).toEqual([]);
+    const nc = planFingerings(chords('Cm7 N.C. F7 Cm7 N.C. Cm7'), { repeats: 'same' });
+    expect(nc.steps.map((s) => s.voicing === null)).toEqual([false, true, false, false, true, false]);
+    expect(new Set([0, 3, 5].map((i) => nc.steps[i]!.voicing!.id)).size).toBe(1);
+  });
+});
+
 describe('planFingerings: speed', () => {
   const now = (): number => Number(process.hrtime.bigint()) / 1e6;
 
@@ -418,6 +496,9 @@ describe('planFingerings: speed', () => {
     const t0 = now();
     for (let i = 0; i < 10; i++) planFingerings(sheet, { tuning: STANDARD_TUNING.map((m) => m - 1) });
     const cached = (now() - t0) / 10;
+    const t1 = now();
+    for (let i = 0; i < 10; i++) planFingerings(sheet, { tuning: STANDARD_TUNING.map((m) => m - 1), repeats: 'same' });
+    expect((now() - t1) / 10).toBeLessThan(25);
     expect(uncachedSheet).toBeLessThan(25);
     expect(uncachedRandom).toBeLessThan(50);
     expect(cached).toBeLessThan(10);

@@ -162,6 +162,11 @@ export interface PlanOptions extends VoicingOptions {
   pins?: Readonly<Record<number, string>>;
   /** How many alternatives to return per chord. Default 6. */
   alternatives?: number;
+  /**
+   * A chord symbol that comes back later in the tune: `free` (the default) plans each occurrence from where the hand
+   * is; `same` gives every occurrence one shape where that costs little hand movement (see plan.ts).
+   */
+  repeats?: 'free' | 'same';
 }
 
 export interface PlanStep {

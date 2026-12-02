@@ -16,6 +16,6 @@ export { chordTones, DEGREES, type ChordTones, type DegreeInfo, type Substitute,
 export { assignFingers, type Fingering } from './fingering.ts';
 export { DEFAULT_FRET_COUNT, DEFAULT_MAX_SPAN, degreeNoteName, generateVoicings, STANDARD_TUNING, VOICING_FAMILIES, voicingId } from './voicings.ts';
 export { moveCost, planFingerings, PROFILES, shapeCost, type Profile } from './plan.ts';
-export { describePlan, describeVoicing, DIAGRAM_ROWS, fingerText, fretText, toChordDiagram } from './diagram.ts';
+export { describePlan, describeVoicing, DIAGRAM_ROWS, fingerText, fretText, outerNotes, toChordDiagram } from './diagram.ts';
 export { STRUM_RING_SEC, STRUM_SPREAD_SEC, strumNotes, type StrumNote, type StrumOptions } from './strum.ts';
 export { chordFamily, findShapePattern, parseFretText, relativeFretKey, shapePatternKey, type ShapePatternLike } from './shape-pattern.ts';

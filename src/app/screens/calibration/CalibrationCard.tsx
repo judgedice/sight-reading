@@ -11,6 +11,7 @@ import {
   initialCalState,
   isIos,
   isMeasuredStage,
+  isStepLevelStage,
   methodFor,
   offsetTick,
   stageStatuses,
@@ -49,9 +50,10 @@ export interface CalibrationCardProps {
   /** Shows a Skip control (onboarding, settings). Ignored where calibration is the mandatory path (R16, iOS without reported latency). */
   allowSkip?: boolean;
   /**
-   * `wizard` (round 3, the setup's Timing stage; presentation only, `flow.ts` keeps its states): the output choice,
-   * the marks, one result line with the numbers, the recovery panels with their "Shown because" lead, and the device
-   * select, stage list, audio check and export under "Details for support". Start, Next and Skip go to `renderFooter`.
+   * `wizard` (round 3, the setup's Timing stage; presentation only, `flow.ts` keeps its states): the two plain rows
+   * (where sound comes out and where it comes in), the step list with a mark per sound, one result line with the
+   * numbers, the recovery panels with their "Shown because" lead, and the audio check and export under "Details for
+   * support". Start, Next and Skip go to `renderFooter`.
    */
   variant?: 'card' | 'wizard';
   /** The wizard's footer, drawn from the card's actions. */
@@ -87,10 +89,12 @@ const WARNING_KEY: Record<CalWarning, TextKey> = {
 };
 
 const STAGE_NAME: Record<CalStageId, TextKey> = {
+  quick: 'calibrate.stage.quick',
   timing: 'calibrate.stage.timing',
   template: 'calibrate.stage.template',
   pitch: 'calibrate.stage.pitch',
   'count-in': 'calibrate.stage.countIn',
+  confirm: 'calibrate.stage.confirm',
   'play-along': 'calibrate.stage.playAlong',
 };
 
@@ -99,6 +103,7 @@ const STATUS_TEXT: Partial<Record<StageStatus, TextKey>> = {
   passed: 'calibrate.stage.status.passed',
   failed: 'calibrate.stage.status.failed',
   done: 'calibrate.stage.status.done',
+  skipped: 'calibrate.stage.status.skipped',
 };
 
 /** Plain names for the audio-check rows, and what a failure means (owner feedback: words a musician uses). */
@@ -137,6 +142,10 @@ const LOOPBACK_FAIL: Record<string, TextKey> = {
 /** What a stage plays, in words, from the plan's counts. */
 function stageDetail(st: CalPlan['stages'][number], sound: ClickTimbre): string {
   switch (st.id) {
+    case 'quick':
+      return text('calibrate.stage.quick.detail', { clicks: st.sounds });
+    case 'confirm':
+      return text('calibrate.stage.confirm.detail', { clicks: st.sounds });
     case 'timing':
       return text('calibrate.stage.timing.detail', { clicks: st.sounds });
     case 'template': {
@@ -244,7 +253,14 @@ function Stages({ state, plan, sound, kind }: { state: CalState; plan: CalPlan; 
         const item = STAGE_CHECK[st.id];
         const why = status === 'failed' && item && !measured ? text(CHECK_LABEL[item].fail) : null;
         return (
-          <li key={st.id} className="cal-stage-row" data-stage={st.id} data-status={status} aria-current={status === 'now' ? 'step' : undefined}>
+          <li
+            key={st.id}
+            className="cal-stage-row"
+            data-stage={st.id}
+            data-status={status}
+            data-step-level={isStepLevelStage(st.id) ? 'true' : undefined}
+            aria-current={status === 'now' ? 'step' : undefined}
+          >
             <span className="cal-stage-num" aria-hidden="true">
               {status === 'passed' || status === 'done' ? '✓' : status === 'failed' ? '!' : i + 1}
             </span>
@@ -267,7 +283,7 @@ function Stages({ state, plan, sound, kind }: { state: CalState; plan: CalPlan; 
                   <Dots state={state} total={st.sounds} kind={kind} />
                   {state.plan && state.dots.some((d) => d === 'heard' || d === 'missed') ? <Count state={state} total={st.sounds} /> : null}
                 </>
-              ) : (
+              ) : isStepLevelStage(st.id) ? null : (
                 <SmallMarks marks={state.marks[st.id] ?? Array.from({ length: st.sounds }, () => 'pending')} accented={st.accented} />
               )}
               {why ? <p className="cal-stage-why">{why}</p> : null}
@@ -319,16 +335,18 @@ function failedStageText(state: CalState): string | null {
 }
 
 /**
- * Calibration card (04 section 5.9): setup row, then one run in named stages (timing, the click sound's template,
- * pitch, a count-in check; or play-along on headphones), each sound shown as it is heard, then one result with the
- * audio check. One card for onboarding, Settings > Audio, banners and results prompts.
+ * Calibration card (04 section 5.9): the two plain rows (sound out, sound in), then one run in named steps (on native a
+ * quick check first; measuring, your click sound, a test tone, double-checking, on native a final check; or play-along
+ * on headphones), each sound shown as it is heard, then one result with the audio check. Every sound the run makes has
+ * a step on this screen (`calibration-phases.test.tsx`). One card for onboarding, Settings > Audio, banners and results
+ * prompts.
  */
 export function CalibrationCard({ services, onDone, allowSkip = false, variant = 'card', renderFooter }: CalibrationCardProps) {
   const wizard = variant === 'wizard';
   const titleId = useId();
   const [state, dispatch] = useReducer(calReducer, undefined, initialCalState);
   const [prefs, setPrefsState] = useState<AudioPrefs>(() => services.prefs());
-  const [devices, setDevices] = useState<{ id: string; label: string }[]>([]);
+  const [micName, setMicName] = useState<string | null>(null);
   const alive = useRef(true);
   const [hearing, setHearing] = useState(false);
   useEffect(() => {
@@ -338,13 +356,16 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
       services.stopSounds?.();
     };
   }, [services]);
-  useEffect(() => {
-    let live = true;
-    void services.inputDevices().then((d) => live && setDevices(d), () => undefined);
-    return () => {
-      live = false;
-    };
+  /** The microphone's name, when the platform reports one. Asked again once the microphone is allowed (Start). */
+  const readMic = useCallback((): void => {
+    void services.inputName?.().then(
+      (n) => alive.current && setMicName(n),
+      () => undefined,
+    );
   }, [services]);
+  useEffect(() => {
+    readMic();
+  }, [readMic]);
 
   const caps = services.capabilities;
   const mandatory = calibrationIsMandatoryPath(caps);
@@ -374,6 +395,7 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
       void (async () => {
         try {
           const route = await unlocked;
+          readMic();
           if (k === 'loopback') {
             const outcome = await services.runLoopback({ ...progress, onClick: (index, heard) => alive.current && dispatch({ type: 'click', index, heard }) });
             if (outcome.accepted && outcome.calibration) await services.save(outcome.calibration);
@@ -390,7 +412,7 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
         }
       })();
     },
-    [services, prefs.outputMode, caps],
+    [services, prefs.outputMode, caps, readMic],
   );
 
   const start = (): void => {
@@ -410,14 +432,15 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
   const showMeasured = state.step === 'measured' || state.step === 'finished';
   const canFinish = state.step === 'finished' || (state.step === 'measured' && (state.method === 'play-along' || state.audibility === 'not-really'));
   const outputOptions = OUTPUT_OPTIONS.map((o) => ({ value: o.value, label: text(o.key) }));
-  const inputOptions = [{ value: '', label: text('settings.audio.defaultDevice') }, ...devices.map((d) => ({ value: d.id, label: d.label }))];
 
-  const mayHear = services.hearClick !== undefined && (state.step === 'idle' || state.step === 'measured' || state.step === 'finished');
+  // The click preview is only offered beside the question it helps to answer (never on the first screen or while measuring).
+  const asking = state.step === 'measured' && state.method === 'loopback' && state.audibility === 'unanswered';
+  const mayHear = services.hearClick !== undefined && asking;
   const showSkip = allowSkip && !mandatory && !running && state.step !== 'finished';
   const failed = state.step === 'loopback-failed' || state.step === 'playalong-failed';
-  // The one polite live region: the stage line, which changes only when a stage starts (never per click).
+  // The one polite live region: the step line, which changes only when a step starts (never per click).
   const live = running ? (state.stage ? stageLine(plan, state.stage, sound) : text('calibrate.getReady')) : '';
-  const preview = kind === 'loopback' ? text('calibrate.preview.loopback', { seconds: plan.seconds }) : text('calibrate.preview.playAlong', { seconds: plan.seconds, clicks: plan.stages[0]?.sounds ?? 0 });
+  const preview = kind === 'loopback' ? text('calibrate.preview.loopback', { seconds: plan.seconds }) : text('calibrate.preview.playAlong', { seconds: plan.seconds, clicks: plan.stages.find((st) => st.id === 'play-along')?.sounds ?? 0 });
   const failStage = failed ? failedStageText(state) : null;
   const loopbackFail = state.failure && LOOPBACK_FAIL[state.failure] ? (LOOPBACK_FAIL[state.failure] as TextKey) : 'calibrate.fail.loopback.few';
   // Inside the result, under the measured number (R80); never stacked above the card.
@@ -457,10 +480,21 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
       </h2>
       <p className="ob-text">{text('onboarding.timing.body')}</p>
       {mandatory ? <p className="ob-hint">{text('onboarding.calibration.iosNote')}</p> : null}
-      <label className="cal-field cal-field-inline">
-        <span className="cal-label">{text('onboarding.timing.output')}</span>
-        <Select ariaLabel={text('onboarding.timing.output')} options={outputOptions} value={prefs.outputMode} disabled={running} onChange={(v) => changePrefs({ outputMode: v as OutputMode })} />
-      </label>
+      <dl className="cal-io" data-testid="cal-io">
+        <div className="cal-io-row">
+          <dt className="cal-label">{text('onboarding.timing.output')}</dt>
+          <dd className="cal-io-value">
+            <Select ariaLabel={text('onboarding.timing.output')} options={outputOptions} value={prefs.outputMode} disabled={running} describedBy={LOCKED_ID} onChange={(v) => changePrefs({ outputMode: v as OutputMode })} />
+          </dd>
+        </div>
+        <div className="cal-io-row">
+          <dt className="cal-label">{text('calibrate.in.label')}</dt>
+          <dd className="cal-io-value cal-io-mic" data-testid="cal-mic">
+            <Glyph id="mic" size={18} />
+            <span>{micName ?? text('calibrate.in.default')}</span>
+          </dd>
+        </div>
+      </dl>
       {running ? <p id={LOCKED_ID} className="cal-locked">{text('calibrate.devicesLocked')}</p> : null}
       {state.step === 'idle' ? (
         <p className="cal-step-text" data-testid="cal-instruction">
@@ -470,17 +504,14 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
       <p className="cal-now ui-visually-hidden" role="status" aria-live="polite" data-testid="cal-now">
         {live}
       </p>
-      {running ? (
-        <p className="cal-wizard-progress">
-          <b>{text('calibrate.listening')}</b> {text('onboarding.timing.progress', { found: heard, total })}
-        </p>
-      ) : null}
+      {running && kind === 'loopback' ? <p className="cal-stay">{text('calibrate.stayQuiet')}</p> : null}
+      {state.plan ? <Stages state={state} plan={plan} sound={sound} kind={kind} /> : null}
       {state.step === 'loopback-failed' ? (
         <p className="cal-wizard-fail" role="alert" data-testid="cal-fail">
           {state.errored ? text('calibrate.fail.error') : state.failure === 'too-few-clicks' || !state.failure ? text('onboarding.timing.failFew', { found: state.clicksFound ?? heard, total }) : text(loopbackFail, { found: state.clicksFound ?? 0, total })}
         </p>
       ) : null}
-      {running || state.step === 'loopback-failed' || state.step === 'playalong-failed' || showMeasured ? <Dots state={state} total={total} kind={kind} /> : null}
+      {failStage ? <p className="cal-fail-stage">{failStage}</p> : null}
       {state.step === 'playalong-running' && state.stage === 'play-along' ? <p className="cal-pulse">{text('calibrate.playAlong.playNow')}</p> : null}
       {showMeasured && state.rtlMs !== null ? (
         <div className="cal-result" data-testid="cal-result">
@@ -519,15 +550,21 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
           ) : null}
         </div>
       ) : null}
-      {state.step === 'measured' && state.method === 'loopback' && state.audibility === 'unanswered' ? (
-        <div className="cal-audibility" role="group" aria-label={text('calibrate.audibility.question')}>
+      {asking ? (
+        <div className="cal-audibility" role="group" aria-labelledby={`${titleId}-ask`}>
           <p className="cal-step-text" id={`${titleId}-ask`}>
             {text('calibrate.audibility.question')}
           </p>
+          <p className="cal-why">{text('calibrate.audibility.why')}</p>
           <div className="cal-actions">
-            <Button label={text('action.yes')} variant="secondary" onClick={() => dispatch({ type: 'audibility', answer: 'yes' })} />
-            <Button label={text('action.notReally')} onClick={() => dispatch({ type: 'audibility', answer: 'not-really' })} />
+            <Button label={text('calibrate.audibility.yes')} variant="secondary" onClick={() => dispatch({ type: 'audibility', answer: 'yes' })} />
+            <Button label={text('calibrate.audibility.no')} onClick={() => dispatch({ type: 'audibility', answer: 'not-really' })} />
           </div>
+          {mayHear ? (
+            <div className="cal-actions">
+              <Button label={text('action.hearClick')} variant="tonal" size="compact" icon="metronome" loading={hearing} onClick={hear} />
+            </div>
+          ) : null}
         </div>
       ) : null}
       {state.audibility === 'not-really' ? (
@@ -536,26 +573,15 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
         </p>
       ) : null}
       {state.estimate ? <p className="cal-step-text">{text('calibrate.estimateUsed')}</p> : null}
-      {mayHear ? (
-        <div className="cal-actions">
-          <Button label={text('action.hearClick')} variant="tonal" size="compact" icon="metronome" loading={hearing} onClick={hear} />
-        </div>
-      ) : null}
-      <details className="ob-details" data-testid="cal-details">
-        <summary>{text('onboarding.details')}</summary>
-        <div className="ob-details-body">
-          <label className="cal-field">
-            <span className="cal-label">{text('calibrate.inputDevice')}</span>
-            <Select ariaLabel={text('calibrate.inputDevice')} options={inputOptions} value={prefs.inputDeviceId ?? ''} disabled={running} onChange={(v) => changePrefs({ inputDeviceId: v === '' ? null : v })} />
-          </label>
-          <Stages state={state} plan={plan} sound={sound} kind={kind} />
-          {failStage ? <p className="cal-fail-stage">{failStage}</p> : null}
-          {!running && state.checks ? <Checks checks={state.checks} plan={plan} /> : null}
-          {!running && state.checks ? (
+      {!running && state.checks ? (
+        <details className="ob-details" data-testid="cal-details">
+          <summary>{text('onboarding.details')}</summary>
+          <div className="ob-details-body">
+            <Checks checks={state.checks} plan={plan} />
             <Button label={text('action.exportDiagnostics')} variant="tertiary" size="compact" onClick={() => services.exportDiagnostics(diagnosticsWithResult((state.checks as SelfTestOutcome).diagnosticsJson, state))} />
-          ) : null}
-        </div>
-      </details>
+          </div>
+        </details>
+      ) : null}
       {wizard ? (
         renderFooter?.(footer)
       ) : (

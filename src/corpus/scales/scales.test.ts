@@ -20,6 +20,8 @@ import {
   scaleExcerpt,
   scaleExcerptId,
   scaleProblems,
+  scaleKey,
+  scaleRange,
   scaleRefOf,
   scaleSetFor,
   ScalesConfigError,
@@ -45,6 +47,37 @@ const BARITONE: Record<string, { notes: string; fifths: number; mode: 'major' | 
   'octave-a-minor': { notes: 'A2 B2 C3 D3 E3 F3 G3 A3 G3 F3 E3 D3 C3 B2 A2', fifths: 0, mode: 'minor', bars: 4, range: ['A2', 'A3'] },
 };
 
+const midi = (name: string): number => toMidi(parsePitchName(name));
+
+describe('the scale sets of the launch instruments and voices (R89)', () => {
+  const launch = cfg.instruments.instruments.filter((i) => i.status === 'launch' && i.id !== 'voice-baritone');
+
+  it('keep every note inside the instrument tier B, the set span, and at difficulty 1 allow one accidental at most', () => {
+    for (const inst of launch) {
+      const set = scaleSetFor(scales, inst.id)!;
+      expect(set, inst.id).not.toBeNull();
+      expect([midi(set.span[0]), midi(set.span[1])], inst.id).toEqual(inst.tiers.B);
+      for (const def of set.scales) {
+        expect(Math.abs(scaleKey(scaleRefOf(scales, def)).fifths), `${inst.id} ${def.id}`).toBeLessThanOrEqual(1);
+        expect(def.mode).toBe('major');
+      }
+    }
+  });
+
+  it('start with a five-note scale inside tier A, the difficulty 1 band, at the middle of its tempo range', () => {
+    const [min, max] = [cfg.levelByNumber[1]!.tempo.minBpm, cfg.levelByNumber[1]!.tempo.maxBpm];
+    for (const inst of launch) {
+      const def = scaleSetFor(scales, inst.id)!.scales[0]!;
+      expect(def.pattern, inst.id).toBe('five-note');
+      const [lo, hi] = scaleRange(scaleRefOf(scales, def));
+      expect(lo, inst.id).toBeGreaterThanOrEqual(inst.tiers.A[0]);
+      expect(hi, inst.id).toBeLessThanOrEqual(inst.tiers.A[1]);
+      // A kept try counts towards the level window only at or above the middle tempo.
+      expect(def.bpm, inst.id).toBeGreaterThanOrEqual((min + max) / 2);
+    }
+  });
+});
+
 describe('config/scales.json', () => {
   it('validates against schemas/scales.schema.json (Ajv strict) and loads', () => {
     const ajv = new Ajv({ strict: true, allowUnionTypes: true, allErrors: true });
@@ -54,11 +87,13 @@ describe('config/scales.json', () => {
     expect(scaleProblems(scales, cfg)).toEqual([]);
   });
 
-  it('offers scales for the baritone only, in the order easy to harder', () => {
-    expect(scales.sets.map((s) => s.instrumentId)).toEqual(['voice-baritone']);
+  it('offers scales for every launch instrument and voice (R89), the baritone first, in the order easy to harder', () => {
+    const launch = cfg.instruments.instruments.filter((i) => i.status === 'launch').map((i) => i.id);
+    expect(scales.sets[0]!.instrumentId).toBe('voice-baritone');
+    expect([...scales.sets.map((s) => s.instrumentId)].sort()).toEqual([...launch].sort());
     expect(scaleSetFor(scales, 'voice-baritone')?.scales.map((s) => s.id)).toEqual(Object.keys(BARITONE));
-    expect(scaleSetFor(scales, 'flute')).toBeNull();
-    expect(scaleSetFor(scales, 'voice-tenor')).toBeNull();
+    // Beta instruments keep difficulty 1 pieces: no set.
+    expect(scaleSetFor(scales, 'sax-tenor')).toBeNull();
     expect(scaleSetFor(null, 'voice-baritone')).toBeNull();
   });
 
@@ -163,10 +198,9 @@ describe('the generator beyond the shipped scales', () => {
   });
 
   it('writes a transposing voice at its written pitch and sounds it an octave down (tenor)', () => {
-    const c = clone();
-    c.sets.push({ _source: 'test', instrumentId: 'voice-tenor', span: ['C4', 'G5'], scales: [{ id: 'five-note-f', pattern: 'five-note', tonic: 'F4', mode: 'major', bpm: 66 }] });
-    expect(scaleProblems(c, cfg)).toEqual([]);
-    const p = prepareScale(c, cfg, 'voice-tenor', 'five-note-f');
+    // The shipped tenor set (R89) starts with this scale.
+    expect(scaleSetFor(scales, 'voice-tenor')?.scales[0]?.id).toBe('five-note-f');
+    const p = prepareScale(scales, cfg, 'voice-tenor', 'five-note-f');
     expect(written(p).join(' ')).toBe('F4 G4 A4 Bb4 C5 Bb4 A4 G4 F4');
     expect(p.clef).toBe('treble-8vb');
     const first = notesOf(p)[0]!;
@@ -174,13 +208,11 @@ describe('the generator beyond the shipped scales', () => {
   });
 
   it('spells a B-flat clarinet scale in its written key, concert a tone lower', () => {
-    const c = clone();
-    c.sets.push({ _source: 'test', instrumentId: 'clarinet-bb', span: ['G3', 'C6'], scales: [{ id: 'octave-g', pattern: 'octave', tonic: 'G4', mode: 'major', bpm: 66 }] });
-    expect(cfg.instrumentById['clarinet-bb']).toBeDefined();
-    const p = prepareScale(c, cfg, 'clarinet-bb', 'octave-g');
+    // The shipped clarinet set (R89) has G major from G3.
+    const p = prepareScale(scales, cfg, 'clarinet-bb', 'octave-g');
     expect(p.writtenKey).toEqual({ fifths: 1, mode: 'major' });
     expect(p.concertKey).toEqual({ fifths: -1, mode: 'major' });
-    expect(written(p)).toContain('F#5');
+    expect(written(p)).toContain('F#4');
   });
 
   it('refuses scales that leave the span, unknown patterns and instruments, and bad names', () => {

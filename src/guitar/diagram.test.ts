@@ -1,6 +1,6 @@
 // Chord-box model and the text rendering.
 import { describe, expect, it } from 'vitest';
-import { describeVoicing, fingerText, fretText, toChordDiagram } from './diagram.ts';
+import { describeVoicing, fingerText, fretText, outerNotes, toChordDiagram } from './diagram.ts';
 import { parseChordSymbol } from './symbol.ts';
 import { generateVoicings } from './voicings.ts';
 import type { ChordSymbol, Voicing } from './types.ts';
@@ -85,5 +85,21 @@ describe('describeVoicing', () => {
     expect(describeVoicing(high.voicing, high.chord)).toContain('10th position');
     expect(fretText(shell.voicing)).toBe('x 3 2 4 x x');
     expect(fingerText(shell.voicing)).toBe('- 2 1 3 - -');
+  });
+});
+
+describe('outerNotes', () => {
+  it('names the bottom and the top note of two shapes of one chord', () => {
+    // F7 near the 5th fret: E♭ A C F. F7 near the 8th: F C E♭ A.
+    expect(outerNotes(pick('F7', 'x-6-7-5-6-x').voicing)).toEqual({ low: 'E♭', high: 'F' });
+    expect(outerNotes(pick('F7', 'x-8-10-8-10-x').voicing)).toEqual({ low: 'F', high: 'A' });
+    expect(outerNotes(pick('F#m7', 'x-9-11-9-10-x').voicing)).toEqual({ low: 'F♯', high: 'A' });
+    expect(outerNotes(pick('Bbmaj7', 'x-x-7-7-6-x').voicing)).toEqual({ low: 'A', high: 'F' });
+  });
+
+  it('goes by pitch, not by string, and has nothing to say about a shape with no notes', () => {
+    const { voicing } = pick('Cmaj7', 'x-3-2-4-x-x');
+    expect(outerNotes({ ...voicing, notes: [...voicing.notes].reverse() })).toEqual({ low: 'C', high: 'B' });
+    expect(outerNotes({ ...voicing, notes: [] })).toBeNull();
   });
 });

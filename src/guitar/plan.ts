@@ -32,6 +32,13 @@
  *     position band, so every part of the neck stays reachable. Ties are broken by generation order: the result is
  *     deterministic.
  *
+ * One shape per repeated chord (`repeats: 'same'`, off by default): the search above only looks at neighbours, so a
+ * symbol that comes back later in the tune is planned afresh from wherever the hand is by then, and a tune ends up
+ * with two or three shapes for one chord. With `repeats: 'same'` the free plan is made first; then, for each symbol
+ * played with more than one shape (in order of first appearance), the tune is planned again with every unpinned
+ * occurrence held to each of those shapes in turn, and the cheapest is kept when it costs at most 3.0 more per shape
+ * it saves. Up to three passes, because holding one chord can split another. Pinned chords are never changed.
+ *
  * Alternatives for a chord are its other shapes ranked by shape(v) + move(previous choice, v) + move(v, next choice),
  * skipping a shape that is the octave copy of a better-ranked one.
  */
@@ -89,6 +96,9 @@ export const PROFILES: Readonly<Record<ProfileName, Profile>> = {
 const STAGE_KEEP = 16;
 const BAND_KEEP = 1;
 const DEFAULT_ALTERNATIVES = 6;
+/** `repeats: 'same'`: the extra path cost accepted for each shape a repeated symbol no longer needs. */
+const SAME_SHAPE_BUDGET = 3;
+const SAME_SHAPE_PASSES = 3;
 
 /** What the chords either side tell us about a dominant: is it the V of a minor key? */
 function inMinorCadence(chord: ChordSymbol, prev: ChordSymbol | null, next: ChordSymbol | null): boolean {
@@ -229,6 +239,93 @@ function scored(voicings: readonly Voicing[], chord: ChordSymbol, profileName: P
   return hit;
 }
 
+interface Solved {
+  /** The shapes each stage may use. */
+  lives: readonly (readonly Cand[])[];
+  /** The chosen shape of each stage. */
+  picks: readonly Cand[];
+  total: number;
+}
+
+/** Viterbi over the stages: the cheapest path through one shape of each list. */
+function solve(lives: readonly (readonly Cand[])[]): Solved {
+  const picks: Cand[] = new Array<Cand>(lives.length);
+  if (lives.length === 0) return { lives, picks, total: 0 };
+  let best: number[] = lives[0]!.map((c) => c.shape);
+  const back: Int32Array[] = [];
+  for (let s = 1; s < lives.length; s++) {
+    const from = lives[s - 1]!;
+    const to = lives[s]!;
+    const next: number[] = new Array<number>(to.length);
+    const ptr = new Int32Array(to.length);
+    for (let j = 0; j < to.length; j++) {
+      const b = to[j]!;
+      let bestCost = Infinity;
+      let bestFrom = 0;
+      for (let i = 0; i < from.length; i++) {
+        // move() is at least the position change: skip a predecessor that cannot win.
+        const a = from[i]!;
+        const d = a.position > b.position ? a.position - b.position : b.position - a.position;
+        if (best[i]! + d >= bestCost) continue;
+        const c = best[i]! + move(a, b);
+        if (c < bestCost) {
+          bestCost = c;
+          bestFrom = i;
+        }
+      }
+      next[j] = bestCost + b.shape;
+      ptr[j] = bestFrom;
+    }
+    back.push(ptr);
+    best = next;
+  }
+  let at = 0;
+  for (let j = 1; j < best.length; j++) if (best[j]! < best[at]!) at = j;
+  const total = best[at]!;
+  for (let s = lives.length - 1; s >= 0; s--) {
+    picks[s] = lives[s]![at]!;
+    if (s > 0) at = back[s - 1]![at]!;
+  }
+  return { lives, picks, total };
+}
+
+/** `repeats: 'same'` (see the file header): one shape for a symbol that comes back, where that costs little. */
+function sameShapes(stages: readonly Stage[], free: Solved): Solved {
+  const groups = new Map<string, number[]>();
+  stages.forEach((stage, s) => {
+    const members = groups.get(stage.chord.symbol);
+    if (members) members.push(s);
+    else groups.set(stage.chord.symbol, [s]);
+  });
+  const shapesOf = (plan: Solved, members: readonly number[]): string[] => [...new Set(members.map((s) => plan.picks[s]!.v.id))];
+  let cur = free;
+  for (let pass = 0; pass < SAME_SHAPE_PASSES; pass++) {
+    let changed = false;
+    for (const members of groups.values()) {
+      const ids = shapesOf(cur, members);
+      if (ids.length < 2) continue;
+      let best: Solved | null = null;
+      for (const id of ids) {
+        const lives = cur.lives.slice();
+        for (const s of members) {
+          const held = stages[s]!.pinned ? undefined : stages[s]!.all.find((c) => c.v.id === id);
+          if (held) lives[s] = [held];
+        }
+        const trial = solve(lives);
+        if (best === null || trial.total < best.total) best = trial;
+      }
+      if (best === null) continue;
+      const saved = ids.length - shapesOf(best, members).length;
+      if (saved > 0 && best.total - cur.total <= SAME_SHAPE_BUDGET * saved) {
+        cur = best;
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  return cur;
+}
+
 /** Shapes that are the same grip twelve frets apart share this key. */
 function gripKey(v: Voicing): string {
   return v.frets.map((f) => (f === null ? 'x' : f === 0 ? 'o' : String(f - v.position))).join('-') + `@${v.position % 12}`;
@@ -295,46 +392,11 @@ export function planFingerings(chords: readonly ParsedChord[], options: PlanOpti
     stageOf.push(stage);
   }
 
-  // Viterbi over the stages.
+  let solved = solve(stages.map((s) => s.live));
+  if (options.repeats === 'same') solved = sameShapes(stages, solved);
   const chosen = new Map<Stage, Cand>();
-  let totalCost = 0;
-  if (stages.length > 0) {
-    let best: number[] = stages[0]!.live.map((c) => c.shape);
-    const back: Int32Array[] = [];
-    for (let s = 1; s < stages.length; s++) {
-      const from = stages[s - 1]!.live;
-      const to = stages[s]!.live;
-      const next: number[] = new Array<number>(to.length);
-      const ptr = new Int32Array(to.length);
-      for (let j = 0; j < to.length; j++) {
-        const b = to[j]!;
-        let bestCost = Infinity;
-        let bestFrom = 0;
-        for (let i = 0; i < from.length; i++) {
-          // move() is at least the position change: skip a predecessor that cannot win.
-          const a = from[i]!;
-          const d = a.position > b.position ? a.position - b.position : b.position - a.position;
-          if (best[i]! + d >= bestCost) continue;
-          const c = best[i]! + move(a, b);
-          if (c < bestCost) {
-            bestCost = c;
-            bestFrom = i;
-          }
-        }
-        next[j] = bestCost + b.shape;
-        ptr[j] = bestFrom;
-      }
-      back.push(ptr);
-      best = next;
-    }
-    let at = 0;
-    for (let j = 1; j < best.length; j++) if (best[j]! < best[at]!) at = j;
-    totalCost = best[at]!;
-    for (let s = stages.length - 1; s >= 0; s--) {
-      chosen.set(stages[s]!, stages[s]!.live[at]!);
-      if (s > 0) at = back[s - 1]![at]!;
-    }
-  }
+  stages.forEach((stage, s) => chosen.set(stage, solved.picks[s]!));
+  const totalCost = solved.total;
 
   const alternativesOf = new Map<Stage, readonly Voicing[]>();
   stages.forEach((stage, s) => {

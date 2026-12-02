@@ -189,7 +189,8 @@ export function buildPlan(doc: ChartDoc): ChartPlan {
   });
   const plan = planFingerings(
     playable.map((p) => p.chord),
-    { profile: doc.profile, pins, alternatives: ALTERNATIVES },
+    // One shape for a chord that comes back later in the tune: fewer shapes to learn for a few frets of travel.
+    { profile: doc.profile, pins, alternatives: ALTERNATIVES, repeats: 'same' },
   );
   const stepOf = new Map<number, PlanStep>();
   playable.forEach((p, k) => stepOf.set(p.i, plan.steps[k]!));

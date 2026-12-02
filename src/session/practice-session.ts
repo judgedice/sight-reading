@@ -261,8 +261,11 @@ interface Current {
   /** The corpus document; null for a scale, which has none (PLAN ruling 68). */
   doc: ExcerptDoc | null;
   plan: TakePlan;
-  /** A scale try: its id and tempo (always practice, no progression; PLAN ruling 68). Null for an excerpt. */
-  scale: { scaleId: string; bpm: number } | null;
+  /**
+   * A scale try: its id and tempo. Practice with no progression (PLAN ruling 68), unless `kept` (R90: difficulty 1's
+   * scales with "Keep my score" ticked), which is ranked like any try while it stays eligible. Null for an excerpt.
+   */
+  scale: { scaleId: string; bpm: number; kept?: true } | null;
   /** Revealed before this reveal (02 §5.3), fixed at reveal. */
   seenBefore: boolean;
   /** A replacement served after the post-reveal skip limit (02 §5.3). */
@@ -425,7 +428,7 @@ export class PracticeSession implements PracticeSessionInstance {
   /** The settings of the last `prepare`, for `retry` after a failed prepare. */
   private lastSettings: PracticeSettings | null = null;
   /** The last `prepareScale` request, for `retry` (null after an excerpt's `prepare`). */
-  private lastScale: { scaleId: string; bpm?: number } | null = null;
+  private lastScale: { scaleId: string; bpm?: number; keep?: true } | null = null;
   private _lastError: SessionError | null = null;
   /** The audio clock at the last poll, to notice a context that was reopened (its clock starts at 0). */
   private lastPollClock: number | null = null;
@@ -570,13 +573,17 @@ export class PracticeSession implements PracticeSessionInstance {
   /**
    * A scale try (PLAN ruling 68): the scale from `config/scales.json`, written as a prepared excerpt, at `bpm` (the
    * scale's default when absent, kept inside the config's tempo range). It goes straight to the read-through: there is
-   * no cover, since nothing is ranked or burned. Always practice; the try never changes XP, rank, streak or
-   * difficulty. Grading, tolerances, the starting pitch, the count-in, Listen and diagnostics are the excerpt's own.
+   * no cover, since nothing is burned. Practice, and the try never changes XP, rank, streak or difficulty, unless
+   * `keep` (R90, amending R68): difficulty 1's scales with "Keep my score" ticked. Then the try is ranked like any
+   * other while the shared predicate allows it (the same demotions with their reasons as an excerpt), and it earns
+   * XP, streak and a level-window entry. Warm up scales never pass `keep`. Grading, tolerances, the starting pitch,
+   * the count-in, Listen and diagnostics are the excerpt's own.
    */
-  async prepareScale(scaleId: string, s: PracticeSettings, bpm?: number): Promise<PreparedExcerpt> {
+  async prepareScale(scaleId: string, s: PracticeSettings, bpm?: number, o: { keep?: boolean } = {}): Promise<PreparedExcerpt> {
     if (this.inTake()) throw new SessionError('unknown', 'prepareScale during a take');
     this.lastSettings = s;
-    this.lastScale = { scaleId, ...(bpm !== undefined ? { bpm } : {}) };
+    const keep = o.keep === true;
+    this.lastScale = { scaleId, ...(bpm !== undefined ? { bpm } : {}), ...(keep ? { keep: true as const } : {}) };
     this.stopPolling();
     this.setState('loading');
     try {
@@ -586,11 +593,12 @@ export class PracticeSession implements PracticeSessionInstance {
       // (`ensureAudio` right after this call, as "Show the music" does for an excerpt).
       const prepared = prepareScale(scales, this.cfg, s.instrumentId, scaleId, bpm);
       const plan = planTake(prepared, this.cfg);
-      // The record says what was sung: the scale's key, meter, tempo and difficulty, always practice.
-      const settings: PracticeSettings = { ...s, mode: 'practice', level: prepared.levelServed, writtenKey: prepared.writtenKey, meter: `${prepared.meter.beats}/${prepared.meter.beatType}`, bpm: plan.bpm };
+      // The record says what was sung: the scale's key, meter, tempo and difficulty, and the mode it was served in.
+      const mode = keep ? 'ranked' : 'practice';
+      const settings: PracticeSettings = { ...s, mode, level: prepared.levelServed, writtenKey: prepared.writtenKey, meter: `${prepared.meter.beats}/${prepared.meter.beatType}`, bpm: plan.bpm };
       const c: Current = {
         settings,
-        mode: 'practice',
+        mode,
         selection: prepared.selection,
         prepared,
         doc: null,
@@ -607,7 +615,7 @@ export class PracticeSession implements PracticeSessionInstance {
         firstClickRestarts: 0,
         listenedFirst: false,
         practiceReason: null,
-        scale: { scaleId, bpm: plan.bpm },
+        scale: { scaleId, bpm: plan.bpm, ...(keep ? { kept: true as const } : {}) },
       };
       this.current = c;
       this.emit({ type: 'prepared', excerpt: prepared });
@@ -616,6 +624,12 @@ export class PracticeSession implements PracticeSessionInstance {
       // Straight to the read-through (no cover): the scale is shown at once.
       this.reveal(c);
       this.startScan(c);
+      // A kept score is asked of the same predicate as Home's box (R79); the route check at `ensureAudio` asks it again.
+      if (keep) {
+        void this.rankedBlockFor(s).then((b) => {
+          if (b && this.current === c && (this._state === 'scanning' || this._state === 'covered')) this.demote(c, 'calibration');
+        });
+      }
       await this.loadProfile(s.instrumentId);
       return prepared;
     } catch (e) {
@@ -628,11 +642,11 @@ export class PracticeSession implements PracticeSessionInstance {
     const c = this.current;
     const set = c?.scale ? scaleSetFor(this.opts.scales, c.settings.instrumentId) : null;
     if (!c?.scale || !set) return Promise.reject(new SessionError('unknown', 'nextScale without a scale on screen'));
-    return this.prepareScale(nextScaleId(set, c.scale.scaleId), c.settings, c.scale.bpm);
+    return this.prepareScale(nextScaleId(set, c.scale.scaleId), c.settings, c.scale.bpm, { keep: c.scale.kept === true });
   }
 
   /** The scale on screen (its id and tempo), or null for an excerpt or nothing. */
-  get scale(): { scaleId: string; bpm: number } | null {
+  get scale(): { scaleId: string; bpm: number; kept?: true } | null {
     return this.current?.scale ?? null;
   }
 
@@ -698,7 +712,7 @@ export class PracticeSession implements PracticeSessionInstance {
     const s = this.lastSettings;
     if (!s) return false;
     const scale = this.lastScale;
-    if (scale) void this.prepareScale(scale.scaleId, s, scale.bpm).catch(() => undefined);
+    if (scale) void this.prepareScale(scale.scaleId, s, scale.bpm, { keep: scale.keep === true }).catch(() => undefined);
     else void this.prepare(s).catch(() => undefined);
     return true;
   }
@@ -1944,8 +1958,9 @@ export class PracticeSession implements PracticeSessionInstance {
       // A scale try gets the tips its mistakes call for, but not the clean-read tip: it points at the next difficulty.
       if (c.scale) tips = tips.filter((x) => x.patternId !== cfg.tips.selection.cleanReadPatternId);
       score = { ...score, tipsShown: tips.map((x) => x.id), ...(c.practiceReason ? { rankedReasons: demotedReasons(score.rankedReasons, c.practiceReason) } : {}) };
-      // PLAN ruling 68: a scale try is scored and graded like any try, but earns nothing.
-      if (c.scale) score = { ...score, xp: { total: 0, base: 0, factors: [] } };
+      // PLAN ruling 68: a scale try is scored and graded like any try, but earns nothing; R90: unless it was a kept
+      // score at difficulty 1 and is still ranked (it was not demoted), when its XP stands.
+      if (c.scale && c.mode !== 'ranked') score = { ...score, xp: { total: 0, base: 0, factors: [] } };
     }
 
     const interruption = isVoid && (reason.voidReason === 'interrupted' || reason.voidReason === 'device-change');
@@ -1991,23 +2006,30 @@ export class PracticeSession implements PracticeSessionInstance {
       // Revealed means seen (02 §5.3), so every take burns the excerpt for ranked play. A scale is never burned.
       excerptBurned: c.revealed && !c.scale,
       // R33: an interruption void after the first note counts against the post-reveal skip limit (ranked only).
-      countsAsSkip: interruption && t.firstNoteHeard && c.mode === 'ranked',
+      countsAsSkip: interruption && t.firstNoteHeard && c.mode === 'ranked' && !c.scale,
       credit: creditOf(c.doc ?? c.prepared),
       ...(c.scale && c.prepared.scale ? { kind: 'scale' as const, scale: c.prepared.scale } : {}),
       ...(this.opts.dev && done ? { debug: { live: done.live } } : {}),
     };
 
     // ---- progression (02 §5) and persistence (01 §11) -----------------------------------------------
-    // A scale try leaves the profile as it was: no XP, rank, streak, level window or difficulty change (PLAN ruling 68).
+    // A scale try leaves the profile as it was: no XP, rank, streak, level window or difficulty change (PLAN ruling 68),
+    // except a kept score at difficulty 1 that is still ranked (R90): that is folded in like any ranked try.
+    const folds = !c.scale || c.mode === 'ranked';
     let events: ProgressEvent[] = [];
-    if (!c.scale) {
+    if (folds) {
       const applied = applyAttemptOnDay(profile, record, cfg, today, c.prepared.meter);
       this.profile = applied.profile;
       events = applied.events;
+      // A scale is never "seen": its group stays out of the profile's seen list (R68).
+      if (c.scale && !(record.dedupeGroup in profile.seenGroups)) {
+        const { [record.dedupeGroup]: _scale, ...seen } = this.profile.seenGroups;
+        this.profile = { ...this.profile, seenGroups: seen };
+      }
     }
     await this.persistChain;
     await this.platform.repos.attempts.add(record);
-    if (!c.scale) await this.platform.repos.profile.put(this.requireProfile());
+    if (folds) await this.platform.repos.profile.put(this.requireProfile());
     if (markStale && t.stored) {
       await this.platform.repos.calibrations.put(applyRecheckToCalibration(t.stored, { recheck: recheck as AttemptRecheck, latencyMs, markStale }));
     }

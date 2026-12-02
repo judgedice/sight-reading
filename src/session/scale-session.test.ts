@@ -138,6 +138,61 @@ const lastRecord = (h: H): AttemptRecord => {
   return r.record;
 };
 
+describe('a kept scale try at difficulty 1 (R90, amending R68)', () => {
+  it('is ranked like any try: XP, a level-window entry, no seen group, and the record says ranked', async () => {
+    const h = await harness();
+    await h.session.prepareScale('five-note-c', settings({ level: 1 }), 68, { keep: true });
+    await h.session.ensureAudio();
+    expect(h.session.pending).toMatchObject({ mode: 'ranked', revealed: true });
+    expect(h.session.scale).toEqual({ scaleId: 'five-note-c', bpm: 68, kept: true });
+    const before = await h.repos.profile.get();
+    await h.session.startTake();
+    for (let i = 0; i < 20 && h.be.log.scheduledTakes.length === 0; i++) await flush();
+    sing(h, 0.04);
+    await drive(h, 60, () => h.session.state === 'results');
+    const rec = lastRecord(h);
+    expect(validAttempt(rec), JSON.stringify(validAttempt.errors?.slice(0, 3))).toBe(true);
+    expect(rec).toMatchObject({ kind: 'scale', levelServed: 1, placement: false, excerptBurned: false, countsAsSkip: false });
+    expect(rec.settingsResolved.mode).toBe('ranked');
+    expect(rec.score!.ranked).toBe(true);
+    expect(rec.score!.xp.total).toBeGreaterThan(0);
+    // The profile moved as for any ranked try: XP, the ranked count and one entry in the level window.
+    const after = (await h.repos.profile.get())!;
+    expect(after.xp).toBe(rec.score!.xp.total);
+    expect(after.rankedIndex).toBe((before?.rankedIndex ?? 0) + 1);
+    expect(after.instruments['voice-baritone']?.window).toHaveLength(1);
+    expect(after.instruments['voice-baritone']?.window[0]).toMatchObject({ attemptId: rec.id, atMidTempo: true });
+    expect(after.instruments['voice-baritone']?.level).toBe(1);
+    // A scale is never "seen" (R68).
+    expect(Object.keys(after.seenGroups)).toEqual([]);
+    const progress = [...h.events].reverse().find((e) => e.type === 'progress');
+    expect(progress?.type === 'progress' ? progress.events.map((e) => e.type) : []).toContain('xp');
+    // "Next scale" keeps the score; "Same scale again" is practice by choice, as for an excerpt.
+    await h.session.nextScale();
+    expect(h.session.pending?.mode).toBe('ranked');
+    expect(h.session.scale).toMatchObject({ scaleId: 'five-note-d', kept: true });
+  }, 90_000);
+
+  it('becomes practice with its reason when the shared check refuses (no timing measured for the output)', async () => {
+    const h = await harness();
+    await h.session.prepareScale('five-note-c', settings({ level: 1, outputMode: 'speakers' }), 68, { keep: true });
+    for (let i = 0; i < 10 && h.session.pending?.mode !== 'practice'; i++) await flush();
+    expect(h.session.pending?.mode).toBe('practice');
+    await h.session.ensureAudio();
+    await h.session.startTake();
+    for (let i = 0; i < 20 && h.be.log.scheduledTakes.length === 0; i++) await flush();
+    sing(h, 0.04);
+    await drive(h, 60, () => h.session.state === 'results');
+    const rec = lastRecord(h);
+    expect(rec.score!.ranked).toBe(false);
+    expect(rec.score!.xp.total).toBe(0);
+    expect(rec.score!.rankedReasons).toContain('calibration');
+    const after = (await h.repos.profile.get())!;
+    expect(after.xp ?? 0).toBe(0);
+    expect(after.instruments['voice-baritone']?.window ?? []).toEqual([]);
+  }, 90_000);
+});
+
 describe('a scale try on the fake backend (PLAN ruling 68)', () => {
   it('goes straight to the read-through, sings to a graded, persisted, unranked result labelled as the scale', async () => {
     const h = await harness();

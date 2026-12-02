@@ -17,6 +17,13 @@ export type DotState = 'pending' | 'sounding' | 'heard' | 'missed' | 'done';
 /** The stages whose marks are measured (heard or missed); the others only show that their sound played. */
 export const isMeasuredStage = (s: CalStageId): boolean => s === 'timing' || s === 'play-along';
 
+/**
+ * The native engine's two loopback phases. They play clicks the engine schedules itself and reports only as a whole, so
+ * the step is highlighted while it plays but has no mark per click. They are optional: a run may skip the pre-check, and
+ * the cross-check follows only an accepted run.
+ */
+export const isStepLevelStage = (s: CalStageId): boolean => s === 'quick' || s === 'confirm';
+
 export type CalStep =
   | 'idle'
   | 'loopback-running'
@@ -36,6 +43,8 @@ export interface CalState {
   plan: CalPlan | null;
   /** The stage playing now; null before the first and after the last. */
   stage: CalStageId | null;
+  /** Every stage the run has reported so far, in order (a planned optional stage that never shows here did not run). */
+  seen: CalStageId[];
   /** Marks of the measured stage (timing or play-along). */
   dots: DotState[];
   /** Marks of the other stages (template, pitch, count-in). */
@@ -65,6 +74,7 @@ export const initialCalState = (): CalState => ({
   step: 'idle',
   plan: null,
   stage: null,
+  seen: [],
   dots: [],
   marks: {},
   checks: null,
@@ -98,8 +108,11 @@ export type CalEvent =
 
 const sized = (n: number): DotState[] => Array.from({ length: n }, () => 'pending');
 
-/** Marks of the unmeasured stages, all pending. */
-const otherMarks = (plan: CalPlan): CalState['marks'] => Object.fromEntries(plan.stages.filter((st) => !isMeasuredStage(st.id)).map((st) => [st.id, sized(st.sounds)]));
+/** Marks of the unmeasured stages, all pending (the native phases have none: the engine does not report their clicks). */
+const otherMarks = (plan: CalPlan): CalState['marks'] =>
+  Object.fromEntries(plan.stages.filter((st) => !isMeasuredStage(st.id) && !isStepLevelStage(st.id)).map((st) => [st.id, sized(st.sounds)]));
+
+const seenWith = (seen: CalStageId[], id: CalStageId): CalStageId[] => (seen.includes(id) ? seen : [...seen, id]);
 
 /** Every unmeasured mark that was sounding is done (a new sound, a new stage, or the end). */
 const settleOthers = (m: CalState['marks']): CalState['marks'] =>
@@ -116,12 +129,13 @@ export function calReducer(s: CalState, e: CalEvent): CalState {
       return { ...initialCalState(), step: 'playalong-running', plan: e.plan, dots: sized(n), marks: otherMarks(e.plan), offsets: Array.from({ length: n }, () => null), playAlongFailures: s.playAlongFailures };
     }
     case 'stage':
-      return { ...s, stage: e.stage, marks: settleOthers(s.marks) };
+      return { ...s, stage: e.stage, seen: seenWith(s.seen, e.stage), marks: settleOthers(s.marks) };
     case 'sound': {
-      if (isMeasuredStage(e.stage)) return { ...s, stage: e.stage, dots: s.dots.map((d, i) => (i === e.index && d === 'pending' ? 'sounding' : d)) };
+      if (isStepLevelStage(e.stage)) return { ...s, stage: e.stage, seen: seenWith(s.seen, e.stage) };
+      if (isMeasuredStage(e.stage)) return { ...s, stage: e.stage, seen: seenWith(s.seen, e.stage), dots: s.dots.map((d, i) => (i === e.index && d === 'pending' ? 'sounding' : d)) };
       const marks = settleOthers(s.marks);
       const own = marks[e.stage];
-      return { ...s, stage: e.stage, marks: own ? { ...marks, [e.stage]: own.map((d, i) => (i === e.index ? 'sounding' : d)) } : marks };
+      return { ...s, stage: e.stage, seen: seenWith(s.seen, e.stage), marks: own ? { ...marks, [e.stage]: own.map((d, i) => (i === e.index ? 'sounding' : d)) } : marks };
     }
     case 'click':
       return { ...s, dots: s.dots.map((d, i) => (i === e.index ? (e.heard ? 'heard' : 'missed') : d)) };
@@ -225,7 +239,7 @@ export const calibrationIsMandatoryPath = (c: Pick<PlatformCapabilities, 'osFami
 export const offsetTick = (offsetMs: number | null, rangeMs = 100): number | null =>
   offsetMs === null ? null : Math.max(-1, Math.min(1, offsetMs / rangeMs));
 
-export type StageStatus = 'upcoming' | 'now' | 'passed' | 'failed' | 'done';
+export type StageStatus = 'upcoming' | 'now' | 'passed' | 'failed' | 'done' | 'skipped';
 
 /**
  * The status of each planned stage. Running: done before the current one, `now`, upcoming after. At the end, the
@@ -238,12 +252,14 @@ export function stageStatuses(s: CalState): StageStatus[] {
   const ids = plan.stages.map((st) => st.id);
   const running = s.step === 'loopback-running' || s.step === 'playalong-running';
   const cur = s.stage === null ? -1 : ids.indexOf(s.stage);
-  if (running) return ids.map((_, i) => (i < cur ? 'done' : i === cur ? 'now' : 'upcoming'));
-  if (s.errored) return ids.map((_, i) => (i < cur ? 'done' : i === cur ? 'failed' : 'upcoming'));
+  // A native phase the run never reported (the pre-check turned off, no cross-check after a failed run) did not play.
+  const unplayed = (id: CalStageId): boolean => isStepLevelStage(id) && !s.seen.includes(id);
+  if (running) return ids.map((id, i) => (i < cur ? (unplayed(id) ? 'skipped' : 'done') : i === cur ? 'now' : 'upcoming'));
+  if (s.errored) return ids.map((id, i) => (i < cur ? (unplayed(id) ? 'skipped' : 'done') : i === cur ? 'failed' : 'upcoming'));
   const item = (id: 'sanity-tone' | 'recheck'): StageStatus => {
     const st = s.checks?.items.find((x) => x.id === id)?.status;
     return st === 'pass' ? 'passed' : st === 'fail' ? 'failed' : 'done';
   };
   const measuredOk = (s.step === 'measured' || s.step === 'finished') && !s.estimate;
-  return ids.map((id) => (isMeasuredStage(id) ? (measuredOk ? 'passed' : 'failed') : id === 'pitch' ? item('sanity-tone') : id === 'count-in' ? item('recheck') : 'done'));
+  return ids.map((id) => (unplayed(id) ? 'skipped' : isMeasuredStage(id) ? (measuredOk ? 'passed' : 'failed') : id === 'pitch' ? item('sanity-tone') : id === 'count-in' ? item('recheck') : 'done'));
 }
