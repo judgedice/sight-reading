@@ -4,6 +4,7 @@ import { Button } from '../../../ui/components/form/Button.tsx';
 import type { ChordPlayer, PlayState } from './chord-player.ts';
 import { ChordBox } from './ChordBox.tsx';
 import { litFor, PlayButton } from './PlayButton.tsx';
+import { VideoButton, VideoPanel } from './VideoClip.tsx';
 import { noShapeText, voicingText, type Row } from './model.ts';
 
 export interface ChordRowProps {
@@ -62,6 +63,8 @@ export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate,
               <span className="ch-meta">{chordsCopy('chords.row.fingers', { fingers: fingerText(v) })}</span>
             </div>
             {mine ? <PlayButton player={player} state={playState} item={mine} label={chordsCopy('chords.play.chord', { n, name: row.spoken })} /> : null}
+            {mine ? <VideoButton itemKey={mine.key} voicing={v} parsed={row.parsed} label={chordsCopy('chords.video.buttonLabel', { n, name: row.spoken })} /> : null}
+            {mine ? <VideoPanel itemKey={mine.key} voicing={v} parsed={row.parsed} name={row.spoken} boxLabel={voicingText(v, row.parsed)} lit={litFor(playState, mine)} placement="inline" /> : null}
           </>
         ) : (
           <p className="ch-note">{noShapeText(row)}</p>
@@ -100,6 +103,12 @@ export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate,
                   item={{ key: `${row.chord.id}#${alt.id}`, voicing: alt }}
                   label={chordsCopy('chords.play.shape', { frets: fretText(alt), n, name: row.spoken })}
                 />
+                <VideoButton
+                  itemKey={`${row.chord.id}#${alt.id}`}
+                  voicing={alt}
+                  parsed={row.parsed}
+                  label={chordsCopy('chords.video.buttonLabelShape', { frets: fretText(alt), n, name: row.spoken })}
+                />
                 <Button
                   label={chordsCopy('chords.row.useShape')}
                   aria-label={chordsCopy('chords.row.useShapeLabel', { frets: fretText(alt), n, name })}
@@ -108,6 +117,15 @@ export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate,
                   onClick={() => onPin(alt)}
                 />
                 </div>
+                <VideoPanel
+                  itemKey={`${row.chord.id}#${alt.id}`}
+                  voicing={alt}
+                  parsed={row.parsed}
+                  name={row.spoken}
+                  boxLabel={voicingText(alt, row.parsed!)}
+                  lit={litFor(playState, { key: `${row.chord.id}#${alt.id}`, voicing: alt })}
+                  placement="float"
+                />
               </li>
             ))}
           </ul>

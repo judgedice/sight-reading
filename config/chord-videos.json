@@ -1,0 +1,1254 @@
+{
+ "generatedOn": "2026-12-02",
+ "stringNumbering": "guitar numbering: 6 = low E, 1 = high E; relativeFrets listed low E to high E",
+ "patterns": [
+  {
+   "patternId": "m7b5-d2-R-b5-b7-b3",
+   "name": "m7b5 drop 2, root in bass (R b5 b7 b3), strings 5-2 [same fret shape as rootless Dm7b5 = Bb7(9) rootless]",
+   "quality": "m7b5",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    0,
+    1,
+    0,
+    1,
+    null
+   ],
+   "degrees": [
+    "R",
+    "b5",
+    "b7",
+    "b3"
+   ],
+   "appliesTo": [
+    {
+     "chord": "Eø (Em7b5)",
+     "frets": "x 7 8 7 8 x",
+     "degrees": "E Bb D G = R b5 b7 b3"
+    },
+    {
+     "chord": "B♭7 (rootless 9)",
+     "frets": "x 5 6 5 6 x",
+     "degrees": "D Ab C F = 3 b7 9 5 of Bb7 (reads as Dm7b5 R b5 b7 b3)"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "PhgZDrnb6D0",
+     "url": "https://www.youtube.com/watch?v=PhgZDrnb6D0",
+     "title": "JAZZ GUITAR LESSON - The C Half Diminished as Drop 2 Voicings - Cm7(b5) (Drop2)",
+     "channel": "Luiz Cláudio Sousa",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "Cm7b5 drop 2 voicings (string set unknown)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Luiz Cláudio Sousa, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"m7b5 drop 2 voicings jazz guitar lesson half diminished inversions\"",
+     "embeddable": true
+    },
+    {
+     "site": "youtube",
+     "videoId": "YkOuCGH3XhM",
+     "url": "https://www.youtube.com/watch?v=YkOuCGH3XhM",
+     "title": "Drop 2 chords - m7b5",
+     "channel": "Jan Rivera",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "m7b5 drop 2 (string set unknown)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Jan Rivera, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"m7b5 drop 2 voicings jazz guitar lesson half diminished inversions\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "7-d2-5-R-3-b7",
+   "name": "dominant 7 drop 2, 5th in bass (5 R 3 b7), strings 5-2",
+   "quality": "7",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    1,
+    1,
+    0,
+    2,
+    null
+   ],
+   "degrees": [
+    "5",
+    "R",
+    "3",
+    "b7"
+   ],
+   "appliesTo": [
+    {
+     "chord": "A7",
+     "frets": "x 7 7 6 8 x",
+     "degrees": "E A C# G"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "3Esh0YRCkmY",
+     "url": "https://www.youtube.com/watch?v=3Esh0YRCkmY",
+     "title": "Lesson 92 Stop Playing the Same Chord Shape! Learn C7 Drop 2 Voicings",
+     "channel": "Andy Hillier 2",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "C7 drop 2 starting on the A string (per search summary)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Andy Hillier 2, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown. Search summary said it starts on the A string; full 5-2 layout and inversions unconfirmed.",
+     "source": "WebSearch (youtube.com only) \"dominant 7 drop 2 chord inversions guitar lesson strings 5 4 3 2\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "m7-d2-b3-b7-R-5",
+   "name": "m7 drop 2, b3 in bass (b3 b7 R 5), strings 5-2",
+   "quality": "m7",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    1,
+    3,
+    0,
+    3,
+    null
+   ],
+   "degrees": [
+    "b3",
+    "b7",
+    "R",
+    "5"
+   ],
+   "appliesTo": [
+    {
+     "chord": "C-7",
+     "frets": "x 6 8 5 8 x",
+     "degrees": "Eb Bb C G"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "Kkfcz_GIaoI",
+     "url": "https://www.youtube.com/watch?v=Kkfcz_GIaoI",
+     "title": "Guitar Wisdom - Drop 2 voicing 4 Shapes min7 chords Demo",
+     "channel": "TomoFujitaMusic",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "m7 drop 2, four shapes (string set unknown)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel TomoFujitaMusic, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"dominant 7 drop 2 chord inversions guitar lesson strings 5 4 3 2\"",
+     "embeddable": true
+    },
+    {
+     "site": "youtube",
+     "videoId": "D44zlX7MkyQ",
+     "url": "https://www.youtube.com/watch?v=D44zlX7MkyQ",
+     "title": "Jazz Guitar Chords   How to Play Drop 2 and 3 Minor 7th Chords",
+     "channel": "Jamie Holroyd Guitar",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "m7 drop 2 and drop 3",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Jamie Holroyd Guitar, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"drop 2 chords jazz guitar lesson\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "7-d2-b7-3-5-R",
+   "name": "dominant 7 drop 2, b7 in bass (b7 3 5 R), strings 5-2",
+   "quality": "7",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    1,
+    2,
+    0,
+    1,
+    null
+   ],
+   "degrees": [
+    "b7",
+    "3",
+    "5",
+    "R"
+   ],
+   "appliesTo": [
+    {
+     "chord": "F7",
+     "frets": "x 6 7 5 6 x",
+     "degrees": "Eb A C F"
+    },
+    {
+     "chord": "A7",
+     "frets": "x 10 11 9 10 x",
+     "degrees": "G C# E A"
+    },
+    {
+     "chord": "A♭7",
+     "frets": "x 9 10 8 9 x",
+     "degrees": "Gb C Eb Ab"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "3Esh0YRCkmY",
+     "url": "https://www.youtube.com/watch?v=3Esh0YRCkmY",
+     "title": "Lesson 92 Stop Playing the Same Chord Shape! Learn C7 Drop 2 Voicings",
+     "channel": "Andy Hillier 2",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "C7 drop 2 starting on the A string (per search summary)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Andy Hillier 2, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown. Search summary said it starts on the A string; full 5-2 layout and inversions unconfirmed.",
+     "source": "WebSearch (youtube.com only) \"dominant 7 drop 2 chord inversions guitar lesson strings 5 4 3 2\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "m7-d2-b7-b3-5-R",
+   "name": "m7 drop 2, b7 in bass (b7 b3 5 R), strings 5-2",
+   "quality": "m7",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    1,
+    1,
+    0,
+    1,
+    null
+   ],
+   "degrees": [
+    "b7",
+    "b3",
+    "5",
+    "R"
+   ],
+   "appliesTo": [
+    {
+     "chord": "F-7",
+     "frets": "x 6 6 5 6 x",
+     "degrees": "Eb Ab C F"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "Kkfcz_GIaoI",
+     "url": "https://www.youtube.com/watch?v=Kkfcz_GIaoI",
+     "title": "Guitar Wisdom - Drop 2 voicing 4 Shapes min7 chords Demo",
+     "channel": "TomoFujitaMusic",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "m7 drop 2, four shapes (string set unknown)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel TomoFujitaMusic, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"dominant 7 drop 2 chord inversions guitar lesson strings 5 4 3 2\"",
+     "embeddable": true
+    },
+    {
+     "site": "youtube",
+     "videoId": "D44zlX7MkyQ",
+     "url": "https://www.youtube.com/watch?v=D44zlX7MkyQ",
+     "title": "Jazz Guitar Chords   How to Play Drop 2 and 3 Minor 7th Chords",
+     "channel": "Jamie Holroyd Guitar",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "m7 drop 2 and drop 3",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Jamie Holroyd Guitar, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"drop 2 chords jazz guitar lesson\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "7sus-d2-R-5-b7-4",
+   "name": "7sus4 drop 2 style, root in bass (R 5 b7 4), strings 5-2",
+   "quality": "7sus",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    0,
+    2,
+    0,
+    3,
+    null
+   ],
+   "degrees": [
+    "R",
+    "5",
+    "b7",
+    "4"
+   ],
+   "appliesTo": [
+    {
+     "chord": "D♭7sus",
+     "frets": "x 4 6 4 7 x",
+     "degrees": "Db Ab B(Cb) Gb"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "OahHu9j4dy4",
+     "url": "https://www.youtube.com/watch?v=OahHu9j4dy4",
+     "title": "The SEVENTH SUS4 Chord",
+     "channel": "Andre Tonelli",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "7sus4 chord (general)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Andre Tonelli, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown. Not shown to be this shape.",
+     "source": "WebSearch (youtube.com only) \"7sus4 chord voicing jazz guitar drop 2 sus chord lesson\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "m7b5-d2-b3-b7-R-b5",
+   "name": "m7b5 drop 2, b3 in bass (b3 b7 R b5), strings 5-2 [same fret shape also reads as D7(b9 b13) rootless]",
+   "quality": "m7b5",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    1,
+    3,
+    0,
+    2,
+    null
+   ],
+   "degrees": [
+    "b3",
+    "b7",
+    "R",
+    "b5"
+   ],
+   "appliesTo": [
+    {
+     "chord": "Eø",
+     "frets": "x 10 12 9 11 x",
+     "degrees": "G D E Bb = b3 b7 R b5"
+    },
+    {
+     "chord": "Dø",
+     "frets": "x 8 10 7 9 x",
+     "degrees": "F C D Ab = b3 b7 R b5"
+    },
+    {
+     "chord": "D7alt (b9 b13)",
+     "frets": "x 6 8 5 7 x",
+     "degrees": "Eb Bb C Gb = b9 b13 b7 3 of D7"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "PhgZDrnb6D0",
+     "url": "https://www.youtube.com/watch?v=PhgZDrnb6D0",
+     "title": "JAZZ GUITAR LESSON - The C Half Diminished as Drop 2 Voicings - Cm7(b5) (Drop2)",
+     "channel": "Luiz Cláudio Sousa",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "Cm7b5 drop 2 voicings (string set unknown)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Luiz Cláudio Sousa, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"m7b5 drop 2 voicings jazz guitar lesson half diminished inversions\"",
+     "embeddable": true
+    },
+    {
+     "site": "youtube",
+     "videoId": "YkOuCGH3XhM",
+     "url": "https://www.youtube.com/watch?v=YkOuCGH3XhM",
+     "title": "Drop 2 chords - m7b5",
+     "channel": "Jan Rivera",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "m7b5 drop 2 (string set unknown)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Jan Rivera, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"m7b5 drop 2 voicings jazz guitar lesson half diminished inversions\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "maj7-d2-R-5-7-3",
+   "name": "maj7 drop 2, root in bass (R 5 7 3), strings 5-2",
+   "quality": "maj7",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    0,
+    2,
+    1,
+    2,
+    null
+   ],
+   "degrees": [
+    "R",
+    "5",
+    "7",
+    "3"
+   ],
+   "appliesTo": [
+    {
+     "chord": "E♭Δ",
+     "frets": "x 6 8 7 8 x",
+     "degrees": "Eb Bb D G"
+    },
+    {
+     "chord": "FΔ",
+     "frets": "x 8 10 9 10 x",
+     "degrees": "F C E A"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "9NShSdgz3Dc",
+     "url": "https://www.youtube.com/watch?v=9NShSdgz3Dc",
+     "title": "Drop 2 voicings, Major 7, 5th string root, all inversions",
+     "channel": "Aaron Walker",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "Maj7 drop 2, 5th-string root, all inversions",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Aaron Walker, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown. Title says 5th-string root and all inversions, which covers this string set; per-inversion times unknown.",
+     "source": "WebSearch (youtube.com only) \"dominant 7 drop 2 chord inversions guitar lesson strings 5 4 3 2\"",
+     "embeddable": true
+    },
+    {
+     "site": "youtube",
+     "videoId": "wC-YcUXXKrM",
+     "url": "https://www.youtube.com/watch?v=wC-YcUXXKrM",
+     "title": "Guitar Chord Inversions - Drop 2 Maj7 - 5th String",
+     "channel": "Move Forward Guitar",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "Maj7 drop 2, 5th string",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Move Forward Guitar, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"dominant 7 drop 2 chord inversions guitar lesson strings 5 4 3 2\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "7sus-d2-5-R-4-b7",
+   "name": "7sus4 drop 2 style, 5th in bass (5 R 4 b7), strings 5-2",
+   "quality": "7sus",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    0,
+    0,
+    0,
+    1,
+    null
+   ],
+   "degrees": [
+    "5",
+    "R",
+    "4",
+    "b7"
+   ],
+   "appliesTo": [
+    {
+     "chord": "A♭sus",
+     "frets": "x 6 6 6 7 x",
+     "degrees": "Eb Ab Db Gb"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "n4UUlh4cXrU",
+     "url": "https://www.youtube.com/watch?v=n4UUlh4cXrU",
+     "title": "Sus Chords • Guitar Lesson",
+     "channel": "Godfrey Guitar",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "sus4/7sus4 moveable shapes (general)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Godfrey Guitar, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown. Not shown to be this shape.",
+     "source": "WebSearch (youtube.com only) \"7sus4 chord voicing jazz guitar drop 2 sus chord lesson\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "m7-d2-R-5-b7-b3",
+   "name": "m7 drop 2, root in bass (R 5 b7 b3), strings 5-2",
+   "quality": "m7",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    0,
+    2,
+    0,
+    1,
+    null
+   ],
+   "degrees": [
+    "R",
+    "5",
+    "b7",
+    "b3"
+   ],
+   "appliesTo": [
+    {
+     "chord": "D-7",
+     "frets": "x 5 7 5 6 x",
+     "degrees": "D A C F"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "Kkfcz_GIaoI",
+     "url": "https://www.youtube.com/watch?v=Kkfcz_GIaoI",
+     "title": "Guitar Wisdom - Drop 2 voicing 4 Shapes min7 chords Demo",
+     "channel": "TomoFujitaMusic",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "m7 drop 2, four shapes (string set unknown)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel TomoFujitaMusic, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"dominant 7 drop 2 chord inversions guitar lesson strings 5 4 3 2\"",
+     "embeddable": true
+    },
+    {
+     "site": "youtube",
+     "videoId": "D44zlX7MkyQ",
+     "url": "https://www.youtube.com/watch?v=D44zlX7MkyQ",
+     "title": "Jazz Guitar Chords   How to Play Drop 2 and 3 Minor 7th Chords",
+     "channel": "Jamie Holroyd Guitar",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "m7 drop 2 and drop 3",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Jamie Holroyd Guitar, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"drop 2 chords jazz guitar lesson\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "m7-d2-5-R-b3-b7",
+   "name": "m7 drop 2, 5th in bass (5 R b3 b7), strings 5-2",
+   "quality": "m7",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    2,
+    2,
+    0,
+    3,
+    null
+   ],
+   "degrees": [
+    "5",
+    "R",
+    "b3",
+    "b7"
+   ],
+   "appliesTo": [
+    {
+     "chord": "B♭-7",
+     "frets": "x 8 8 6 9 x",
+     "degrees": "F Bb Db Ab"
+    },
+    {
+     "chord": "C-7",
+     "frets": "x 10 10 8 11 x",
+     "degrees": "G C Eb Bb"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "Kkfcz_GIaoI",
+     "url": "https://www.youtube.com/watch?v=Kkfcz_GIaoI",
+     "title": "Guitar Wisdom - Drop 2 voicing 4 Shapes min7 chords Demo",
+     "channel": "TomoFujitaMusic",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "m7 drop 2, four shapes (string set unknown)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel TomoFujitaMusic, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"dominant 7 drop 2 chord inversions guitar lesson strings 5 4 3 2\"",
+     "embeddable": true
+    },
+    {
+     "site": "youtube",
+     "videoId": "D44zlX7MkyQ",
+     "url": "https://www.youtube.com/watch?v=D44zlX7MkyQ",
+     "title": "Jazz Guitar Chords   How to Play Drop 2 and 3 Minor 7th Chords",
+     "channel": "Jamie Holroyd Guitar",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "m7 drop 2 and drop 3",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Jamie Holroyd Guitar, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"drop 2 chords jazz guitar lesson\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "7-d2-3-b7-R-5",
+   "name": "dominant 7 drop 2, 3rd in bass (3 b7 R 5), strings 5-2",
+   "quality": "7",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    2,
+    3,
+    0,
+    3,
+    null
+   ],
+   "degrees": [
+    "3",
+    "b7",
+    "R",
+    "5"
+   ],
+   "appliesTo": [
+    {
+     "chord": "E♭7",
+     "frets": "x 10 11 8 11 x",
+     "degrees": "G Db Eb Bb"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "3Esh0YRCkmY",
+     "url": "https://www.youtube.com/watch?v=3Esh0YRCkmY",
+     "title": "Lesson 92 Stop Playing the Same Chord Shape! Learn C7 Drop 2 Voicings",
+     "channel": "Andy Hillier 2",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "C7 drop 2 starting on the A string (per search summary)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Andy Hillier 2, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown. Search summary said it starts on the A string; full 5-2 layout and inversions unconfirmed.",
+     "source": "WebSearch (youtube.com only) \"dominant 7 drop 2 chord inversions guitar lesson strings 5 4 3 2\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "7alt-3-b7-b9-b13",
+   "name": "altered dominant, rootless (3 b7 b9 b13), strings 5-2",
+   "quality": "7alt",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    1,
+    2,
+    0,
+    3,
+    null
+   ],
+   "degrees": [
+    "3",
+    "b7",
+    "b9",
+    "b13"
+   ],
+   "appliesTo": [
+    {
+     "chord": "D7alt",
+     "frets": "x 9 10 8 11 x",
+     "degrees": "Gb C Eb Bb = 3 b7 b9 b13"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "oyr--uoTPXM",
+     "url": "https://www.youtube.com/watch?v=oyr--uoTPXM",
+     "title": "JAZZ CHORD SHAPES #4 | Altered / Diminished / Augmented Chords",
+     "channel": "Khoj The band",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "altered dominant chord shapes (series entry)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Khoj The band, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown. Search summary: covers 7#5, 7b5, 7b9, 7#9; no evidence for this voicing.",
+     "source": "WebSearch (youtube.com only) \"altered dominant chord voicings jazz guitar b9 b13 7alt shapes lesson\"",
+     "embeddable": true
+    },
+    {
+     "site": "youtube",
+     "videoId": "2HCfuOXArlE",
+     "url": "https://www.youtube.com/watch?v=2HCfuOXArlE",
+     "title": "Jazz Chord Essentials - Drop 2 voicings part 3",
+     "channel": "Jens Larsen",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "drop 2 series part 3, altered dominants (per search summary)",
+     "grade": "C",
+     "evidence": "Search summary: part 3 of the Jens Larsen drop 2 series covers altered dominants and extensions; not shown to include this voicing. Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"rootless altered dominant voicings 3 b7 b9 b13 drop 2...\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "7alt-b7-3-b13-#9",
+   "name": "altered dominant, rootless (b7 3 b13 #9), strings 5-2",
+   "quality": "7alt",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    0,
+    1,
+    0,
+    3,
+    null
+   ],
+   "degrees": [
+    "b7",
+    "3",
+    "b13",
+    "#9"
+   ],
+   "appliesTo": [
+    {
+     "chord": "G7alt",
+     "frets": "x 8 9 8 11 x",
+     "degrees": "F B Eb Bb = b7 3 b13 #9"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "K7-wyRMLXtg",
+     "url": "https://www.youtube.com/watch?v=K7-wyRMLXtg",
+     "title": "Jazz Guitar Today Video Lesson: Rootless Voicings, Part 2",
+     "channel": "Jazz Guitar Today",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "rootless voicings part 2 (title)",
+     "grade": "C",
+     "evidence": "Title only; rootless dominant voicings, no evidence of altered b13 #9 shape. Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) same altered query",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "m7b5-d2-b7-b3-b5-R",
+   "name": "m7b5 drop 2, b7 in bass (b7 b3 b5 R), strings 5-2 [same fret shape: A7(b9 b13) rootless]",
+   "quality": "m7b5",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    2,
+    2,
+    0,
+    2,
+    null
+   ],
+   "degrees": [
+    "b7",
+    "b3",
+    "b5",
+    "R"
+   ],
+   "appliesTo": [
+    {
+     "chord": "Aø",
+     "frets": "x 10 10 8 10 x",
+     "degrees": "G C Eb A"
+    },
+    {
+     "chord": "A7alt",
+     "frets": "x 8 8 6 8 x",
+     "degrees": "F Bb Db G = b13 b9 3 b7 of A7"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "PhgZDrnb6D0",
+     "url": "https://www.youtube.com/watch?v=PhgZDrnb6D0",
+     "title": "JAZZ GUITAR LESSON - The C Half Diminished as Drop 2 Voicings - Cm7(b5) (Drop2)",
+     "channel": "Luiz Cláudio Sousa",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "Cm7b5 drop 2 voicings (string set unknown)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Luiz Cláudio Sousa, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"m7b5 drop 2 voicings jazz guitar lesson half diminished inversions\"",
+     "embeddable": true
+    },
+    {
+     "site": "youtube",
+     "videoId": "YkOuCGH3XhM",
+     "url": "https://www.youtube.com/watch?v=YkOuCGH3XhM",
+     "title": "Drop 2 chords - m7b5",
+     "channel": "Jan Rivera",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "m7b5 drop 2 (string set unknown)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Jan Rivera, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"m7b5 drop 2 voicings jazz guitar lesson half diminished inversions\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "dim7-d2",
+   "name": "diminished 7 drop 2 (b5 R b3 bb7, symmetrical), strings 5-2",
+   "quality": "dim7",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    1,
+    2,
+    0,
+    2,
+    null
+   ],
+   "degrees": [
+    "b5",
+    "R",
+    "b3",
+    "bb7"
+   ],
+   "appliesTo": [
+    {
+     "chord": "B♭° (Bbdim7)",
+     "frets": "x 7 8 6 8 x",
+     "degrees": "E Bb Db G (Fb Bb Db Abb)"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "bNSYTuymQKU",
+     "url": "https://www.youtube.com/watch?v=bNSYTuymQKU",
+     "title": "Guitar Chord Inversions - Drop 2 Dim7 - 5th String",
+     "channel": "Move Forward Guitar",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "dim7 drop 2, 5th string",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Move Forward Guitar, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown. Dim7 is symmetrical, so any dim7 drop 2 shape on 5-2 transposes by minor thirds to this one.",
+     "source": "WebSearch (youtube.com only) \"diminished 7th chord drop 2 shapes jazz guitar lesson\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "maj7-d2-5-R-3-7",
+   "name": "maj7 drop 2, 5th in bass (5 R 3 7), strings 5-2",
+   "quality": "maj7",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    1,
+    1,
+    0,
+    3,
+    null
+   ],
+   "degrees": [
+    "5",
+    "R",
+    "3",
+    "7"
+   ],
+   "appliesTo": [
+    {
+     "chord": "B♭Δ",
+     "frets": "x 8 8 7 10 x",
+     "degrees": "F Bb D A"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "9NShSdgz3Dc",
+     "url": "https://www.youtube.com/watch?v=9NShSdgz3Dc",
+     "title": "Drop 2 voicings, Major 7, 5th string root, all inversions",
+     "channel": "Aaron Walker",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "Maj7 drop 2, 5th-string root, all inversions",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Aaron Walker, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown. Title says 5th-string root and all inversions, which covers this string set; per-inversion times unknown.",
+     "source": "WebSearch (youtube.com only) \"dominant 7 drop 2 chord inversions guitar lesson strings 5 4 3 2\"",
+     "embeddable": true
+    },
+    {
+     "site": "youtube",
+     "videoId": "wC-YcUXXKrM",
+     "url": "https://www.youtube.com/watch?v=wC-YcUXXKrM",
+     "title": "Guitar Chord Inversions - Drop 2 Maj7 - 5th String",
+     "channel": "Move Forward Guitar",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "Maj7 drop 2, 5th string",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Move Forward Guitar, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"dominant 7 drop 2 chord inversions guitar lesson strings 5 4 3 2\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "7-d2-R-5-b7-3",
+   "name": "dominant 7 drop 2, root in bass (R 5 b7 3), strings 5-2",
+   "quality": "7",
+   "strings": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    0,
+    2,
+    0,
+    2,
+    null
+   ],
+   "degrees": [
+    "R",
+    "5",
+    "b7",
+    "3"
+   ],
+   "appliesTo": [
+    {
+     "chord": "F7",
+     "frets": "x 8 10 8 10 x",
+     "degrees": "F C Eb A"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "3Esh0YRCkmY",
+     "url": "https://www.youtube.com/watch?v=3Esh0YRCkmY",
+     "title": "Lesson 92 Stop Playing the Same Chord Shape! Learn C7 Drop 2 Voicings",
+     "channel": "Andy Hillier 2",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "C7 drop 2 starting on the A string (per search summary)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Andy Hillier 2, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown. Search summary said it starts on the A string; full 5-2 layout and inversions unconfirmed.",
+     "source": "WebSearch (youtube.com only) \"dominant 7 drop 2 chord inversions guitar lesson strings 5 4 3 2\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "maj7-triad-7-3-5",
+   "name": "maj7 guide tones + 5th (7 3 5), strings 4-2",
+   "quality": "maj7",
+   "strings": [
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    null,
+    1,
+    1,
+    0,
+    null
+   ],
+   "degrees": [
+    "7",
+    "3",
+    "5"
+   ],
+   "appliesTo": [
+    {
+     "chord": "B♭Δ",
+     "frets": "x x 7 7 6 x",
+     "degrees": "A D F"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "3LkZcrk55V4",
+     "url": "https://www.youtube.com/watch?v=3LkZcrk55V4",
+     "title": "3-Note Jazz Guitar Chords • 26 of 74 • Major 7 Shell Voicings (pages 53-54)",
+     "channel": "Godfrey Guitar",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "maj7 3-note shell voicings (roots on 5th/6th string, so likely NOT this rootless shape)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Godfrey Guitar, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown. Weak match.",
+     "source": "WebSearch (youtube.com only) \"guide tone voicings 3rd and 7th shell chords jazz guitar lesson\"",
+     "embeddable": true
+    },
+    {
+     "site": "youtube",
+     "videoId": "_PE1hA7xNgA",
+     "url": "https://www.youtube.com/watch?v=_PE1hA7xNgA",
+     "title": "Rootless Three-Note Voicings for Jazz Guitar Comping",
+     "channel": "Jim Ellis | Fretprints",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "rootless three-note voicings (title)",
+     "grade": "C",
+     "evidence": "Title only; rootless 3-note comping voicings, string set unknown. Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"three note jazz voicings strings 4 3 2 guide tones ...\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "7-triad-b7-3-5",
+   "name": "dominant 7 guide tones + 5th (b7 3 5), strings 4-2",
+   "quality": "7",
+   "strings": [
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    null,
+    null,
+    0,
+    1,
+    0,
+    null
+   ],
+   "degrees": [
+    "b7",
+    "3",
+    "5"
+   ],
+   "appliesTo": [
+    {
+     "chord": "A7",
+     "frets": "x x 5 6 5 x",
+     "degrees": "G C# E"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "OAWy8Sqq1m4",
+     "url": "https://www.youtube.com/watch?v=OAWy8Sqq1m4",
+     "title": "Dominant 7 Shell Voicing Inversions for Guitar",
+     "channel": "Godfrey Guitar",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "dominant 7 shell inversions (general)",
+     "grade": "C",
+     "evidence": "Title only (confirmed via YouTube oEmbed: channel Godfrey Guitar, embeddable). Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown. Weak match.",
+     "source": "WebSearch (youtube.com only) \"guide tone voicings 3rd and 7th shell chords jazz guitar lesson\"",
+     "embeddable": true
+    },
+    {
+     "site": "youtube",
+     "videoId": "_PE1hA7xNgA",
+     "url": "https://www.youtube.com/watch?v=_PE1hA7xNgA",
+     "title": "Rootless Three-Note Voicings for Jazz Guitar Comping",
+     "channel": "Jim Ellis | Fretprints",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "rootless three-note voicings (title)",
+     "grade": "C",
+     "evidence": "Title only; rootless 3-note comping voicings, string set unknown. Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"three note jazz voicings strings 4 3 2 guide tones ...\"",
+     "embeddable": true
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "patternId": "m7b5-drop3-b5-b3-b7-R",
+   "name": "m7b5 drop 3 (b5 b3 b7 R), strings 6-4-3-2",
+   "quality": "m7b5",
+   "strings": [
+    6,
+    4,
+    3,
+    2
+   ],
+   "relativeFrets": [
+    1,
+    null,
+    0,
+    2,
+    0,
+    null
+   ],
+   "degrees": [
+    "b5",
+    "b3",
+    "b7",
+    "R"
+   ],
+   "appliesTo": [
+    {
+     "chord": "Eø",
+     "frets": "6 x 5 7 5 x",
+     "degrees": "Bb G D E"
+    }
+   ],
+   "videos": [
+    {
+     "site": "youtube",
+     "videoId": "FozPuCCKBZw",
+     "url": "https://www.youtube.com/watch?v=FozPuCCKBZw",
+     "title": "Guitar Chord Inversions - Drop 3 m7b5 - 6th String",
+     "channel": "Move Forward Guitar",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "m7b5 drop 3, 6th string (title)",
+     "grade": "C",
+     "evidence": "Title \"Drop 3 m7b5 - 6th String\" matches string set and voicing family; inversion/fret unknown. Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) \"m7b5 drop 3 voicing root on 6th string jazz guitar lesson\"",
+     "embeddable": true
+    },
+    {
+     "site": "youtube",
+     "videoId": "XBRDemOw96k",
+     "url": "https://www.youtube.com/watch?v=XBRDemOw96k",
+     "title": "Jazz Guitar Chord Inversions - Drop 3 Voicings  -Guitar Lesson",
+     "channel": "GuitarVersum Sandra Sherman",
+     "startSec": null,
+     "endSec": null,
+     "shownAs": "drop 3 inversions, all qualities (title)",
+     "grade": "C",
+     "evidence": "Title only; general drop 3 lesson. Watch page not readable (Google bot-check redirect), so no description/chapters/captions; moment and fret unknown.",
+     "source": "WebSearch (youtube.com only) same query",
+     "embeddable": true
+    }
+   ],
+   "notes": "No candidate found."
+  }
+ ],
+ "secondPassNote": "YouTube oEmbed reachable (channel, title, embeddable); watch pages redirect to a Google bot-check so descriptions, chapters, captions unreadable; therefore no grade above C."
+}

@@ -789,6 +789,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     loadReader: () => import('../screens/chords/reader.ts').then((m) => m.loadReaderPort()),
     // Playing a shape is output only (the same unlock as the sound controls); the microphone setting is put back after it.
     sound: { audio: platform.audio, listening: () => settings.get().practice.listening },
+    videos: { kv },
     newId: () => platform.idGen(),
     now: () => platform.clockWall(),
   };

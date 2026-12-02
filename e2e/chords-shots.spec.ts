@@ -37,6 +37,20 @@ for (const [sizeName, size] of Object.entries(SIZES)) {
 
       // A typed chart, bars known, for the Chart view.
       await typeChart(page);
+
+      // The player panel, with a stubbed frame (no request leaves the machine): a plain dark picture stands for the video.
+      await page.route(/^https:\/\/www\.youtube-nocookie\.com\//, (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: `<!doctype html><title>stub</title><body style="margin:0;display:grid;place-items:center;height:100vh;background:#1c1c1f;color:#d8d4c8;font:600 14px sans-serif"><div>Stubbed player</div><script>parent.postMessage(JSON.stringify({ event: 'onReady' }), '*')</script></body>`,
+        }),
+      );
+      await page.getByTestId('chord-video').first().click();
+      await page.getByTestId('clip-accept').click();
+      await expect(page.getByTestId('clip-panel')).toHaveAttribute('data-phase', 'ready');
+      await page.waitForTimeout(400);
+      await shot('player');
+      await page.getByTestId('clip-close').click();
       await page.getByRole('radio', { name: 'Chart' }).check({ force: true });
       await expect(page.getByTestId('chart-cell')).toHaveCount(8);
       await page.waitForTimeout(300);

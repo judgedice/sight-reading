@@ -685,6 +685,278 @@
   font-size: var(--type-caption-size);
 }
 
+/* ---- Video: the button beside Play and the player panel ---- */
+
+.ch-video {
+  flex: none;
+}
+
+.ch-row-body {
+  flex-wrap: wrap;
+}
+
+/* With a panel open the box, the frets and the buttons stay at the top, level with the video. */
+.ch-row-body:has(.ch-clip) {
+  align-items: flex-start;
+}
+
+.ch-cell-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+/*
+ * The panel. Inline (a chord's own shape): beside its box on a wide screen, wrapping below it when the pane is narrow.
+ * Float (other shapes and the chart grid): a card in the lower right corner. On a phone both are a sheet over the lower
+ * half of the screen, with the chord box above the video so the hand can be compared with the dots.
+ */
+.ch-clip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  padding: var(--space-3);
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.ch-clip:focus-visible {
+  outline: 0.125rem solid var(--focus-ring);
+  outline-offset: 0.125rem;
+}
+
+.ch-clip[data-placement='inline'] {
+  flex: 1 1 18rem;
+  min-width: 0;
+  max-width: 34rem;
+}
+
+.ch-clip[data-placement='float'] {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: var(--z-sheet);
+  width: min(30rem, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100dvh - 2 * var(--space-4));
+  overflow: auto;
+  box-shadow: 0 0.25rem 1.5rem color-mix(in srgb, var(--text) 30%, transparent);
+}
+
+.ch-clip-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ch-clip-stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  overflow: hidden;
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--paper);
+}
+
+.ch-clip-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.ch-clip-cover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  overflow: auto;
+}
+
+.ch-clip-notice,
+.ch-clip-fail,
+.ch-clip-wait {
+  margin: 0;
+}
+
+.ch-clip-wait {
+  position: absolute;
+  inset: auto var(--space-3) var(--space-2) var(--space-3);
+  color: var(--text-muted);
+}
+
+.ch-clip-side {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+/* On a wide screen an inline panel sits beside the row's own box, so it does not repeat it. */
+@media (min-width: 48em) {
+  .ch-clip[data-placement='inline'] .ch-box-clip {
+    display: none;
+  }
+}
+
+.ch-box-clip {
+  flex: none;
+  width: 5rem;
+  height: auto;
+}
+
+.ch-clip-info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.ch-clip-close {
+  flex: none;
+  margin-left: auto;
+}
+
+.ch-clip-info p,
+.ch-clip-note {
+  margin: 0;
+}
+
+.ch-clip-title {
+  margin: 0;
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-line);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ch-clip-label {
+  font-weight: 600;
+}
+
+.ch-clip-label[data-label='yours'] {
+  color: var(--brass-ink);
+}
+
+.ch-clip-note {
+  min-height: 0;
+  color: var(--text-muted);
+}
+
+.ch-clip-note:empty {
+  display: none;
+}
+
+.ch-clip-actions,
+.ch-clip-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.ch-clip-open {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ch-clip-open.ui-button {
+  color: inherit;
+  text-decoration: none;
+}
+
+.ch-clip-sec {
+  box-sizing: border-box;
+  width: 5rem;
+  min-height: var(--target-min);
+  padding: 0 var(--space-2);
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.ch-clip-own {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ch-clip-link {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--target-min);
+  padding: 0 var(--space-2);
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+@media (max-width: 47.99em) {
+  .ch-clip,
+  .ch-clip[data-placement='inline'],
+  .ch-clip[data-placement='float'] {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: var(--z-sheet);
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    max-height: 62dvh;
+    overflow: auto;
+    border-width: 0.0625rem 0 0;
+    border-radius: var(--radius-l) var(--radius-l) 0 0;
+    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0rem));
+    box-shadow: 0 -0.25rem 1.5rem color-mix(in srgb, var(--text) 30%, transparent);
+  }
+
+  /* The box above the video, with Close: they stay in view while the sheet scrolls. */
+  .ch-clip-main {
+    flex-direction: column-reverse;
+  }
+
+  .ch-clip-side {
+    position: sticky;
+    top: calc(-1 * var(--space-3));
+    z-index: var(--z-base);
+    margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) 0;
+    padding: var(--space-3) var(--space-3) var(--space-2);
+    background: var(--surface);
+  }
+
+  /* The details stay one line each on a phone, so the sheet stays short. */
+  .ch-clip-info .ch-meta:not(.ch-clip-start) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ch-clip-title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+}
+
 /* ---- Editor and typed entry ---- */
 
 .ch-editor,
@@ -805,6 +1077,8 @@
   .ch-pagepane,
   .ch-listpane,
   .ch-play,
+  .ch-video,
+  .ch-clip,
   [role='status'] {
     display: none;
   }

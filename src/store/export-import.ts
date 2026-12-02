@@ -5,6 +5,7 @@ import type { StoreApi } from '../core/api.ts';
 // Precompiled from schemas/export-file.schema.json by tools/generate-validators.ts (no Ajv runtime in the bundle).
 import validateFile from './export-file-validator.js';
 import { sanitiseChartEntries } from './charts.ts';
+import { sanitiseChordVideoEntries } from './chord-videos.ts';
 import { isReservedKvKey } from './keys.ts';
 import { CURRENT_EXPORT_VERSION, MigrationError, migrateExport } from './migrations.ts';
 
@@ -49,7 +50,8 @@ export function parseExportFile(f: unknown): ExportFileV1 {
   }
   // Guitar chords charts ride in `kv` (PLAN R87): one that this version cannot read is left out, the rest restores.
   const file = migrated as unknown as ExportFileV1;
-  return { ...file, kv: sanitiseChartEntries(file.kv).kv };
+  // So are the player's decisions about the clips of a shape (`chordvideos:`): an entry this version cannot read is left out.
+  return { ...file, kv: sanitiseChordVideoEntries(sanitiseChartEntries(file.kv).kv).kv };
 }
 
 export const exportAll: StoreApi['exportAll'] = async (r, kv) => {

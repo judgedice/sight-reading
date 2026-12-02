@@ -50,6 +50,7 @@ function setup(reader?: ReaderPort) {
     charts,
     loadReader: () => (reader ? Promise.resolve(reader) : Promise.reject(new Error('no reader'))),
     sound: { audio, listening: () => true },
+    videos: { kv, online: () => true, pageOrigin: () => 'http://localhost:5173', patterns: [] },
     newId: () => `id${++n}`,
     now: () => '2026-03-02T00:00:00.000Z',
   };

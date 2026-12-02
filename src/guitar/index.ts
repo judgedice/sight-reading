@@ -7,6 +7,7 @@
  *   plan.ts       planFingerings (Viterbi over the progression) and its cost function
  *   diagram.ts    chord-box model and text rendering
  *   strum.ts      a shape as timed notes (frequency, start, duration) for an audio backend
+ *   shape-pattern.ts  the movable shape of a voicing and its match against known patterns
  */
 export type * from './types.ts';
 export { CHORD_TOKENS, formatChordSymbol, isParseError, normaliseChordText, parseChordSymbol, spokenChordName, type ChordToken, type ChordTokenKind } from './symbol.ts';
@@ -17,3 +18,4 @@ export { DEFAULT_FRET_COUNT, DEFAULT_MAX_SPAN, degreeNoteName, generateVoicings,
 export { moveCost, planFingerings, PROFILES, shapeCost, type Profile } from './plan.ts';
 export { describePlan, describeVoicing, DIAGRAM_ROWS, fingerText, fretText, toChordDiagram } from './diagram.ts';
 export { STRUM_RING_SEC, STRUM_SPREAD_SEC, strumNotes, type StrumNote, type StrumOptions } from './strum.ts';
+export { chordFamily, findShapePattern, parseFretText, relativeFretKey, shapePatternKey, type ShapePatternLike } from './shape-pattern.ts';

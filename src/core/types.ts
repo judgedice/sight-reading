@@ -2679,3 +2679,65 @@ export interface LevelTaggerGolden {
     expected: { featureLevels: FeatureLevels; level: number };
   }[];
 }
+
+/** How well a candidate clip is known to show its shape: A shows it (checked), B covers it (moment unconfirmed), C is a related lesson. */
+export type ChordVideoGrade = 'A' | 'B' | 'C';
+
+/** One candidate clip for a movable shape (`config/chord-videos.json`). The video stays with its maker: only its id is kept. */
+export interface ChordVideo {
+  /** The video site. Only `youtube` is played in the app. */
+  site: 'youtube';
+  /** The site's own video id. */
+  videoId: string;
+  /** The watch page, for people reading the file. */
+  url: string;
+  title: string;
+  channel: string;
+  /** Seconds into the video where the shape is shown, or null when no moment is known. */
+  startSec: number | null;
+  /** Seconds where the clip ends, or null. */
+  endSec: number | null;
+  /** What the clip shows at that moment, in the researcher's words. */
+  shownAs: string;
+  grade: ChordVideoGrade;
+  /** How the grade was reached. Trimmed out of the shipped bundle. */
+  evidence: string;
+  /** Where the candidate was found. Trimmed out of the shipped bundle. */
+  source: string;
+  /** Whether the site allows the embedded player for this video, when known. */
+  embeddable: boolean | 'unknown';
+}
+
+/** The chord a shape was found under, for the file's readers and the matcher's test. */
+export interface ChordVideoApplication {
+  chord: string;
+  /** The absolute frets as printed, low string first ("x 7 8 7 8 x"). */
+  frets: string;
+  degrees: string;
+}
+
+/** A movable shape: its frets relative to the lowest fretted fret, string by string from the low E, and the clips that show it. */
+export interface ChordVideoPattern {
+  patternId: string;
+  name: string;
+  /** The chord family the shape is taught as: m7b5, 7, m7, 7sus, maj7, 7alt, dim7. */
+  quality: string;
+  /** The string numbers it uses (6 is the low E). */
+  strings: number[];
+  /** Per string, low E first: the fret above the lowest fretted fret (0 is the lowest), or null for an unplayed string. */
+  relativeFrets: (number | null)[];
+  degrees: string[];
+  appliesTo: ChordVideoApplication[];
+  videos: ChordVideo[];
+  notes: string;
+}
+
+/** `config/chord-videos.json`: candidate clips for the Guitar chords section, by movable shape. */
+export interface ChordVideosConfig {
+  $schema?: string;
+  generatedOn: string;
+  stringNumbering: string;
+  /** What the research pass could and could not check. Trimmed out of the shipped bundle. */
+  secondPassNote?: string;
+  patterns: ChordVideoPattern[];
+}

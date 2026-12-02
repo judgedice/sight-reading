@@ -15,10 +15,11 @@ import { ChordEditor } from './ChordEditor.tsx';
 import { ChordRow } from './ChordRow.tsx';
 import { appendTyped, buildPlan, insertChord, lines, moveChord, pinShape, placeOnPage, removeChord, setProfile, setStyle, setSymbol, setTitle, unpinShape, type Row } from './model.ts';
 import { PageView } from './PageView.tsx';
-import { usePlayState } from './PlayButton.tsx';
+import { PlayAllButton, usePlayState } from './PlayButton.tsx';
 import { useChordsServices } from './services.ts';
 import { TypedEntry } from './TypedEntry.tsx';
 import { useChart } from './use-chart.ts';
+import { VideoProvider } from './video-context.tsx';
 
 type View = 'page' | 'chart';
 /** What the editor is open on: a chord, or a new chord not yet in the list. */
@@ -226,6 +227,7 @@ export function ChartScreen({ id }: { id: string }) {
   );
 
   return (
+    <VideoProvider services={svc.videos} player={player}>
     <div className="ch" data-testid="screen-chords-chart" data-view={shown}>
       <div className="ch-bar">
         <Link to="/chords" className="ch-back">
@@ -273,15 +275,7 @@ export function ChartScreen({ id }: { id: string }) {
           />
         </div>
         <Button label={chordsCopy('chords.chart.print')} variant="secondary" icon="download" onClick={onPrint} />
-        {playItems.length > 0 ? (
-          <Button
-            className="ch-playall"
-            label={playState.all ? chordsCopy('chords.play.stop') : chordsCopy('chords.play.all')}
-            variant="secondary"
-            icon={playState.all ? 'stop' : 'play'}
-            onClick={() => (playState.all ? player.stop() : player.playAll(playItems))}
-          />
-        ) : null}
+        {playItems.length > 0 ? <PlayAllButton player={player} state={playState} items={playItems} /> : null}
       </div>
 
       {hasPlayable ? (
@@ -367,5 +361,6 @@ export function ChartScreen({ id }: { id: string }) {
         />
       ) : null}
     </div>
+    </VideoProvider>
   );
 }

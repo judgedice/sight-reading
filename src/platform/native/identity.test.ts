@@ -35,4 +35,14 @@ describe('the bundled origin cannot change between releases', () => {
     expect(connect).toContain('http://ipc.localhost');
     expect(connect).not.toContain('https://ipc.localhost');
   });
+
+  it('lets the shell frame the video site\'s no-cookie player and nothing broader (Guitar chords clips)', () => {
+    const csp = tauriConf.app.security.csp as Record<string, string>;
+    expect(csp['frame-src']).toBe('https://www.youtube-nocookie.com');
+    // Nothing else gained a way to reach the site: the page still connects, runs scripts and loads media from itself only.
+    expect(csp['script-src']).toBe("'self'");
+    expect(csp['connect-src']).not.toMatch(/youtube/);
+    expect(csp['default-src']).toBe("'self'");
+    for (const [directive, value] of Object.entries(csp)) if (directive !== 'frame-src') expect(value, directive).not.toMatch(/youtube|\*|https:/);
+  });
 });

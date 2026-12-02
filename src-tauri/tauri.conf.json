@@ -31,6 +31,7 @@
         "font-src": "'self' data:",
         "media-src": "'self' blob: data:",
         "worker-src": "'self' blob:",
+        "frame-src": "https://www.youtube-nocookie.com",
         "connect-src": "'self' ipc: http://ipc.localhost",
         "object-src": "'none'",
         "base-uri": "'self'",

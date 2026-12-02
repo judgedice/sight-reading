@@ -552,6 +552,30 @@ async function chordsScenario() {
   check(chordVoices >= 1 && chordVoices <= 4 && R.measurements.chordPlay.ended === chordVoices && R.measurements.chordPlay.rejected === 0, `Play chord 3 schedules its voices, they end and none is rejected (${JSON.stringify(R.measurements.chordPlay)})`);
   check(await s.S(`const b = document.querySelectorAll('[data-testid="chord-row"]')[2].querySelector('[data-testid="chord-play"]'); return b.getAttribute('aria-label').startsWith('Play chord 3') && !b.dataset.playing;`), 'the button is back to Play once the chord has rung out');
 
+  // Chord clips (video from the site's embedded player): nothing is asked of a video host until a video button is pressed and its
+  // notice accepted; the frame itself cannot load on this machine, and that must show the fallback, not an error. A request is
+  // seen as a resource entry (a frame is one) or an iframe in the page; a CSP violation is in the page's own error list.
+  const videoSeen = () => s.S(`return { frames: document.querySelectorAll('iframe').length, requests: performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /youtube|youtu\\.be|ytimg|googlevideo|ggpht/.test(n)) };`);
+  const clipsBefore = await videoSeen();
+  const videoButtons = await s.S(`return document.querySelectorAll('[data-testid="chord-video"]').length;`);
+  check(videoButtons >= 1 && videoButtons <= 7, `a video button only on a shape that has a clip (${videoButtons} of 7)`);
+  check(clipsBefore.frames === 0 && clipsBefore.requests.length === 0, `no frame and no request to a video host before a press (${JSON.stringify(clipsBefore)})`);
+  await s.S(`document.querySelector('[data-testid="chord-video"]').click();`);
+  await s.wf(`document.querySelector('[data-testid="clip-notice"]')`, 'the notice of the first clip', 10000);
+  const clipsNotice = await videoSeen();
+  check(clipsNotice.frames === 0 && clipsNotice.requests.length === 0, `the notice is shown and still no frame or request (${JSON.stringify(clipsNotice)})`);
+  await s.S(`document.querySelector('[data-testid="clip-accept"]').click();`);
+  await s.wf(`document.querySelector('[data-testid="clip-panel"]') && ['ready', 'failed'].includes(document.querySelector('[data-testid="clip-panel"]').dataset.phase)`, 'the clip to play or fall back', 30000);
+  const clip = await s.S(`const p = document.querySelector('[data-testid="clip-panel"]'); return { phase: p.dataset.phase, text: document.querySelector('[data-testid="clip-failed"]')?.textContent ?? null, prominent: document.querySelector('[data-testid="clip-open"]')?.dataset.prominent ?? null, src: document.querySelector('iframe')?.getAttribute('src') ?? null, errors: window.__e2e.errors };`);
+  R.measurements.chordClip = { phase: clip.phase, failedText: clip.text };
+  log(`     clip: ${clip.phase}${clip.text ? ` (${clip.text})` : ''}`);
+  check(clip.phase === 'ready' || (clip.phase === 'failed' && clip.text === 'This clip could not play inside the app. The strum plays instead. Open it on YouTube to watch it.' && clip.prominent === 'true'), `the clip plays, or falls back with the shell's line and a prominent Open on YouTube (${JSON.stringify({ phase: clip.phase, text: clip.text, prominent: clip.prominent })})`);
+  check(clip.src === null || clip.src.startsWith('https://www.youtube-nocookie.com/embed/'), `the only frame is the no-cookie embed (${clip.src})`);
+  check(!clip.errors.some((e) => e.startsWith('csp:')) && !clip.errors.some((e) => e.startsWith('console.error')), `no CSP violation or console error when the panel opens (${JSON.stringify(clip.errors.slice(0, 3))})`);
+  await s.S(`document.querySelector('[data-testid="clip-close"]').click();`);
+  await s.wf(`document.querySelectorAll('iframe').length === 0 && !document.querySelector('[data-testid="clip-panel"]')`, 'the panel to close and its frame to go', 10000);
+  await s.shotAs('clip');
+
   // Generated pages through the file input.
   const uploads = {};
   const uploaded = [{ name: 'png', file: 'page.png' }, { name: 'jpeg', file: 'page.jpg' }, { name: 'pdf-image', file: 'page-image.pdf' }];

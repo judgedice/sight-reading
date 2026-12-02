@@ -72,3 +72,20 @@ Use the built-in speakers and microphone, in a quiet room, volume at about half.
 ## Signing and the App Store (not done)
 
 To give the app to other people without the Terminal step, or to put it on an iPhone through TestFlight, you need an Apple Developer Program membership (99 USD a year). With it the build can be signed and notarised. `docs/native/MOBILE.md` has the checklist for iPhone and Android.
+
+## 5. Chord clips (video in the Guitar chords section)
+
+This is the one thing that could not be tried anywhere else: the clip plays from YouTube's embedded player, and YouTube may refuse a page whose address is not an ordinary web address (the app's is `tauri://localhost` on a Mac). The app has a fallback for that. You need the internet for steps 2 to 5.
+
+1. Open **Guitar chords**, **Type the chords instead**, type `Em7b5 A7 Cm7 F7 Fm7 Bb7 Ebmaj7` and **Add these chords**. Some chords have a small **Video** button beside the round Play button. Write down which ones.
+2. Press **Video** on one. A short notice should appear ("This plays from YouTube and needs the internet...") and nothing should play. Press **Play the clip**. The notice should not come back on the next press, or after you quit and reopen the app.
+3. Watch the panel for about 10 seconds and write down which of these happened:
+   - **It plays inside the panel.** Check the picture and sound, that the label says "Related lesson (not checked)" (no clip has been checked yet), that **Open on YouTube** opens your browser on the video, and that **Play again** replays it.
+   - **It says "This clip could not play inside the app."** and the sampled strum plays. This is the expected case if YouTube refuses the page. Check that **Open on YouTube** is now a filled button and opens your browser. If the panel showed YouTube's own error text first (for example "Error 153" or "Video unavailable"), take a screenshot.
+4. Press **Close**. The panel and its picture should go. Press Play (the round button) on any chord: the strum should play and no video should start.
+5. Turn Wi-Fi off and press **Video**: the panel should say "You're offline, so the video could not load" and the strum should play at once. Turn Wi-Fi on again.
+6. In a clip, press **This is the right moment** (or **Wrong video**, or **Use my own link** with a YouTube address). Quit and reopen: the choice should still be there. **Settings › Data › Export all data** should include it (the file has an entry starting `chordvideos:`), and **Delete all data** should remove it.
+7. In a debug build (`pnpm tauri build --debug`), right-click the page, choose **Inspect Element** and read the Console while you do steps 2 and 3. Report any line that starts with "Refused to frame" or "Content Security Policy".
+
+Report back: the macOS version, which case happened in step 3, and anything in the Console.
+

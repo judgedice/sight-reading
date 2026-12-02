@@ -35,6 +35,7 @@ export const SCHEMA_TARGETS: Readonly<Record<string, string>> = {
   'measurement-budget': 'MeasurementBudget',
   'trumpet-valves': 'TrumpetValveTable',
   scales: 'ScalesConfig',
+  'chord-videos': 'ChordVideosConfig',
   // Persistence (01 §11)
   'attempt-record': 'AttemptRecord',
   'player-profile': 'PlayerProfile',

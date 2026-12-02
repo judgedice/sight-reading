@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { trimChordVideos } from './tools/trim-chord-videos.ts';
 
 // `base: './'` makes every asset URL relative, so dist/ serves from any subpath
 // or origin. Routes are hash routes.
@@ -64,6 +65,20 @@ function licenceFiles(): Plugin {
 }
 
 /**
+ * Ships `config/chord-videos.json` without the evidence, sources and notes the researcher keeps in it (tools/trim-chord-videos.ts):
+ * the screen reads the shapes and the clips' ids, titles, moments and grades, and nothing else.
+ */
+function chordVideosTrim(): Plugin {
+  return {
+    name: 'sightread-trim-chord-videos',
+    enforce: 'pre',
+    transform(code, id) {
+      return id.split('?')[0]!.endsWith('/config/chord-videos.json') ? { code: trimChordVideos(code), map: null } : null;
+    },
+  };
+}
+
+/**
  * Files the service worker's install step must not fetch (the corpus is cached at run time by policy.ts). The native
  * shell's chunk is never loaded in a browser. The page reader (src/chordsheet: the worker, the pdf.js fallback and the
  * chunks that hold them) is a lazy feature: it is cached by the `hashed` route the first time the section opens, not for
@@ -83,6 +98,7 @@ export default defineConfig({
   plugins: [
     react(),
     pwaHead(),
+    chordVideosTrim(),
     licenceFiles(),
     VitePWA({
       strategies: 'injectManifest',

@@ -16,6 +16,7 @@ const FILES = [
   ['config/tips.json', 'tips'],
   ['config/measurement-budget.json', 'measurement-budget'],
   ['data/trumpet-valves.json', 'trumpet-valves'],
+  ['config/chord-videos.json', 'chord-videos'],
 ] as const;
 
 const grading = readJson<GradingConfig>('config/grading-config.json');

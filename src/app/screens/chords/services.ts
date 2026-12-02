@@ -1,8 +1,24 @@
 /** What the Guitar chords screens need from the composition root. The screens never reach IndexedDB or the page reader directly. */
 import { createContext, useContext } from 'react';
+import type { KeyValue } from '../../../core/platform.ts';
 import type { ChartStore } from '../../../store/charts.ts';
 import type { ChordsSound } from './chord-player.ts';
 import type { ReaderPort } from './reader.ts';
+import type { ShippedPattern } from './videos.ts';
+
+/** What the video clips need from the composition root. Nothing of the video site loads until the player presses a video button. */
+export interface ChordVideoServices {
+  /** The device's key-value store: the player's decisions about clips (`chordvideos:`) and the notice they have read. */
+  kv: KeyValue;
+  /** False when the device reports no connection: the clip is not even tried. Default: `navigator.onLine`. */
+  online?(): boolean;
+  /** The page's origin, or null when it is not an http(s) one (the shell's `tauri://localhost`, where the site's player may refuse the page). Default: `location`. */
+  pageOrigin?(): string | null;
+  /** How long to wait for the player to speak before the strum plays instead, ms. Default 6000. */
+  loadTimeoutMs?: number;
+  /** The candidates. Default: the shipped `config/chord-videos.json`. */
+  patterns?: readonly ShippedPattern[];
+}
 
 export interface ChordsServices {
   charts: ChartStore;
@@ -10,6 +26,8 @@ export interface ChordsServices {
   loadReader(): Promise<ReaderPort>;
   /** The audio backend for playing a shape, and the player's microphone setting. Output only: playing never asks for the microphone. */
   sound: ChordsSound;
+  /** Clips of a shape from the video site, played in place when the player asks. */
+  videos: ChordVideoServices;
   /** A new unique id. */
   newId(): string;
   /** The time now, ISO 8601 UTC. */

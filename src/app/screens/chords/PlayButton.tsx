@@ -2,7 +2,9 @@ import { useSyncExternalStore } from 'react';
 import type { StrumNote } from '../../../guitar/index.ts';
 import { chordsCopy } from '../../../ui/copy/chords.ts';
 import { Glyph } from '../../../ui/primitives/index.ts';
+import { Button } from '../../../ui/components/form/Button.tsx';
 import { chordStrum, type ChordPlayer, type PlayItem, type PlayState } from './chord-player.ts';
+import { useVideosOptional } from './video-context.tsx';
 
 /** The player's state, re-read whenever it changes. */
 export function usePlayState(player: ChordPlayer): PlayState {
@@ -44,6 +46,7 @@ export interface PlayButtonProps {
  * "Stop". The state is not announced: the button's own name changes and the box lights, nothing else speaks.
  */
 export function PlayButton({ player, state, item, label }: PlayButtonProps) {
+  const videos = useVideosOptional();
   const sounding = state.key === item.key;
   return (
     <button
@@ -53,9 +56,37 @@ export function PlayButton({ player, state, item, label }: PlayButtonProps) {
       data-playing={sounding ? 'true' : undefined}
       aria-label={sounding ? chordsCopy('chords.play.stop') : label}
       title={sounding ? chordsCopy('chords.play.stop') : label}
-      onClick={() => player.toggle(item)}
+      onClick={() => {
+        // One player at a time: a strum closes an open clip (and so removes its frame).
+        videos?.close(false);
+        player.toggle(item);
+      }}
     >
       <Glyph id={sounding ? 'stop' : 'play'} size={18} />
     </button>
+  );
+}
+
+export interface PlayAllButtonProps {
+  player: ChordPlayer;
+  state: PlayState;
+  items: readonly PlayItem[];
+}
+
+/** "Play all" over the chart's chords; it turns to Stop while it runs. Starting it closes an open clip. */
+export function PlayAllButton({ player, state, items }: PlayAllButtonProps) {
+  const videos = useVideosOptional();
+  return (
+    <Button
+      className="ch-playall"
+      label={state.all ? chordsCopy('chords.play.stop') : chordsCopy('chords.play.all')}
+      variant="secondary"
+      icon={state.all ? 'stop' : 'play'}
+      onClick={() => {
+        videos?.close(false);
+        if (state.all) player.stop();
+        else player.playAll(items);
+      }}
+    />
   );
 }

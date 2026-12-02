@@ -1,0 +1,216 @@
+{
+  "$id": "chord-videos.schema.json",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$ref": "#/definitions/ChordVideosConfig",
+  "definitions": {
+    "ChordVideo": {
+      "type": "object",
+      "properties": {
+        "site": {
+          "type": "string",
+          "const": "youtube",
+          "description": "The video site. Only `youtube` is played in the app."
+        },
+        "videoId": {
+          "type": "string",
+          "description": "The site's own video id."
+        },
+        "url": {
+          "type": "string",
+          "description": "The watch page, for people reading the file."
+        },
+        "title": {
+          "type": "string"
+        },
+        "channel": {
+          "type": "string"
+        },
+        "startSec": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds into the video where the shape is shown, or null when no moment is known."
+        },
+        "endSec": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds where the clip ends, or null."
+        },
+        "shownAs": {
+          "type": "string",
+          "description": "What the clip shows at that moment, in the researcher's words."
+        },
+        "grade": {
+          "$ref": "#/definitions/ChordVideoGrade"
+        },
+        "evidence": {
+          "type": "string",
+          "description": "How the grade was reached. Trimmed out of the shipped bundle."
+        },
+        "source": {
+          "type": "string",
+          "description": "Where the candidate was found. Trimmed out of the shipped bundle."
+        },
+        "embeddable": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "const": "unknown"
+            }
+          ],
+          "description": "Whether the site allows the embedded player for this video, when known."
+        }
+      },
+      "required": [
+        "site",
+        "videoId",
+        "url",
+        "title",
+        "channel",
+        "startSec",
+        "endSec",
+        "shownAs",
+        "grade",
+        "evidence",
+        "source",
+        "embeddable"
+      ],
+      "additionalProperties": false,
+      "description": "One candidate clip for a movable shape (`config/chord-videos.json`). The video stays with its maker: only its id is kept."
+    },
+    "ChordVideoApplication": {
+      "type": "object",
+      "properties": {
+        "chord": {
+          "type": "string"
+        },
+        "frets": {
+          "type": "string",
+          "description": "The absolute frets as printed, low string first (\"x 7 8 7 8 x\")."
+        },
+        "degrees": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "chord",
+        "frets",
+        "degrees"
+      ],
+      "additionalProperties": false,
+      "description": "The chord a shape was found under, for the file's readers and the matcher's test."
+    },
+    "ChordVideoGrade": {
+      "type": "string",
+      "enum": [
+        "A",
+        "B",
+        "C"
+      ],
+      "description": "How well a candidate clip is known to show its shape: A shows it (checked), B covers it (moment unconfirmed), C is a related lesson."
+    },
+    "ChordVideoPattern": {
+      "type": "object",
+      "properties": {
+        "patternId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "quality": {
+          "type": "string",
+          "description": "The chord family the shape is taught as: m7b5, 7, m7, 7sus, maj7, 7alt, dim7."
+        },
+        "strings": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "The string numbers it uses (6 is the low E)."
+        },
+        "relativeFrets": {
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "description": "Per string, low E first: the fret above the lowest fretted fret (0 is the lowest), or null for an unplayed string."
+        },
+        "degrees": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "appliesTo": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ChordVideoApplication"
+          }
+        },
+        "videos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ChordVideo"
+          }
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "patternId",
+        "name",
+        "quality",
+        "strings",
+        "relativeFrets",
+        "degrees",
+        "appliesTo",
+        "videos",
+        "notes"
+      ],
+      "additionalProperties": false,
+      "description": "A movable shape: its frets relative to the lowest fretted fret, string by string from the low E, and the clips that show it."
+    },
+    "ChordVideosConfig": {
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "generatedOn": {
+          "type": "string"
+        },
+        "stringNumbering": {
+          "type": "string"
+        },
+        "secondPassNote": {
+          "type": "string",
+          "description": "What the research pass could and could not check. Trimmed out of the shipped bundle."
+        },
+        "patterns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ChordVideoPattern"
+          }
+        }
+      },
+      "required": [
+        "generatedOn",
+        "stringNumbering",
+        "patterns"
+      ],
+      "additionalProperties": false,
+      "description": "`config/chord-videos.json`: candidate clips for the Guitar chords section, by movable shape."
+    }
+  }
+}

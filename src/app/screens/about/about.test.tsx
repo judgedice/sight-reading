@@ -178,6 +178,15 @@ describe('CreditsScreen', () => {
       expect(existsSync(join(process.cwd(), href!.slice(2)))).toBe(true);
     }
   });
+
+  it('says that chord clips play from YouTube and belong to their makers', async () => {
+    renderCredits({ configs: cfg, loadAttributions: () => Promise.reject(new Error('offline')) });
+    await flush();
+    const el = document.querySelector('[data-testid="screen-credits"]')!;
+    const clips = [...el.querySelectorAll('.cred-card')].find((c) => c.querySelector('h2')?.textContent === copy('credits.clips.title'));
+    expect(clips?.textContent).toContain('play from YouTube');
+    expect(clips?.textContent).toContain('belong to their makers');
+  });
 });
 
 describe('licenceFileParts', () => {

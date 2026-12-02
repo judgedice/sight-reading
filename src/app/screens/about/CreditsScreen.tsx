@@ -107,6 +107,11 @@ export function CreditsScreen({ services }: { services: CreditsServices } & Scre
         </ul>
       </Card>
 
+      <Card className="cred-card">
+        <h2 className="cred-heading">{copy('credits.clips.title')}</h2>
+        <p className="cred-text">{copy('credits.clips.text')}</p>
+      </Card>
+
       <p className="cred-links">
         <Link to="/settings/about">{text('credits.back')}</Link>
         {rights ? (
