@@ -30,7 +30,7 @@ for (const look of LOOKS) {
       test(`${scene}`, async ({ page }) => {
         await open(page, scene);
         if (scene === 'idle') {
-          await expect(page.locator('.ob-stage-title')).toHaveText('Check the sound delay');
+          await expect(page.locator('.ob-stage-title')).toHaveText('Calibrate timing');
           await expect(page.getByTestId('cal-io').locator('dt')).toHaveText(['Sound comes out of', 'Sound comes in from']);
           await expect(page.getByTestId('cal-mic')).toHaveText('MacBook Pro Microphone');
           await expect(page.getByRole('button')).toHaveText(['Start calibration']);

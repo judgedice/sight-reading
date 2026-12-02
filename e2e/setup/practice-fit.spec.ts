@@ -122,11 +122,31 @@ test('no calibration banner; one Calibrate control while Keep my score is unavai
   const home = page.getByTestId('screen-home');
   await expect(home.getByText('Calibrate once', { exact: false })).toHaveCount(0);
   await expect(home.getByRole('checkbox', { name: 'Keep my score' })).toHaveAttribute('aria-disabled', 'true');
-  await expect(home.getByText('Measure timing first.')).toBeVisible();
+  await expect(home.getByText('Calibrate timing first.')).toBeVisible();
   await expect(home.getByTestId('timing-calibrate')).toContainText('Calibrate timing');
   // Exactly one control offers "Calibrate" (R90): the button beside the box, on both sizes; the reason is text.
   await expect(home.getByRole('button', { name: /Calibrate\b/ })).toHaveCount(1);
   await expect(home.getByRole('button', { name: 'Calibrate now' })).toHaveCount(0);
+});
+
+test('phone at 360 px: the closed "More options" summary wraps and is never clipped', async ({ page }) => {
+  test.skip(!isPhone(page), 'phone only');
+  await toPractice(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await setDifficulty(page, 2);
+  const summary = page.locator('[data-testid="more-options"] .setup-more-summary');
+  await expect(summary).toBeVisible();
+  await expect(summary).toContainText('Length');
+  const m = await summary.evaluate((el) => ({
+    clipped: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1,
+    ellipsis: getComputedStyle(el).textOverflow === 'ellipsis',
+    lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)),
+    pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
+  }));
+  expect(m.clipped).toBe(false);
+  expect(m.ellipsis).toBe(false);
+  expect(m.lines).toBeGreaterThanOrEqual(2);
+  expect(m.pageOverflow).toBeLessThanOrEqual(0);
 });
 
 test('phone: chip labels never meet their chevrons; "Time signature" is never shortened', async ({ page }) => {

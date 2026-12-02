@@ -28,11 +28,11 @@ describe('calTexts', () => {
     expect(calTexts(ok).full).toBe('Calibrated for speakers · today');
     expect(calTexts(ok).short).toBe('Calibrated · today');
     expect(calTexts(ok).detail).toBe('Your setup adds 142 ms. We take it off every note, so early and late are fair.');
-    expect(calTexts(none, 20)).toMatchObject({ full: 'Not calibrated', action: 'Calibrate' });
+    expect(calTexts(none, 20)).toMatchObject({ full: 'Not calibrated', action: 'Calibrate timing' });
     expect(calTexts(none, 20).detail).toBe('Tries count as practice until you calibrate. It takes about 20 seconds.');
     expect(calTexts(changed)).toMatchObject({ full: 'Output changed to Bluetooth. Calibrate again', lead: 'Output changed to Bluetooth', action: 'Calibrate again' });
     expect(calTexts(changed).detail).toBe("You calibrated for speakers. Timing for Bluetooth isn't measured yet.");
-    expect(calTexts(failed)).toMatchObject({ full: "Calibration didn't finish", action: 'Calibrate' });
+    expect(calTexts(failed)).toMatchObject({ full: "Calibration didn't finish", action: 'Calibrate timing' });
     expect(calTexts(failed).detail.startsWith("Your device's audio clock")).toBe(true);
   });
   it('dates other than today and yesterday show the date', () => {
@@ -59,14 +59,14 @@ describe('CalStatusPill', () => {
     }
   });
 
-  it('header: opens a popover with the detail and the action; Calibrate for none, Calibrate again for changed', () => {
+  it('header: opens a popover with the detail and the action; Calibrate timing for none, Calibrate again for changed', () => {
     const onCalibrate = vi.fn();
     const c = m(<CalStatusPill status={none} variant="header" onCalibrate={onCalibrate} onSettings={() => undefined} />);
     expect(pop()).toBeNull();
     click(pill(c));
     expect(pop()?.textContent).toContain('It takes about 20 seconds.');
     const buttons = [...(pop()?.querySelectorAll('button') ?? [])].map((b) => b.textContent);
-    expect(buttons).toEqual(['Calibrate', 'Settings']);
+    expect(buttons).toEqual(['Calibrate timing', 'Settings']);
     click(pop()?.querySelector('button') as HTMLElement);
     expect(onCalibrate).toHaveBeenCalledTimes(1);
     expect(pop()).toBeNull();
@@ -105,12 +105,12 @@ describe('CalStatusPill', () => {
     expect(c2.textContent).toBe('Calibrated for speakers · today');
     current?.unmount();
     const c3 = m(<CalStatusPill status={none} variant="line" onCalibrate={onCalibrate} />);
-    expect(c3.textContent).toBe('Not calibrated' + 'Calibrate');
+    expect(c3.textContent).toBe('Not calibrated' + 'Calibrate timing');
   });
 
   it('card-row: a button row with the action word, and a chevron', () => {
     const c = m(<CalStatusPill status={failed} variant="card-row" onCalibrate={() => undefined} />);
-    expect(pill(c).textContent).toBe("Calibration didn't finishCalibrate");
+    expect(pill(c).textContent).toBe("Calibration didn't finishCalibrate timing");
     expect(pill(c).getAttribute('aria-haspopup')).toBe('dialog');
     current?.unmount();
     const c2 = m(<CalStatusPill status={ok} variant="card-row" onCalibrate={() => undefined} />);

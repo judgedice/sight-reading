@@ -19,7 +19,7 @@ export interface WizardFooterProps {
   skip?: FooterAction | null | undefined;
   /** The main action: always the rightmost button. */
   primary?: FooterAction | null | undefined;
-  /** What skipping costs, beside Skip ("Skipped, your tries are practice until you run it."). */
+  /** What skipping costs, beside Skip ("If you skip, your tries are practice until you run it."). */
   note?: string | null | undefined;
 }
 

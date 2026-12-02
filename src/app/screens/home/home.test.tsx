@@ -546,9 +546,8 @@ describe('Practice screen states', () => {
     // One Calibrate control: the status button beside the box (R90); the reason is text.
     const calibrate = $$('button').filter((b) => b.textContent?.trim() === copy('home.timing.calibrate'));
     expect(calibrate).toHaveLength(1);
-    expect($$('button').filter((b) => b.textContent?.trim() === copy('calStatus.action.calibrate'))).toHaveLength(0);
     expect(document.body.textContent).not.toContain('Calibrate once');
-    expect(document.body.textContent).not.toContain(copy('action.calibrateNow'));
+    expect(document.body.textContent).not.toContain('Calibrate now');
     // Nothing says "Score kept": the pill says Practice (R79).
     expect($('[data-testid="setup-foot"] [data-testid="mode-pill"]').getAttribute('data-mode')).toBe('practice');
     expect($('#start-practice').textContent).toContain('Start');
@@ -1038,7 +1037,7 @@ describe('Home at difficulty 1 is scales (R89)', () => {
     f.availability.set({ available: false, block: 'calibration' });
     render(f);
     expect(($('[data-setup-row="keep"] input') as HTMLInputElement).getAttribute('aria-disabled')).toBe('true');
-    expect($('[data-setup-row="keep"]').textContent).toContain('Measure timing first.');
+    expect($('[data-setup-row="keep"]').textContent).toContain('Calibrate timing first.');
     click($('#start-practice'));
     expect(calls).toEqual([{ id: 'five-note-g', bpm: null, keep: false }]);
   });

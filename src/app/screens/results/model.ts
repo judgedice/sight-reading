@@ -393,7 +393,7 @@ export function tipPreview(cfg: Configs, tips: readonly Tip[]): { line: string; 
  * - `ranked`: Ranked badge, no reason.
  * - `practice`: Practice by choice, no reason (the badge says it).
  * - `practice-reason`: Practice with the reason from `ranked.reason.*` (for example "You listened first").
- * - `not-calibrated`: Practice with `ranked.reason.calibration` and "Calibrate now".
+ * - `not-calibrated`: Practice with `ranked.reason.calibration` and "Calibrate timing".
  * - `void`: "Not graded" heading, the void reason, the clean score with its line, its own actions.
  * - `not-listening`: practised without listening: "Not graded · no XP", the clean score.
  * - `incomplete`: Incomplete badge with its explanation as visible text.
@@ -405,7 +405,7 @@ export interface HeaderState {
   badge: 'ranked' | 'practice' | 'not-graded' | 'incomplete' | null;
   /** The visible reason line, or null. */
   reason: string | null;
-  /** Show "Calibrate now" next to the reason. */
+  /** Show "Calibrate timing" next to the reason. */
   calibrateNow: boolean;
   /** The score area shows the clean score, no marks. */
   clean: boolean;

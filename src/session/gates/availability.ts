@@ -11,7 +11,7 @@ import type { Calibration, OutputMode } from '../../core/types.ts';
 import { calibrationForRoute } from './gate.ts';
 
 /**
- * Why Ranked cannot be chosen: `mic` shows "Turn on microphone", `calibration` shows "Calibrate now", `delay` says the
+ * Why Ranked cannot be chosen: `mic` shows "Turn on microphone", `calibration` shows "Calibrate timing", `delay` says the
  * measured delay is above the ranked ceiling.
  */
 export type RankedBlockReason = 'mic' | 'calibration' | 'delay';

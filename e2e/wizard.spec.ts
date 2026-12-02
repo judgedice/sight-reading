@@ -85,7 +85,7 @@ test('the wizard: three named steps, a fixed footer, Hear you hears a voice, ski
 
   // Timing: skip it. The footer says what it costs.
   await expect(page.getByTestId('calibration-card')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText('Skipped, your tries are practice until you run it.')).toBeVisible();
+  await expect(page.getByText('If you skip, your tries are practice until you run it.')).toBeVisible();
   await expectPrimaryRightmost(page, 'Start calibration');
   expect(await axeSeriousViolations(page)).toEqual([]);
 
@@ -159,7 +159,7 @@ test('Home: the tab is Home, headphones without calibration never keep the score
   await chooseOutput(page, 'Wired headphones');
   const keep = home.getByRole('checkbox', { name: 'Keep my score' });
   await expect(keep).toHaveAttribute('aria-disabled', 'true');
-  await expect(home.getByText('Measure timing first.')).toBeVisible();
+  await expect(home.getByText('Calibrate timing first.')).toBeVisible();
   await keep.click({ force: true });
   await expect(keep).not.toBeChecked();
   await expect(home.getByTestId('mode-pill').first()).toHaveAttribute('data-mode', 'practice');
@@ -187,7 +187,7 @@ test('Home: the tab is Home, headphones without calibration never keep the score
   await page.getByTestId('calibrate-back').click();
   await expect(home).toBeVisible();
   await page.evaluate(() => (location.hash = '#/settings/audio'));
-  await page.getByRole('button', { name: /^Calibrate$|^Recalibrate$|^Calibrate again$/ }).first().click();
+  await page.getByRole('button', { name: /^Calibrate timing$|^Calibrate again$/ }).first().click();
   await expect(page.getByTestId('screen-calibrate')).toBeVisible();
   await expect(page.getByTestId('calibrate-back')).toHaveText('Settings');
   await page.getByTestId('calibrate-back').click();

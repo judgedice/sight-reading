@@ -96,21 +96,6 @@ test('mouse, arrow keys and touch choose keys and meters', async ({ browser }) =
   await context.close();
 });
 
-test('a blocked Score kept segment takes focus, keeps its reason in view and is not chosen', async ({ page }) => {
-  await open(page);
-  const card = page.locator('[data-story="mode-blocked"]');
-  await card.getByRole('radio', { name: 'Practice' }).focus();
-  await page.keyboard.press('ArrowLeft');
-  // R90: the ranked mode reads "Score kept" (the component stays in the library; Home uses the Keep my score box).
-  const ranked = card.getByRole('radio', { name: 'Score kept' });
-  await expect(ranked).toBeFocused();
-  await expect(ranked).toHaveAttribute('aria-disabled', 'true');
-  await expect(card.getByRole('radio', { name: 'Practice' })).toHaveAttribute('aria-checked', 'true');
-  await expect(card.getByText('Keeping your score needs timing measured on this device.')).toBeVisible();
-  await expect(card.getByRole('button', { name: 'Calibrate', exact: true })).toBeVisible();
-  await expect(card.getByRole('button', { name: 'Calibrate now' })).toHaveCount(0);
-});
-
 for (const [size, viewport] of [
   ['desktop', { width: 1440, height: 900 }],
   ['phone', { width: 390, height: 844 }],

@@ -116,7 +116,7 @@ describe('CalibrationCard', () => {
     expect(document.body.textContent).toContain('About 15 seconds. You will hear short clicks and a tone from your speakers. Stay quiet until it ends.');
     // The first screen has one primary action and no click preview.
     expect(names()).toEqual(['Skip for now', 'Start calibration']);
-    expect(document.body.textContent).toContain('Skipped, your tries are practice until you run it.');
+    expect(document.body.textContent).toContain('If you skip, your tries are practice until you run it.');
     act(() => button('Start calibration').click());
     // unlock was called synchronously from the click, before any await resolved.
     expect(svc.calls[0]).toBe('unlock');
@@ -187,7 +187,7 @@ describe('CalibrationCard', () => {
     const info = result.querySelector('.ui-banner-info')!;
     expect(info.textContent).toContain("Delay measured: 180 ms. That's longer than we can time fairly, so tries will be practice for now.");
     expect(info.textContent).not.toMatch(/XP/);
-    expect(names()).toContain('Run the check again');
+    expect(names()).toContain('Calibrate again');
     expect(document.body.textContent).toContain('filtering the microphone');
   });
   it("the owner's MacBook measurement (95 ms, spread 0.1 ms) shows no warning", async () => {
@@ -249,7 +249,7 @@ describe('CalibrationCard', () => {
       await act(async () => {
         await Promise.resolve();
       });
-      expect(document.querySelector('.ob-stage-title')?.textContent).toBe('Check the sound delay');
+      expect(document.querySelector('.ob-stage-title')?.textContent).toBe('Calibrate timing');
       expect(document.querySelector('.ob-text')?.textContent).toBe('We measure how long sound needs to get from your speakers into the microphone, so the marks on your notes are fair.');
       const rows = [...document.querySelectorAll('[data-testid="cal-io"] .cal-io-row')].map((row) => row.querySelector('dt')?.textContent);
       expect(rows).toEqual(['Sound comes out of', 'Sound comes in from']);
@@ -259,11 +259,21 @@ describe('CalibrationCard', () => {
       expect(document.querySelector('[data-testid="cal-mic"]')?.textContent).toBe('Built-in mic');
       expect(footer.current?.primary?.label).toBe('Start calibration');
       expect(footer.current?.skip?.label).toBe('Skip for now');
-      expect(footer.current?.note).toBe('Skipped, your tries are practice until you run it.');
+      expect(footer.current?.note).toBe('If you skip, your tries are practice until you run it.');
       // Nothing to play, no step list and no support details before a run.
       expect(names()).not.toContain('Hear the click');
       expect(document.querySelector('[data-testid="cal-stages"]')).toBeNull();
       expect(document.querySelector('[data-testid="cal-details"]')).toBeNull();
+    });
+    it('the skip note shows while the step is idle or failed, and is gone after a pass', async () => {
+      mountWizard(fakeServices({ output: 'wired', playAlong: [playAlongOk()] }));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(footer.current?.note).toBe('If you skip, your tries are practice until you run it.');
+      await press('Start calibration');
+      expect(document.querySelector('[data-testid="cal-result"]')).not.toBeNull();
+      expect(footer.current?.note).toBeNull();
     });
     it('a microphone with no reported name reads as the default microphone', async () => {
       const svc = fakeServices();

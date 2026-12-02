@@ -85,7 +85,7 @@ export function ReadyStep({ headingRef, state, instrument, served, saving, onCha
               label={copy('onboarding.stage.timing')}
               value={copy(measured ? 'onboarding.ready.timing.ok' : timing === 'estimate' ? 'onboarding.ready.timing.estimate' : micOn ? 'onboarding.ready.timing.none' : 'onboarding.stage.status.needsMic', { ms: state.timingMs ?? 0 })}
               detail={measured ? null : micOn ? copy('onboarding.ready.timing.none.detail') : null}
-              action={micOn && !measured ? { label: copy('action.runItNow'), onClick: onRunTiming } : null}
+              action={micOn && !measured ? { label: copy('action.calibrate'), onClick: onRunTiming } : null}
             />
             <Row id="difficulty" ok label={copy('row.level')} value={copy('onboarding.ready.difficulty')} detail={copy('onboarding.ready.difficulty.detail')} />
           </ul>

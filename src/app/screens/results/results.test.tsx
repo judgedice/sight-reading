@@ -401,7 +401,7 @@ describe('ResultsPanel', () => {
     expect($('[data-testid="results-panel"]').getAttribute('data-header')).toBe('practice-reason');
     expect($('[data-testid="results-mode"]').getAttribute('data-mode')).toBe('practice');
     expect($('[data-testid="res-reason"]').textContent).toBe('You listened first, so this one is practice.');
-    expect(document.body.textContent).not.toContain(copy('action.calibrateNow'));
+    expect(document.body.textContent).not.toContain(copy('action.calibrate'));
   });
 
   it('R77: when every piece at your difficulty is read, the move-up offer shows whatever the window says', () => {
@@ -421,7 +421,7 @@ describe('ResultsPanel', () => {
     expect(v.headline).toBe(`+${rec.score!.xp.total} XP. Counts toward moving up: 2 of the 4 good tries needed.`);
   });
 
-  it('not calibrated: Practice with the calibration reason, Calibrate now, and the timing note on the score', () => {
+  it('not calibrated: Practice with the calibration reason, Calibrate timing, and the timing note on the score', () => {
     const rec = attemptFrom('case01-perfect-flute-l4');
     const uncal: AttemptRecord = { ...rec, score: { ...rec.score!, ranked: false, rankedReasons: ['practice-mode', 'calibration'] } };
     const onCalibrateNow = vi.fn();
@@ -429,7 +429,7 @@ describe('ResultsPanel', () => {
     expect($('[data-testid="results-panel"]').getAttribute('data-header')).toBe('not-calibrated');
     expect($('[data-testid="results-mode"]').getAttribute('data-mode')).toBe('practice');
     expect($('[data-testid="res-reason"]').textContent).toContain(copy('ranked.reason.calibration'));
-    click(button(copy('action.calibrateNow')));
+    click(button(copy('action.calibrate')));
     expect(onCalibrateNow).toHaveBeenCalledTimes(1);
     expect($('[data-testid="res-score"]').textContent).toContain(copy('badge.timingOffset'));
   });

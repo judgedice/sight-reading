@@ -61,7 +61,7 @@ export type OnboardingEvent =
   | { type: 'back' }
   /** A done step's name in the stepper (later steps cannot be chosen). */
   | { type: 'goto-step'; step: Exclude<OnboardingStep, 'welcome'> }
-  /** "Run it now" on Ready: back to the Timing stage. */
+  /** "Calibrate timing" on Ready: back to the Timing stage. */
   | { type: 'goto-timing' }
   | { type: 'mic-requesting' }
   /** The microphone is on: the stage list ticks and Hear you opens in the same card (no new screen). */

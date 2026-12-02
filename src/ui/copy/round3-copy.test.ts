@@ -19,7 +19,7 @@ describe('round 3 copy', () => {
   it('the wizard says three steps, names them, and says what skipping costs (R74)', () => {
     expect(copy('onboarding.steps.label', { n: 2, total: 3, name: copy('onboarding.step.sound') })).toBe('Setup, step 2 of 3: Sound check');
     expect(copy('onboarding.step', { n: 1, total: 3 })).toBe('Step 1 of 3');
-    expect(copy('onboarding.timing.skipNote')).toBe('Skipped, your tries are practice until you run it.');
+    expect(copy('onboarding.timing.skipNote')).toBe('If you skip, your tries are practice until you run it.');
     expect(copy('onboarding.timing.failFew', { found: 2, total: 10 })).toBe('We heard 2 of 10 clicks, not enough to time them.');
     expect(copy('onboarding.ready.difficulty')).toBe('1 of 10, the simplest');
     for (const gone of ['onboarding.level.title', 'onboarding.level.placement', 'onboarding.calibration.title', 'setup.difficulty.follow', 'match.onboarding.lead']) {

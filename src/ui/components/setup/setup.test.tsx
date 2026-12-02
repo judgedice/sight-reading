@@ -13,8 +13,8 @@ import { DifficultyControl } from './DifficultyControl.tsx';
 import { FallbackNote, FALLBACK_NOTE_DURATION_MS } from './FallbackNote.tsx';
 import { KeyGrid } from './KeyGrid.tsx';
 import { LengthInline, LengthRow } from './LengthRow.tsx';
-import { ModeControl } from './ModeControl.tsx';
 import { ModePill } from './ModePill.tsx';
+import { SegmentRadios } from './SegmentRadios.tsx';
 import { MiniKeyStaff, TimeSignatureMark } from './MusicMarks.tsx';
 import { TempoRow } from './TempoRow.tsx';
 import { TimeSegments } from './TimeSegments.tsx';
@@ -378,42 +378,6 @@ describe('LengthRow', () => {
   });
 });
 
-describe('ModeControl', () => {
-  it('shows the selected hint', () => {
-    current = mount(<ModeControl value="ranked" onChange={() => undefined} />);
-    expect(document.body.textContent).toContain('At your difficulty, with timed reading and fresh music. Full XP, and good tries move you up.');
-  });
-
-  it.each([
-    ['calibration', 'Keeping your score needs timing measured on this device.', 'Calibrate'],
-    ['mic', 'Keeping your score needs the microphone.', 'Turn on microphone'],
-  ] as const)('blocked by %s: Ranked stays focusable, is never chosen, and the hint line names the reason with its fix as a link', (block, reason, fix) => {
-    const sent: string[] = [];
-    const fixed: string[] = [];
-    current = mount(<ModeControl value="practice" rankedBlock={block} onChange={(v) => sent.push(v)} onFix={(b) => fixed.push(b)} />);
-    const ranked = byName('Score kept');
-    expect(ranked.getAttribute('aria-disabled')).toBe('true');
-    expect(ranked.hasAttribute('disabled')).toBe(false);
-    expect(byId(ranked.getAttribute('aria-describedby')!).textContent).toBe(reason);
-    click(ranked);
-    tap(ranked);
-    key(byName('Practice'), 'ArrowLeft');
-    expect(document.activeElement).toBe(ranked);
-    expect(sent).toEqual([]);
-    // One fix control, inside the hint line; no second button.
-    const fixes = $$('button').filter((b) => b.textContent === fix);
-    expect(fixes).toHaveLength(1);
-    expect(fixes[0]!.closest('.su-mode-hint')).not.toBeNull();
-    expect(document.body.textContent).not.toContain('Calibrate now');
-    click(fixes[0]!);
-    expect(fixed).toEqual([block]);
-    expect($('.su-mode-hint').textContent).toBe(`Any difficulty, no time limit, listen first if you like. A quarter of the XP, and your difficulty stays the same. ${reason} ${fix}`);
-    current.render(<ModeControl value="practice" rankedBlock={block} onChange={() => undefined} />);
-    expect($$('button').filter((b) => b.textContent === fix)).toHaveLength(0);
-    expect(byId(byName('Score kept').getAttribute('aria-describedby')!).textContent).toBe(reason);
-  });
-});
-
 describe('XpLine', () => {
   it('bolds the percent; at 0 it renders the none line or nothing', () => {
     current = mount(<XpLine line={{ key: 'setup.xp.line', vars: { percent: 24 } }} />);
@@ -459,7 +423,18 @@ describe('no control is disabled without a visible reason next to it', () => {
         <TimeSegments row={timeRow('random')} onChange={() => undefined} />
         <TempoRow row={tempoRow(false)} value={72} onChange={() => undefined} onHearTempo={() => undefined} />
         <LengthRow row={lengthChoice} onChange={() => undefined} />
-        <ModeControl value="practice" rankedBlock="calibration" onChange={() => undefined} onFix={() => undefined} />
+        <div data-setup-row="blocked-sample">
+          <p id="blocked-sample-label">Sample</p>
+          <SegmentRadios
+            labelledBy="blocked-sample-label"
+            onSelect={() => undefined}
+            options={[
+              { id: 'a', content: 'A', selected: true },
+              { id: 'b', content: 'B', selected: false, blocked: true, describedBy: 'blocked-sample-reason' },
+            ]}
+          />
+          <p id="blocked-sample-reason">B is not available yet.</p>
+        </div>
       </div>,
     );
     const inert = $$('[aria-disabled="true"], :disabled');

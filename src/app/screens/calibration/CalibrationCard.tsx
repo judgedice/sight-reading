@@ -458,7 +458,7 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
       key={w.id}
       tone={w.tone}
       text={w.id === 'delay' ? text(WARNING_KEY[w.id], { ms: Math.round(state.rtlMs ?? 0) }) : text(WARNING_KEY[w.id])}
-      {...(w.id === 'delay' && !running ? { action: { label: text('action.runCheckAgain'), onClick: () => run(kind) } } : {})}
+      {...(w.id === 'delay' && !running ? { action: { label: text('action.recalibrate'), onClick: () => run(kind) } } : {})}
     />
   ));
   const doneLabel = text(wizard ? 'action.next' : 'action.continue');

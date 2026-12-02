@@ -50,7 +50,7 @@ export interface ResultsHandlers {
   onGoToLevel?: (instrumentId: string, level: number) => void;
   onRecalibrate?: () => void;
   onCheckMicrophone?: () => void;
-  /** "Calibrate now" beside the not-calibrated reason. Defaults to `onRecalibrate`. */
+  /** "Calibrate timing" beside the not-calibrated reason. Defaults to `onRecalibrate`. */
   onCalibrateNow?: () => void;
   /** A count in the counts line was pressed: the slip stepper restricts to that verdict (D8b). */
   onSelectVerdict?: (kind: CountKind) => void;
@@ -365,7 +365,7 @@ export function ResultsPanel(props: ResultsPanelProps) {
   const reasonLine = state.reason && (!scale || state.kind === 'void') ? (
     <p className="res-reason" data-testid={state.kind === 'void' && record.voidReason ? `void-${record.voidReason}` : 'res-reason'}>
       <span>{state.reason}</span>
-      {state.calibrateNow && calibrateNow ? <Button label={text('action.calibrateNow')} variant="quiet" size="compact" onClick={calibrateNow} /> : null}
+      {state.calibrateNow && calibrateNow ? <Button label={text('action.calibrate')} variant="quiet" size="compact" onClick={calibrateNow} /> : null}
     </p>
   ) : null;
 

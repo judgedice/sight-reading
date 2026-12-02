@@ -196,7 +196,7 @@ describe('composeApp', () => {
     await s.home.hearTempo!(60, 3);
     expect(be.log.clickPlays.at(-1)).toMatchObject({ sound: 'woodblock', accents: [true, false, false] });
 
-    // No calibration yet: Ranked is blocked with "Calibrate now"; practise without listening blocks it for the microphone.
+    // No calibration yet: Ranked is blocked with "Calibrate timing"; practise without listening blocks it for the microphone.
     for (let i = 0; i < 10; i++) await flush();
     expect(s.home.rankedAvailability!.get()).toEqual({ available: false, block: 'calibration' });
     s.home.settings.set({ ...app.settings.get(), practice: { ...app.settings.get().practice, listening: false } });

@@ -17,6 +17,7 @@ export function ChartGrid({ rows, player, playState }: { rows: readonly Row[]; p
             {cell.rows.map((row) => {
               const v = row.step?.voicing ?? null;
               const mine = v ? { key: row.chord.id, voicing: v } : null;
+              const ends = v ? outerNotes(v) : null;
               return (
                 <figure key={row.chord.id} className="ch-cell-chord" data-testid="chart-chord" data-chord-id={row.chord.id} data-sounding={mine && playState.key === mine.key ? 'true' : undefined}>
                   <figcaption className="ch-cell-symbol">{row.display || chordsCopy('chords.row.unset')}</figcaption>
@@ -24,9 +25,11 @@ export function ChartGrid({ rows, player, playState }: { rows: readonly Row[]; p
                     <>
                       <ChordBox diagram={toChordDiagram(v)} label={voicingText(v, row.parsed)} className="ch-box-grid" lit={mine ? litFor(playState, mine) : null} />
                       <span className="ch-frets">{fretText(v)}</span>
-                      <span className="ch-meta ch-cell-ends" data-testid="chord-ends">
-                        {chordsCopy('chords.row.ends', outerNotes(v))}
-                      </span>
+                      {ends ? (
+                        <span className="ch-meta ch-cell-ends" data-testid="chord-ends">
+                          {chordsCopy('chords.row.ends', ends)}
+                        </span>
+                      ) : null}
                       {mine ? (
                         <div className="ch-cell-actions">
                           <PlayButton player={player} state={playState} item={mine} label={chordsCopy('chords.play.chord', { n: row.number, name: row.spoken })} />

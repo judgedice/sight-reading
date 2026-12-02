@@ -186,7 +186,7 @@ describe('flow (R74)', () => {
     expect(onboardingReducer(s, { type: 'back' }).stage).toBe('mic');
   });
 
-  it('only done steps can be chosen in the stepper; Run it now goes back to Timing', () => {
+  it('only done steps can be chosen in the stepper; Calibrate timing goes back to Timing', () => {
     const ready = run([{ type: 'next' }, { type: 'next' }, { type: 'mic-granted' }, { type: 'hear-done' }, { type: 'calibration-done', result: 'skipped' }]);
     expect(onboardingReducer(ready, { type: 'goto-step', step: 'instrument' }).step).toBe('instrument');
     expect(onboardingReducer(ready, { type: 'goto-step', step: 'sound' })).toMatchObject({ step: 'sound', stage: 'timing' });
@@ -320,7 +320,7 @@ describe('OnboardingScreen', () => {
     expect($('[data-testid="ob-sound"]').getAttribute('data-stage')).toBe('timing');
     expect($('[data-stage="hear"]').getAttribute('data-status')).toBe('done');
     expect(text()).toContain('Sound comes out of');
-    expect(text()).toContain('Skipped, your tries are practice until you run it.');
+    expect(text()).toContain('If you skip, your tries are practice until you run it.');
     await press('Skip for now');
     // Step 3: Ready.
     expect(text()).toContain('Step 3 of 3');
@@ -368,7 +368,7 @@ describe('OnboardingScreen', () => {
     expect($('[data-row="microphone"]').textContent).toContain("Off: tries won't be graded");
     expect($('[data-row="hear"]').textContent).toContain('Needs the microphone');
     expect($('[data-row="timing"]').textContent).toContain('Needs the microphone');
-    expect(names()).not.toContain('Run it now');
+    expect(names()).not.toContain('Calibrate timing');
     await press('Start my first piece');
     expect(finished[0]).toMatchObject({ micAllowed: false, calibration: null, hear: 'n/a' });
   });

@@ -12,7 +12,6 @@ import { DifficultyControl } from '../DifficultyControl.tsx';
 import { FallbackNote } from '../FallbackNote.tsx';
 import { KeyGrid } from '../KeyGrid.tsx';
 import { LengthRow } from '../LengthRow.tsx';
-import { ModeControl } from '../ModeControl.tsx';
 import { ModePill } from '../ModePill.tsx';
 import { TempoRow } from '../TempoRow.tsx';
 import { TimeSegments } from '../TimeSegments.tsx';
@@ -27,7 +26,7 @@ function Story() {
   const [key, setKey] = useState<string | null>('1:major');
   const [meter, setMeter] = useState<'random' | '4/4' | '3/4'>('4/4');
   const [bpm, setBpm] = useState<number | 'random'>(72);
-  const [mode, setMode] = useState<PracticeMode>('ranked');
+  const mode: PracticeMode = 'ranked';
   const [heard, setHeard] = useState<number | null>(null);
   const anyCount = (key === null ? 1 : 0) + (meter === 'random' ? 1 : 0) + (bpm === 'random' ? 1 : 0);
   const xp = anyCount > 0 ? { key: 'setup.xp.line', vars: { percent: anyCount * 8 } } : null;
@@ -42,7 +41,6 @@ function Story() {
           <KeyGrid row={keyRow(1, key, 3)} clef="bass" difficulty={2} onChange={(k) => setKey(keyValue(k))} />
         </div>
         <div className="story-foot">
-          <ModeControl inlineLabel value={mode} onChange={setMode} />
           <div className="story-start-row">
             <XpLine line={xp} />
             <ModePill mode={mode} />
@@ -62,9 +60,6 @@ function Story() {
       <div className="story-states">
         <section className="story-card" data-story="time-few">
           <TimeSegments row={timeRow('3/4')} onChange={() => undefined} />
-        </section>
-        <section className="story-card" data-story="mode-blocked">
-          <ModeControl value="practice" onChange={() => undefined} rankedBlock="calibration" onFix={() => undefined} />
         </section>
         <section className="story-card story-wide" data-story="key-fallback">
           <KeyGrid
@@ -89,7 +84,6 @@ function Story() {
         <section className="story-card" data-story="extras">
           <DifficultyControl row={difficultyRow(true)} onChange={() => undefined} />
           <LengthRow row={lengthChoice} onChange={() => undefined} />
-          <ModeControl value="practice" onChange={() => undefined} rankedBlock="mic" onFix={() => undefined} />
         </section>
       </div>
     </main>

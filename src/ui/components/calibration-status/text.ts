@@ -75,7 +75,7 @@ export function calTexts(s: CalStatusView, seconds: number = DEFAULT_CALIBRATE_S
         lead: full,
         title: full,
         detail: copy('calStatus.delay.detail', { ms: s.ms ?? 0, max: s.maxMs ?? 0 }),
-        action: copy('action.runCheckAgain'),
+        action: copy('action.recalibrate'),
       };
     }
     case 'failed': {

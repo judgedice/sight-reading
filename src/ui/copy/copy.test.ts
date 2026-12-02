@@ -3,6 +3,7 @@
 // catalogue carries every enum value the other roles define.
 import { describe, expect, it } from 'vitest';
 import en from './en.json';
+import chords from './chords.json';
 import round2 from './round2-spec.json';
 import { copy, copyKeys, copyTemplate, formatMessage, isCopyKey, requiredVariables, type CopyKey } from './copy.ts';
 import { instrumentName, instrumentShortName } from './instrument-names.ts';
@@ -229,6 +230,19 @@ describe('round 2 vocabulary and new copy (01-ux.md 2 to 16, 04-design.md 10, 02
     expect(hits(/\brecalibrate\b/i)).toEqual([]);
   });
 
+  it('calls the calibration action "Calibrate timing" and uses none of the retired names, or the word Ranked, in any catalogue value', () => {
+    const RETIRED = ['Run it now', 'Run the check again', 'Recalibrate', 'Calibrate now', 'Check the sound delay', 'Measure timing first', 'Measure the delay', 'Ranked'];
+    const values = [...Object.entries(en), ...Object.entries(chords), ...Object.values(round2).flatMap((group) => Object.entries(group))];
+    const hits = values.flatMap(([key, value]) => RETIRED.filter((p) => value.toLowerCase().includes(p.toLowerCase())).map((p) => `${key}: ${p}`));
+    expect(hits).toEqual([]);
+    expect(copy('action.calibrate')).toBe('Calibrate timing');
+    expect(copy('onboarding.timing.title')).toBe('Calibrate timing');
+    expect(copy('onboarding.stage.timing.sub')).toBe('Calibrate timing');
+    expect(copy('onboarding.stage.timing')).toBe('Timing');
+    expect(copy('calStatus.action.calibrate')).toBe('Calibrate timing');
+    expect(copy('home.keep.blocked.calibration')).toBe('Calibrate timing first.');
+  });
+
   it('names the time signature, not the time', () => {
     expect(copy('row.time')).toBe('Time signature');
     expect(copy('setup.time.anyChip')).toBe('Any');
@@ -384,16 +398,11 @@ const SPEC: Readonly<Record<string, string>> = {
   "setup.fallback.time": "Time signature set to Any: {meter} isn't available at difficulty {level}.",
   "setup.fallback.length": "Length set to Any: {bars} bars isn't used at difficulty {level}.",
   "setup.fallback.difficulty": "Difficulty set to {level}: no music yet for {instrument} at difficulty {from}.",
-  "setup.mode.ranked.hint": "At your difficulty, with timed reading and fresh music. Full XP, and good tries move you up.",
-  "setup.mode.practice.hint": "Any difficulty, no time limit, listen first if you like. A quarter of the XP, and your difficulty stays the same.",
-  "setup.mode.blocked.mic": "Keeping your score needs the microphone.",
-  "action.calibrateNow": "Calibrate now",
-  "action.turnOnMic": "Turn on microphone",
   "home.loadingMusic": "Loading music…",
   "home.rankLine": "{rank} · {percent}% to {nextRank}",
   "onboarding.mic.notNowHint": "Not now? You can still read and sing along, but tries won't be graded. You can turn the microphone on later from Home.",
   "onboarding.mic.continueWithout": "Continue without the microphone",
-  "calibrate.skipHint": "Skipped, your tries are practice until you run it. You can run it later from Home or Settings.",
+  "calibrate.skipHint": "If you skip, your tries are practice until you run it. You can run it later from Home or Settings.",
   "action.hearClick": "Hear the click",
   "scan.cover.loading": "Getting the music…",
   "scan.skipFreeHint": "Skip is free before you see the music.",

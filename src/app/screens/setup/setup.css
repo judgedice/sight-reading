@@ -162,7 +162,7 @@
   width: 100%;
   min-height: var(--target-min);
   margin: 0;
-  padding: 0;
+  padding: var(--space-1) 0;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -187,11 +187,11 @@
 .setup-more-summary {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
   color: var(--text-muted);
   font-size: var(--type-small-size);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: var(--type-small-line);
+  /* On a phone the summary wraps to a second line rather than being clipped. */
+  overflow-wrap: anywhere;
 }
 
 .setup-more-chevron {
