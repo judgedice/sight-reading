@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { AudioRouteInfo, MessagePortLike, PlatformCapabilities, RouteChangeCause } from '../../../core/platform.ts';
 import { WebAudioBackend } from './web-audio-backend.ts';
 import { FakeAudioWorld, type FakeDevice, type WorldOptions } from './testing/fake-web-audio.ts';
-import { routeKeyOf } from '../../shared/audio/route.ts';
+import { fnv1a, routeKeyOf } from '../../shared/audio/route.ts';
+
+/** The key of a microphone opened by its `deviceId`: its label with a short mark of the id. The browser's default has the plain key. */
+const keyOf = (label: string, id: string | null) => routeKeyOf(id === null ? label : `${label}#${fnv1a(id)}`, 'speakers', 48000, 'linux');
 
 const caps: PlatformCapabilities = {
   platform: 'web', outputLatencyReported: true, wakeLock: true, serviceWorker: true, persistentStorage: 'best-effort', osFamily: 'linux', displayMode: 'browser',
@@ -61,7 +64,7 @@ describe('opening the chosen microphone', () => {
     expect(await be.chooseInput('id-b')).toBeNull();
     const route = await be.unlock();
     expect(world.constraints.at(-1)).toMatchObject({ deviceId: { exact: 'id-b' }, echoCancellation: false, noiseSuppression: false, autoGainControl: false });
-    expect(route.routeKey).toBe(routeKeyOf('USB Microphone', 'speakers', 48000, 'linux'));
+    expect(route.routeKey).toBe(keyOf('USB Microphone', 'id-b'));
     expect(be.inputChoice()).toEqual({ id: 'id-b', fellBack: false });
     const other = setup();
     await other.be.unlock();
@@ -100,7 +103,7 @@ describe('changing the microphone while it is open', () => {
     be.onRouteChange((r, cause) => seen.push([r, cause]));
     const contexts = world.contexts.length;
     const next = await be.chooseInput('id-b');
-    expect(next?.routeKey).toBe(routeKeyOf('USB Microphone', 'speakers', 48000, 'linux'));
+    expect(next?.routeKey).toBe(keyOf('USB Microphone', 'id-b'));
     expect(next?.routeKey).not.toBe(first.routeKey);
     expect(seen).toHaveLength(1);
     expect(seen[0]?.[1]).toBe('chosen');
@@ -108,8 +111,8 @@ describe('changing the microphone while it is open', () => {
     expect(world.contexts).toHaveLength(contexts);
     expect(world.tracks[0]?.readyState).toBe('ended');
     expect(world.tracks[1]?.readyState).toBe('live');
-    // Back again: the first route's key is the same one as before, so its stored calibration is found.
-    const back = await be.chooseInput('id-a');
+    // Back to the default: the first route's key is the same one as before, so its stored calibration is found.
+    const back = await be.chooseInput(null);
     expect(back?.routeKey).toBe(first.routeKey);
     expect(seen.map(([, c]) => c)).toEqual(['chosen', 'chosen']);
   });
@@ -149,7 +152,88 @@ describe('changing the microphone while it is open', () => {
     be.releaseInput();
     expect(await be.chooseInput('id-b')).toBeNull();
     const route = await be.unlock();
-    expect(route.routeKey).toBe(routeKeyOf('USB Microphone', 'speakers', 48000, 'linux'));
+    expect(route.routeKey).toBe(keyOf('USB Microphone', 'id-b'));
     expect(world.constraints.at(-1)).toMatchObject({ deviceId: { exact: 'id-b' } });
+  });
+});
+
+
+describe('route keys tell microphones apart', () => {
+  it('two microphones with the same label have different keys when chosen, and the default keeps the plain key stored calibrations were made under', async () => {
+    const twins = [{ deviceId: 'id-x', label: 'USB Microphone', groupId: 'gx' }, { deviceId: 'id-y', label: 'USB Microphone', groupId: 'gy' }];
+    const { be } = setup({ devices: [DEFAULT, ...twins] });
+    const plain = await be.unlock();
+    expect(plain.routeKey).toBe(routeKeyOf('Built-in Microphone', 'speakers', 48000, 'linux'));
+    const x = await be.chooseInput('id-x');
+    const y = await be.chooseInput('id-y');
+    expect(x?.routeKey).toBe(keyOf('USB Microphone', 'id-x'));
+    expect(y?.routeKey).not.toBe(x?.routeKey);
+    expect(x?.routeKey).not.toBe(plain.routeKey);
+    const back = await be.chooseInput(null);
+    expect(back?.routeKey).toBe(plain.routeKey);
+  });
+});
+
+describe('a change in flight (web)', () => {
+  it('is busy until it settles; unlock and a capture wait for it and see the new microphone', async () => {
+    const { world, be } = setup();
+    const a = await be.unlock();
+    const gum = world.mediaDevices.getUserMedia;
+    let release: () => void = () => undefined;
+    world.mediaDevices.getUserMedia = async (c) => {
+      await new Promise<void>((r) => (release = r));
+      return gum(c);
+    };
+    const choosing = be.chooseInput('id-b');
+    expect(be.inputBusy()).toBe(true);
+    await expect(be.chooseInput('id-a')).rejects.toThrow(/already changing/);
+    let unlocked: string | null = null;
+    void be.unlock().then((r) => (unlocked = r.routeKey));
+    const ch = new MessageChannel();
+    open.push(() => {
+      ch.port1.close();
+      ch.port2.close();
+    });
+    const started = be.startCapture(ch.port1 as unknown as MessagePortLike);
+    await world.advance(6);
+    expect(unlocked).toBeNull();
+    release();
+    const b = await choosing;
+    expect(b?.routeKey).not.toBe(a.routeKey);
+    await world.advance(6);
+    expect(unlocked).toBe(b?.routeKey);
+    for (let i = 0; i < 30 && be.captureStats().postedBlocks === 0; i++) await world.advance(6);
+    await started;
+    expect(be.inputBusy()).toBe(true);
+    be.stopCapture();
+  });
+
+  it('a graph that does not build after the old microphone was let go says the microphone stopped, and no route is claimed', async () => {
+    const { world, be } = setup();
+    await be.unlock();
+    const routes: string[] = [];
+    be.onRouteChange((r) => routes.push(r.routeKey));
+    // The new graph is built after the old microphone was let go; make that build fail.
+    world.ctx.createMediaStreamSource = () => {
+      throw new Error('no source');
+    };
+    await expect(be.chooseInput('id-b')).rejects.toMatchObject({ name: 'InputLostError' });
+    expect(be.inputBusy()).toBe(false);
+    expect(routes).toEqual([]);
+  });
+
+  it('a chosen microphone at 16 kHz is not read as Bluetooth because its label differs from the first one', async () => {
+    const { world, be } = setup();
+    const first = await be.unlock();
+    expect(first.inputKind).toBe('built-in');
+    world.tracks.length = 0;
+    const gum = world.mediaDevices.getUserMedia;
+    world.mediaDevices.getUserMedia = async (c) => {
+      const stream = await gum(c);
+      (world.tracks.at(-1) as unknown as { settings: Record<string, unknown> }).settings = { sampleRate: 16000 };
+      return stream;
+    };
+    const next = await be.chooseInput('id-b');
+    expect(next?.inputKind).toBe('usb-interface');
   });
 });

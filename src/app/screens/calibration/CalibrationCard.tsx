@@ -441,7 +441,7 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
   const footer: CalFooter = {
     primary:
       state.step === 'idle'
-        ? { label: text('onboarding.timing.start'), onClick: start }
+        ? { label: text('onboarding.timing.start'), onClick: start, disabled: mic.busy, ...(mic.busy ? { describedBy: LOCKED_ID } : {}) }
         : running
           ? { label: text('calibrate.listening'), onClick: () => undefined, loading: true }
           : state.step === 'loopback-failed'
@@ -476,7 +476,7 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
           </dd>
         </div>
       </dl>
-      {running || mic.busy ? <p id={LOCKED_ID} className="cal-locked">{text('calibrate.devicesLocked')}</p> : null}
+      {running || mic.busy ? <p id={LOCKED_ID} className="cal-locked">{text(running ? 'calibrate.devicesLocked' : 'audio.input.changing')}</p> : null}
       {state.step === 'idle' ? (
         <p className="cal-step-text" data-testid="cal-instruction">
           {preview}
@@ -570,6 +570,7 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
               onClick={footer.primary.onClick}
               disabled={footer.primary.disabled ?? false}
               loading={footer.primary.loading ?? false}
+              {...(footer.primary.describedBy ? { 'aria-describedby': footer.primary.describedBy } : {})}
             />
           ) : null}
         </div>

@@ -289,6 +289,8 @@ struct DuplexState {
     /// Whether the input counts as open (the simulation keeps feeding it either way).
     input_open: Arc<AtomicBool>,
     signal: Option<Arc<SignalState>>,
+    /// Counts input stream restarts (a device change); the simulation thread restarts its capture half's input clock for each.
+    restarts: Arc<AtomicU64>,
 }
 
 struct Running {
@@ -424,7 +426,7 @@ fn run(cfg: FakeConfig, mut engine: Engine, recorder: Option<Recorder>, stop: Ar
     }
 }
 
-fn run_duplex(cfg: FakeConfig, engine: Engine, signal: Option<Arc<SignalState>>, stop: Arc<AtomicBool>) {
+fn run_duplex(cfg: FakeConfig, engine: Engine, signal: Option<Arc<SignalState>>, restarts: Arc<AtomicU64>, stop: Arc<AtomicBool>) {
     let control = cfg.signal_control.clone();
     let input_rate = cfg.input_rate as f64;
     let frames = cfg.buffer_frames as usize;
@@ -458,7 +460,13 @@ fn run_duplex(cfg: FakeConfig, engine: Engine, signal: Option<Arc<SignalState>>,
         }
         sig.data.get((m - from) as usize).copied().unwrap_or(0.0)
     });
+    let mut restarted = 0;
     while !stop.load(Ordering::Relaxed) {
+        let wanted = restarts.load(Ordering::Acquire);
+        while restarted < wanted {
+            sim.restart_input();
+            restarted += 1;
+        }
         let t = sim.next_time_sec();
         sleep_until(start + Duration::from_secs_f64(t));
         if stop.load(Ordering::Relaxed) {
@@ -485,14 +493,16 @@ impl DeviceIo for FakeIo {
         let duplex = (cfg.input || self.config.duplex).then(|| DuplexState {
             input_open: Arc::new(AtomicBool::new(cfg.input)),
             signal: self.config.input_signal.clone().map(|data| Arc::new(SignalState { data, armed: AtomicBool::new(false), from: AtomicU64::new(u64::MAX) })),
+            restarts: Arc::new(AtomicU64::new(0)),
         });
         let join = {
             let (config, recorder, stop) = (self.config.clone(), self.recorder.clone(), Arc::clone(&stop));
             let signal = duplex.as_ref().and_then(|d| d.signal.clone());
+            let restarts = duplex.as_ref().map(|d| Arc::clone(&d.restarts)).unwrap_or_default();
             let is_duplex = duplex.is_some();
             std::thread::Builder::new()
                 .name("sr-audio-fake".into())
-                .spawn(move || if is_duplex { run_duplex(config, engine, signal, stop) } else { run(config, engine, recorder, stop) })
+                .spawn(move || if is_duplex { run_duplex(config, engine, signal, restarts, stop) } else { run(config, engine, recorder, stop) })
                 .map_err(|e| DeviceError::Backend(e.to_string()))?
         };
         self.running = Some(Running { stop, join });
@@ -517,6 +527,12 @@ impl DeviceIo for FakeIo {
             return Err(DeviceError::Backend("the device is not open".into()));
         }
         resolve_input(&self.config.inputs, device.as_deref())?;
+        // A change of device is a new input stream: the capture half restarts its input clock, as on a real device.
+        if self.input_open() && self.input_choice != device {
+            if let Some(d) = &self.duplex {
+                d.restarts.fetch_add(1, Ordering::Release);
+            }
+        }
         self.input_choice = device;
         Ok(self.info())
     }

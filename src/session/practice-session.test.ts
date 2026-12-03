@@ -590,6 +590,17 @@ describe('void paths (01 §7.9, 05 W4, W7, R32, R33)', () => {
     expect(await h.session.rankedAvailability({ routeKey: 'second-microphone', listening: true, outputMode: 'wired' })).toEqual({ available: false, block: 'calibration' });
   }, 30_000);
 
+  it('a microphone chosen while a take is beginning stops that take (it would hold the old route and its calibration)', async () => {
+    const h = await harness();
+    await h.session.prepare(settings());
+    await h.session.ensureAudio();
+    h.session.revealScan();
+    const starting = h.session.startTake();
+    h.be.chooseRoute({ routeKey: 'second-microphone' });
+    await expect(starting).rejects.toMatchObject({ code: 'audio-setup' });
+    expect(h.be.log.captureStarts).toBe(0);
+  }, 30_000);
+
   it('capture backlog fault: void backlog', async () => {
     const h = await harness();
     await startRanked(h);

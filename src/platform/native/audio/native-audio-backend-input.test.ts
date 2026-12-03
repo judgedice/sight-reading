@@ -199,3 +199,74 @@ describe('a changed microphone is a changed route: timing is not calibrated unti
     expect(calibrationStatus(facts(back?.routeKey ?? null, both)).state).toBe('ok');
   });
 });
+
+
+class SlowIpc extends FakeNativeIpc {
+  release: (() => void) | null = null;
+  fail: string | null = null;
+  override async setInputDevice(a: { device: string | null }) {
+    await new Promise<void>((r) => (this.release = r)); // the engine is closing and reopening the input stream
+    if (this.fail) throw new Error(this.fail);
+    return super.setInputDevice(a);
+  }
+}
+
+describe('a microphone change in flight', () => {
+  it('is busy until it settles; unlock and a capture wait for it, so a run holds the new route, never the old one', async () => {
+    const ipc = new SlowIpc({ inputs: INPUTS, route: { inputUid: 'dev:a' } });
+    const be = new NativeAudioBackend({ ipc, capabilities: caps(), perfNow: ipc.perfNow });
+    const a = await be.unlock();
+    const choosing = be.chooseInput('dev:b');
+    await tick();
+    expect(be.inputBusy()).toBe(true);
+    await expect(be.chooseInput('dev:a')).rejects.toThrow(/cannot change/);
+    let unlocked: string | null = null;
+    void be.unlock().then((r) => (unlocked = r.routeKey));
+    const ch = new MessageChannel();
+    open.push(() => {
+      ch.port1.close();
+      ch.port2.close();
+    });
+    const started = be.startCapture(ch.port1 as unknown as MessagePortLike);
+    await tick();
+    expect(unlocked).toBeNull(); // still waiting for the change
+    expect(ipc.captureRunning).toBe(false);
+    ipc.release?.();
+    const b = await choosing;
+    await started;
+    expect(b?.routeKey).not.toBe(a.routeKey);
+    expect(unlocked).toBe(b?.routeKey);
+    expect(ipc.chosenInput).toBe('dev:b');
+    expect(ipc.captureRunning).toBe(true);
+    expect(be.inputBusy()).toBe(true); // now because it captures
+  });
+
+  it('a change that leaves the engine without its input says so, and the next unlock opens the input again', async () => {
+    const ipc = new SlowIpc({ inputs: INPUTS, route: { inputUid: 'dev:a' } });
+    const be = new NativeAudioBackend({ ipc, capabilities: caps(), perfNow: ipc.perfNow });
+    await be.unlock();
+    ipc.fail = 'audio backend error: the input stream did not hand the capture half back';
+    const choosing = be.chooseInput('dev:b');
+    await tick();
+    ipc.release?.();
+    await expect(choosing).rejects.toMatchObject({ name: 'InputLostError' });
+    expect(be.inputBusy()).toBe(false);
+    ipc.fail = null;
+    await be.unlock();
+    expect(ipc.setInputCalls.at(-1)).toBe(true);
+  });
+
+  it('a refusal that changed nothing (not found, busy) is passed on as it is and the input stays open', async () => {
+    const ipc = new SlowIpc({ inputs: INPUTS, route: { inputUid: 'dev:a' } });
+    const be = new NativeAudioBackend({ ipc, capabilities: caps(), perfNow: ipc.perfNow });
+    await be.unlock();
+    ipc.fail = 'audio input device not found: dev:z';
+    const choosing = be.chooseInput('dev:z');
+    await tick();
+    ipc.release?.();
+    await expect(choosing).rejects.toThrow('not found');
+    const before = ipc.setInputCalls.length;
+    await be.unlock();
+    expect(ipc.setInputCalls).toHaveLength(before);
+  });
+});

@@ -619,7 +619,17 @@ impl AudioHost {
             if !matches!(lock(&s.shared.capture).mode, Mode::Idle) {
                 return Err("a capture or loopback measurement is running: stop it before changing the input device".into());
             }
-            let info = s.device.set_input_device(device).map_err(|e| e.to_string())?;
+            let info = match s.device.set_input_device(device) {
+                Ok(info) => info,
+                Err(e) => {
+                    // A failed change may still have closed the input (the old device did not reopen): what the session
+                    // believes must be what the device is.
+                    if let Some(info) = s.device.refresh() {
+                        s.info = info;
+                    }
+                    return Err(e.to_string());
+                }
+            };
             s.info = info;
             Ok(open_info_json(&s.info, anchor_now(&s.clock)))
         })
@@ -707,14 +717,14 @@ impl AudioHost {
 
     /// `audio_capture_start`: asks for a capture and waits for the engine to announce it (see `CAPTURE_START_WAIT`).
     pub fn capture_start(&self, packet_frames: u32, sink: PacketSink) -> Result<CaptureStartReply, String> {
-        let (shared, relation) = self.session(|s| {
+        // The mode is set while the session lock is held, the lock `set_input` and `set_input_device` check the mode under:
+        // an input change either sees the capture already started or is done before it reads the input's facts.
+        let shared = self.session(|s| {
             if !s.input_open() {
                 return Err("audio_capture_start: no input is open (open with input: true, or audio_set_input)".into());
             }
             s.device.capture_requested();
-            Ok((Arc::clone(&s.shared), s.info.clock_relation))
-        })?;
-        {
+            let shared = Arc::clone(&s.shared);
             let mut c = lock(&shared.capture);
             match c.mode {
                 Mode::Idle => {}
@@ -723,9 +733,11 @@ impl AudioHost {
             }
             c.started = None;
             c.stopped = None;
-            c.reader.start(CaptureConfig { packet_frames, relation }).map_err(|e| format!("audio_capture_start: {e}"))?;
+            c.reader.start(CaptureConfig { packet_frames, relation: s.info.clock_relation }).map_err(|e| format!("audio_capture_start: {e}"))?;
             c.mode = Mode::Webview(sink);
-        }
+            drop(c);
+            Ok(shared)
+        })?;
         let ok = wait_until(CAPTURE_START_WAIT, || lock(&shared.capture).started.is_some());
         let mut c = lock(&shared.capture);
         match c.started {
@@ -773,15 +785,14 @@ impl AudioHost {
         if !(1..=32).contains(&clicks) {
             return Err("audio_measure_loopback: clicks must be 1 to 32".into());
         }
+        // As in `capture_start`: the mode is set under the session lock.
         let (shared, config) = self.session(|s| {
             if !s.input_open() {
                 return Err("audio_measure_loopback: no input is open".into());
             }
             s.device.capture_requested();
             let config = LoopbackConfig { clicks, relation: s.info.clock_relation, predicted_ms: s.info.latency.predicted_round_trip_ms(), ..LoopbackConfig::default() };
-            Ok((Arc::clone(&s.shared), config))
-        })?;
-        {
+            let shared = Arc::clone(&s.shared);
             let mut h = lock(&shared.handle);
             let mut c = lock(&shared.capture);
             match c.mode {
@@ -792,7 +803,10 @@ impl AudioHost {
             c.loopback = None;
             let driver = LoopbackDriver::start(&mut h, &mut c.reader, config).map_err(|e| format!("audio_measure_loopback: {e}"))?;
             c.mode = Mode::Loopback(Box::new(driver));
-        }
+            drop(c);
+            drop(h);
+            Ok((shared, config))
+        })?;
         let wait = Duration::from_secs_f64(config.timeout_sec + 3.0);
         let ok = wait_until(wait, || lock(&shared.capture).loopback.is_some());
         let mut c = lock(&shared.capture);

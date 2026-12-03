@@ -81,6 +81,8 @@
   "calibrate.in.default": "Your default microphone",
   "audio.input.gone": "The microphone you chose isn't connected. Using your default microphone for now.",
   "audio.input.failed": "That microphone didn't open. Still using the one before.",
+  "audio.input.lost": "The microphone stopped while it was changing. It opens again when you start.",
+  "audio.input.changing": "The microphone is changing. One moment.",
   "calibrate.stayQuiet": "Stay quiet until it ends.",
   "calibrate.audibility.question": "When you sing or play, can you still hear the click?",
   "calibrate.audibility.yes": "Yes, I can hear it",

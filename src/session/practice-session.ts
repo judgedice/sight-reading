@@ -856,6 +856,8 @@ export class PracticeSession implements PracticeSessionInstance {
     }
 
     const stored = (await this.platform.repos.calibrations.get(route.routeKey)) ?? null;
+    // The microphone was changed while this read: the route and calibration held here are the old microphone's.
+    if (this.route?.routeKey !== route.routeKey) throw new SessionError('audio-setup', 'the microphone changed before the take began; start again', { kind: 'audio-start' });
     const diagAudio = listening && (await this.diagnostics.settings().catch(() => ({ includeAudio: false }))).includeAudio;
     const used = stored ?? reportedCalibration(route, audio.capabilities.platform, this.cfg.budget.calibration, this.platform.clockWall(), audio.audioInfo().clockRateError);
     const rtlSec = listening ? (this.opts.rtlOverrideMs ?? used.roundTripMs) / 1000 : 0;

@@ -21,6 +21,8 @@ export interface FakePicker extends InputPicker {
   gone: boolean;
   /** The next `choose` rejects (the microphone does not open). */
   failNext: boolean;
+  /** The `name` of the error a failing `choose` throws (default none: a plain error). */
+  failName: string | null;
   /** Plug or unplug: the list changes and subscribers hear of it. */
   setDevices(list: readonly InputOption[]): void;
 }
@@ -45,13 +47,14 @@ export function fakePicker(o: FakePickerOptions = {}): FakePicker {
     busy: o.busy ?? false,
     gone: o.gone ?? false,
     failNext: false,
+    failName: null,
     list: async () => view(),
     async choose(id) {
       p.chosen.push(id);
       if (p.busy) throw new Error('busy');
       if (p.failNext) {
         p.failNext = false;
-        throw new Error('did not open');
+        throw Object.assign(new Error('did not open'), p.failName ? { name: p.failName } : {});
       }
       selected = id;
       p.gone = false;

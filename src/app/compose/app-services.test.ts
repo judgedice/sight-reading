@@ -128,6 +128,22 @@ describe('the microphone picker in the composed app', () => {
     a.dispose();
   });
 
+  it('the pending state of a choice made with nothing open ends at the first route the session knows, even the one it knew before', async () => {
+    const { a, audio } = await app();
+    const status = a.services.settings.calibrationStatus!;
+    await a.session.ensureAudio();
+    await audio.close(); // the engine is shut, the session still remembers its route
+    await a.services.settings.inputs!.choose('b');
+    await a.services.settings.inputs!.choose(null);
+    expect(status.get().state).toBe('changed');
+    await audio.unlock();
+    await a.session.prepare(a.settings.get().practice).catch(() => undefined);
+    await flush();
+    expect(a.session.routeKey).toBe('r-a');
+    expect(status.get().state).toBe('ok');
+    a.dispose();
+  });
+
   it('the choice is kept in the key-value store as an id only, is device-local, and a later start opens that microphone', async () => {
     const { a, audio, rt } = await app();
     await a.services.settings.inputs!.choose('b');

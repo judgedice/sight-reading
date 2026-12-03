@@ -58,6 +58,11 @@ function isInputNotFound(e: unknown): boolean {
   return e instanceof Error && e.message.startsWith('audio input device not found');
 }
 
+/** The engine's refusal of a change while a capture or loopback measurement runs. */
+function isBusyRefusal(e: unknown): boolean {
+  return e instanceof Error && /capture or loopback measurement is running/.test(e.message);
+}
+
 /** The most packet delays kept (about 3 hours at 512 frames per packet). */
 const MAX_PACKET_DELAYS = 1_000_000;
 
@@ -165,6 +170,8 @@ export class NativeAudioBackend implements AudioBackend {
   private inputFellBack = false;
   /** The engine's own loopback measurement is running (it holds the capture reader). */
   private measuring = false;
+  /** A microphone change in flight: `unlock` and `startCapture` wait for it, and `inputBusy` is true until it settles. */
+  private switching: Promise<AudioRouteInfo> | null = null;
 
   private cap: CaptureState | null = null;
   /** Delivery delay of every capture packet since `resetPacketDelays`, ms (diagnostics; capped). */
@@ -209,6 +216,9 @@ export class NativeAudioBackend implements AudioBackend {
   // ---- unlock and session --------------------------------------------------------------------------
 
   unlock(): Promise<AudioRouteInfo> {
+    // A microphone change in flight: the route is the new one once it has settled, so a caller never gets the old route
+    // for a capture that will run on the new microphone.
+    if (this.switching) return this.switching.then(() => this.unlock(), () => this.unlock());
     if (this.unlocking) return this.unlocking;
     if (this.opened && (this.inputOpen || !this.inputEnabled)) return Promise.resolve(this.currentRoute());
     const p = (this.opened ? this.enableInput() : this.openEngine()).finally(() => {
@@ -347,8 +357,29 @@ export class NativeAudioBackend implements AudioBackend {
       this.inputFellBack = false;
       return null;
     }
+    const switching = this.switchInput(id);
+    this.switching = switching;
+    try {
+      return await switching;
+    } finally {
+      if (this.switching === switching) this.switching = null;
+    }
+  }
+
+  private async switchInput(id: string | null): Promise<AudioRouteInfo> {
     const session = this.session;
-    const info = await this.serial(() => this.ipc.setInputDevice({ device: id }));
+    let info: OpenInfo;
+    try {
+      info = await this.serial(() => this.ipc.setInputDevice({ device: id }));
+    } catch (e) {
+      // Not found or busy: the engine changed nothing. Anything else may have left the engine without its input (the old
+      // device did not reopen): the next `unlock` opens it again, and the caller is told the microphone is not in use.
+      if (session === this.session && this.opened && !isInputNotFound(e) && !isBusyRefusal(e)) {
+        this.inputOpen = false;
+        throw Object.assign(new Error(`NativeAudioBackend: the microphone stopped while changing it (${e instanceof Error ? e.message : String(e)})`), { name: 'InputLostError' });
+      }
+      throw e;
+    }
     if (session !== this.session || !this.opened) throw new Error('NativeAudioBackend: closed while changing the microphone');
     this.inputId = id;
     this.inputFellBack = false;
@@ -367,7 +398,7 @@ export class NativeAudioBackend implements AudioBackend {
   }
 
   inputBusy(): boolean {
-    return this.cap !== null || this.measuring;
+    return this.cap !== null || this.measuring || this.switching !== null;
   }
 
   /** The engine sends no event when a device is plugged in or out, so the page asks again every few seconds while someone listens. */
@@ -663,6 +694,10 @@ export class NativeAudioBackend implements AudioBackend {
 
   async startCapture(sink: MessagePortLike | ((m: WorkerMessage) => void)): Promise<void> {
     this.requireOpen();
+    if (this.switching) {
+      await this.switching.catch(() => undefined);
+      this.requireOpen();
+    }
     if (this.cap) this.endCapture();
     const info = this.info as OpenInfo;
     const feed = new NativeCaptureFeed({

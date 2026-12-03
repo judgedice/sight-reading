@@ -310,7 +310,8 @@ export function composeApp(rt: AppRuntime): ComposedApp {
       } else if (e.type === 'state') {
         currentRouteKey.set(session.routeKey);
         const pending = inputPending.get();
-        if (pending && session.routeKey !== pending.from) inputPending.set(null);
+        // The first route the session knows after the choice settles it, even when it is the one it had before.
+        if (pending && session.routeKey !== null) inputPending.set(null);
         rt.onSessionState?.(e.state);
         // A take ends with a route known and perhaps a calibration marked stale (05 W7, R31).
         if (e.state === 'results' || e.state === 'covered' || e.state === 'scanning') void refreshAvailability().catch(() => undefined);

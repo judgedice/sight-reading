@@ -332,6 +332,12 @@ impl SimDuplex {
         self.in_timer.pending = None;
     }
 
+    /// The input stream is reopened (another device): the capture half restarts its input clock, as a device layer does
+    /// through `set_input_rate` before the new stream starts. A running capture ends.
+    pub fn restart_input(&mut self) {
+        self.capture.set_input_rate(self.config.input_rate);
+    }
+
     /// The interleaved buffer the last output callback rendered (`out_frames * out_channels` samples; silence
     /// before the first output callback). For a device wrapper that plays or inspects what was rendered.
     pub fn last_output(&self) -> &[f32] {

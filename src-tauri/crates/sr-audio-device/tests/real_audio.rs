@@ -97,7 +97,10 @@ fn cpal_duplex_loopback_and_clock_check() {
     let mut reader = h.take_capture_reader().unwrap();
     let mut driver = LoopbackDriver::start(&mut h, &mut reader, LoopbackConfig { relation: info.clock_relation, ..LoopbackConfig::default() }).expect("start loopback");
     let mut notes = Vec::new();
-    let end = Instant::now() + Duration::from_secs(15);
+    // The driver's own budget: `timeout_sec` per attempt and `retries` more attempts, plus margin for the capture start.
+    let cfg = LoopbackConfig::default();
+    let budget = Duration::from_secs_f64(cfg.timeout_sec * (cfg.retries as f64 + 1.0) + 5.0);
+    let end = Instant::now() + budget;
     let status = loop {
         h.poll(&mut notes);
         match driver.poll(&mut h, &mut reader) {

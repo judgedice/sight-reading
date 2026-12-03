@@ -990,3 +990,96 @@ fn the_input_device_cannot_change_during_a_capture_and_the_capture_data_is_unaff
     assert_eq!(assemble(&packets2).0 as f64, started.origin_frame);
     host.close();
 }
+
+#[test]
+fn changing_the_input_device_restarts_the_input_clock_and_forgets_the_old_streams_drift() {
+    let host = AudioHost::default();
+    let config = FakeConfig { in_ppm: 100.0, inputs: sr_audio_device::fake_io::input_devices(true), ..FakeConfig::default() };
+    let b = config.inputs[1].id.clone();
+    open_duplex(&host, config);
+    std::thread::sleep(Duration::from_millis(3000));
+    // The input has run long enough for both clocks to settle, when the core reports a drift.
+    let before = host.clock_check(1.0).unwrap().input_drift_ppm;
+    host.set_input_device(Some(b)).unwrap();
+    std::thread::sleep(Duration::from_millis(60));
+    let after = host.clock_check(1.0).unwrap().input_drift_ppm;
+    println!("input drift before {before:?}, right after the change {after:?}");
+    if before.is_some() {
+        assert!(after.is_none(), "the new stream has no drift of the old one's: {after:?}");
+    }
+    host.close();
+}
+
+/// A device whose input change fails with the input gone, and that can say what is open now.
+struct LosesInput {
+    inner: FakeIo,
+}
+impl DeviceIo for LosesInput {
+    fn open(&mut self, cfg: OpenConfig, make_engine: sr_audio_device::EngineFactory, events: mpsc::Sender<DeviceEvent>) -> Result<sr_audio_device::OpenInfo, sr_audio_device::DeviceError> {
+        self.inner.open(cfg, make_engine, events)
+    }
+    fn close(&mut self) {
+        self.inner.close()
+    }
+    fn route(&self) -> RouteFacts {
+        self.inner.route()
+    }
+    fn latency(&self) -> LatencyParts {
+        self.inner.latency()
+    }
+    fn set_input_device(&mut self, _device: Option<String>) -> Result<sr_audio_device::OpenInfo, sr_audio_device::DeviceError> {
+        // The old stream closed, the new device did not open and neither did the old one again.
+        self.inner.set_input(false).unwrap();
+        Err(sr_audio_device::DeviceError::Backend("the input stream did not hand the capture half back".into()))
+    }
+    fn refresh(&mut self) -> Option<sr_audio_device::OpenInfo> {
+        self.inner.set_input(false).ok()
+    }
+    fn capture_requested(&mut self) {
+        self.inner.capture_requested()
+    }
+}
+
+#[test]
+fn a_failed_input_change_that_lost_the_input_leaves_the_session_knowing_it_and_a_capture_fails_at_once() {
+    let host = AudioHost::default();
+    let (sink, _rx) = collecting_sink();
+    let device = LosesInput { inner: FakeIo::new(FakeConfig::default()) };
+    let info = host.open_with(Box::new(device), OpenConfig { input: true, ..OpenConfig::default() }, sink).unwrap();
+    assert!(info.in_frames.is_some());
+    assert!(host.set_input_device(Some("anything".into())).is_err());
+    let (psink, _p) = packet_sink();
+    let started = Instant::now();
+    let err = host.capture_start(512, psink).unwrap_err();
+    assert!(err.contains("no input is open"), "{err}");
+    assert!(started.elapsed() < Duration::from_secs(2), "no 14 s wait");
+    host.close();
+}
+
+#[test]
+fn a_capture_start_and_an_input_change_cannot_both_win() {
+    // Whichever comes first, the other is refused or sees the first one's result: never a change in the middle of a start.
+    for _ in 0..20 {
+        let host = AudioHost::default();
+        let config = FakeConfig { inputs: sr_audio_device::fake_io::input_devices(true), ..FakeConfig::default() };
+        let b = config.inputs[1].id.clone();
+        open_duplex(&host, config);
+        let (psink, packets) = packet_sink();
+        let h2 = host.clone();
+        let change = std::thread::spawn(move || h2.set_input_device(Some(b)));
+        let started = host.capture_start(512, psink);
+        let changed = change.join().unwrap();
+        assert!(started.is_ok() || changed.is_ok(), "at least one goes through: {started:?} {changed:?}");
+        if started.is_ok() {
+            std::thread::sleep(Duration::from_millis(60));
+            host.capture_stop().unwrap();
+            let (_, _, headers) = assemble(&packets);
+            assert!(!headers.is_empty());
+            if changed.is_ok() {
+                // The change came first: the capture ran on the new device from its first packet.
+                assert_eq!(headers[0].seq, 0);
+            }
+        }
+        host.close();
+    }
+}

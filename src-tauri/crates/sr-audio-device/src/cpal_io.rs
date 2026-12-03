@@ -167,6 +167,30 @@ pub fn transport_of(interface: InterfaceType) -> Transport {
 ///
 /// What the error callback of `stream` tells the owner. An input device that disappears ends its track
 /// (`track-ended`, as a removed microphone does on the web); a route change is `device-change`.
+/// How long an event identical to the last one sent is held back. A failing backend calls its error callback in a tight
+/// loop (about 110,000 times in one bad run): every call became an event on an unbounded channel and a message to the page.
+const SAME_EVENT_GAP: Duration = Duration::from_millis(250);
+
+/// Lets an event through unless it equals the last one let through less than [`SAME_EVENT_GAP`] ago. A different event
+/// always passes.
+#[derive(Debug, Default)]
+pub struct EventLimiter {
+    last: Option<(DeviceEvent, std::time::Instant)>,
+}
+
+impl EventLimiter {
+    /// True when `ev`, seen at `now`, is to be sent.
+    pub fn admit(&mut self, ev: DeviceEvent, now: std::time::Instant) -> bool {
+        if let Some((last, at)) = self.last {
+            if last == ev && now.saturating_duration_since(at) < SAME_EVENT_GAP {
+                return false;
+            }
+        }
+        self.last = Some((ev, now));
+        true
+    }
+}
+
 fn event_for(kind: ErrorKind, stream: StreamKind) -> Option<DeviceEvent> {
     let interruption = |reason| Some(DeviceEvent::Interruption { stream, reason });
     match kind {
@@ -339,9 +363,17 @@ impl DeviceIo for CpalIo {
         let owner = self.owner.as_ref().ok_or_else(|| DeviceError::Backend("the device is not open".into()))?;
         let (tx, rx) = mpsc::channel();
         owner.commands.send(Cmd::SetInputDevice(device, tx)).map_err(|_| DeviceError::Backend("the audio thread is gone".into()))?;
-        let info = rx.recv().map_err(|_| DeviceError::Backend("the audio thread is gone".into()))??;
-        self.info = Some(info.clone());
-        Ok(info)
+        match rx.recv().map_err(|_| DeviceError::Backend("the audio thread is gone".into()))? {
+            Ok(info) => {
+                self.info = Some(info.clone());
+                Ok(info)
+            }
+            Err(e) => {
+                // The change failed, and the input may be gone with it (the old device did not reopen): read the facts again.
+                let _ = self.refresh();
+                Err(e)
+            }
+        }
     }
 }
 
@@ -641,7 +673,11 @@ impl Streams {
         if self.input.is_none() {
             return Ok(());
         }
-        self.close_input()?;
+        if let Err(e) = self.close_input() {
+            // The stream could not be closed cleanly: the choice stays what it was.
+            self.wanted_input = old;
+            return Err(e);
+        }
         match self.open_input() {
             Ok(()) => Ok(()),
             Err(e) => {
@@ -770,8 +806,9 @@ fn build_output(
 ) -> Result<cpal::Stream, cpal::Error> {
     let channels = config.channels as usize;
     let rate = config.sample_rate;
+    let mut limiter = EventLimiter::default();
     let on_error = move |e: cpal::Error| {
-        if let Some(ev) = event_for(e.kind(), StreamKind::Output) {
+        if let Some(ev) = event_for(e.kind(), StreamKind::Output).filter(|ev| limiter.admit(*ev, std::time::Instant::now())) {
             let _ = events.send(ev);
         }
     };
@@ -870,8 +907,9 @@ fn build_input(
 ) -> Result<cpal::Stream, cpal::Error> {
     let channels = config.channels as usize;
     let rate = config.sample_rate;
+    let mut limiter = EventLimiter::default();
     let on_error = move |e: cpal::Error| {
-        if let Some(ev) = event_for(e.kind(), StreamKind::Input) {
+        if let Some(ev) = event_for(e.kind(), StreamKind::Input).filter(|ev| limiter.admit(*ev, std::time::Instant::now())) {
             let _ = events.send(ev);
         }
     };
@@ -1064,5 +1102,19 @@ mod tests {
         let err = pick_input_device(&host, Some("no-such-device")).expect_err("not found");
         assert_eq!(err, DeviceError::InputNotFound("no-such-device".into()));
         assert_eq!(err.to_string(), "audio input device not found: no-such-device");
+    }
+
+    #[test]
+    fn a_tight_loop_of_the_same_error_is_one_event_per_gap_and_a_different_event_always_passes() {
+        use std::time::Instant;
+        let (ev, other) = (DeviceEvent::Xrun(StreamKind::Output), DeviceEvent::Xrun(StreamKind::Input));
+        let mut l = EventLimiter::default();
+        let t0 = Instant::now();
+        let sent = (0..110_000u64).filter(|i| l.admit(ev, t0 + Duration::from_micros(i * 10))).count();
+        // 110,000 calls over 1.1 s: one now and one each 250 ms.
+        assert!((4..=6).contains(&sent), "{sent}");
+        assert!(l.admit(other, t0 + Duration::from_millis(1)), "a different event passes at once");
+        assert!(l.admit(ev, t0 + Duration::from_millis(2)), "and the first one passes again after it");
+        assert!(l.admit(ev, t0 + Duration::from_millis(300)));
     }
 }

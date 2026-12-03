@@ -704,6 +704,9 @@ impl CaptureHalf {
         self.input_clock = StreamClock::new(self.input_rate as f64);
         self.aligner = CaptureAligner::new(self.input_rate, self.clock.engine_rate());
         self.frames = 0;
+        // Both belong to the stream that is being replaced (a new device has its own drift and its own frame count).
+        self.shared.input_drift_ppm.store(f64::NAN.to_bits(), Ordering::Relaxed);
+        self.origin_input_frame = None;
     }
 
     /// The input stream's nominal rate, Hz.
@@ -1060,8 +1063,13 @@ mod tests {
         reader.start(CaptureConfig::default()).unwrap();
         run(&mut engine, &mut half, 600, 100);
         assert!(reader.is_running());
+        assert!(half.capture_origin_input_frame().is_some());
+        half.shared.input_drift_ppm.store(120.0f64.to_bits(), Ordering::Relaxed);
         half.set_input_rate(44_100); // the device layer reopens the input at another rate
         assert!(!reader.is_running());
+        // What was learned about the old stream is not the new one's: no drift, no first frame.
+        assert!(half.capture_origin_input_frame().is_none());
+        assert!(f64::from_bits(half.shared.input_drift_ppm.load(Ordering::Relaxed)).is_nan());
         let mut events = Vec::new();
         while let Some(e) = reader.poll_event() {
             events.push(e);

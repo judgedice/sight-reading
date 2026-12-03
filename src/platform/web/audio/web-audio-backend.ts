@@ -50,7 +50,7 @@ import { CALIBRATION_ACCENT_DB, Metronome } from '../../shared/audio/metronome.t
 import { fitClockWindow, median, type ClockFit, type ClockSample } from '../../shared/audio/clock-fit.ts';
 import { CAPTURE_PROCESSOR_NAME, FRAMES_PER_BLOCK, type FromWorklet, type ToWorklet } from '../../shared/audio/protocol.ts';
 import { webInputs } from '../../shared/audio/input-devices.ts';
-import { appliedProcessingOf, inputKindOf, normalizeInputLabel, routeKeyAliasesOf, routeKeyOf } from '../../shared/audio/route.ts';
+import { appliedProcessingOf, fnv1a, inputKindOf, normalizeInputLabel, routeKeyAliasesOf, routeKeyOf } from '../../shared/audio/route.ts';
 
 export type InterruptionReason = 'interrupted' | 'hidden' | 'track-ended' | 'device-change';
 
@@ -257,6 +257,10 @@ export class WebAudioBackend implements AudioBackend {
   private inputId: string | null = null;
   /** The last open asked for `inputId`, the browser had no such device, and the default opened instead. */
   private inputFellBack = false;
+  /** The device the live track was opened on by `deviceId`, or null for the browser's default (it tells same-named microphones apart in the route key). */
+  private openedId: string | null = null;
+  /** A microphone change in flight: `unlock` and `startCapture` wait for it, and `inputBusy` is true until it settles. */
+  private switching: Promise<AudioRouteInfo> | null = null;
   private readonly moduleLoaded = new WeakSet<AudioContextLike>();
 
   constructor(opts: WebAudioBackendOptions) {
@@ -326,7 +330,8 @@ export class WebAudioBackend implements AudioBackend {
 
   private async completeUnlock(ctx: AudioContextLike): Promise<AudioRouteInfo> {
     if (this.inputEnabled && !this.trackLive()) {
-      const { stream, track } = await this.openInput(this.inputId, true);
+      const { stream, track, exactId } = await this.openInput(this.inputId, true);
+      this.openedId = exactId;
       this.setStream(stream, track);
       // A new stream needs a new source node.
       this.teardownGraph();
@@ -351,10 +356,11 @@ export class WebAudioBackend implements AudioBackend {
    * is the browser's default. With `fallBack`, a device the browser no longer has (OverconstrainedError, NotFoundError)
    * is replaced by the default and `inputFellBack` says so; without it the error is thrown and nothing has changed.
    */
-  private async openInput(id: string | null, fallBack: boolean): Promise<{ stream: MediaStreamLike; track: TrackLike }> {
+  private async openInput(id: string | null, fallBack: boolean): Promise<{ stream: MediaStreamLike; track: TrackLike; exactId: string | null }> {
     const md = this.deps.mediaDevices;
     if (!md) throw new Error('getUserMedia is not available');
     let stream: MediaStreamLike;
+    let exactId: string | null = id;
     try {
       stream = await md.getUserMedia({ audio: id === null ? { ...GUM_CONSTRAINTS.audio } : { ...GUM_CONSTRAINTS.audio, deviceId: { exact: id } } });
       if (fallBack) this.inputFellBack = false;
@@ -362,11 +368,12 @@ export class WebAudioBackend implements AudioBackend {
       const name = (e as { name?: string } | null)?.name;
       if (!fallBack || id === null || (name !== 'OverconstrainedError' && name !== 'NotFoundError')) throw e;
       this.inputFellBack = true;
+      exactId = null;
       stream = await md.getUserMedia({ audio: { ...GUM_CONSTRAINTS.audio } });
     }
     const track = stream.getAudioTracks()[0];
     if (!track) throw new Error('getUserMedia returned no audio track');
-    return { stream, track };
+    return { stream, track, exactId };
   }
 
   /** The inputs the browser lists now. Labels are blank until the microphone has been allowed; a browser without `enumerateDevices` lists none. */
@@ -385,7 +392,16 @@ export class WebAudioBackend implements AudioBackend {
       this.inputFellBack = false;
       return Promise.resolve(null);
     }
-    return this.switchInput(ctx, id);
+    if (this.switching) return Promise.reject(new Error('WebAudioBackend: the microphone is already changing'));
+    const switching = this.switchInput(ctx, id);
+    this.switching = switching;
+    this.unlocking = switching;
+    const done = (): void => {
+      if (this.switching === switching) this.switching = null;
+      if (this.unlocking === switching) this.unlocking = null;
+    };
+    switching.then(done, done);
+    return switching;
   }
 
   /**
@@ -407,8 +423,21 @@ export class WebAudioBackend implements AudioBackend {
     this.teardownGraph();
     this.inputId = id;
     this.inputFellBack = false;
+    this.openedId = next.exactId;
+    // A microphone of its own: its label is not "a changed label" of the first one (an 8 or 16 kHz track would read as Bluetooth).
+    this.firstLabel = null;
     this.setStream(next.stream, next.track);
-    const route = await this.completeUnlock(ctx);
+    let route: AudioRouteInfo;
+    try {
+      route = await this.completeUnlock(ctx);
+    } catch (e) {
+      // The old microphone is gone and the new one's graph did not build: nothing is in use now.
+      this.route = null;
+      next.track.stop();
+      this.track = null;
+      this.stream = null;
+      throw Object.assign(new Error(`WebAudioBackend: the microphone stopped while changing it (${e instanceof Error ? e.message : String(e)})`), { name: 'InputLostError' });
+    }
     if (route.routeKey !== before) this.routeCbs.forEach((cb) => cb(route, 'chosen'));
     return route;
   }
@@ -418,7 +447,7 @@ export class WebAudioBackend implements AudioBackend {
   }
 
   inputBusy(): boolean {
-    return this.cap !== null;
+    return this.cap !== null || this.switching !== null;
   }
 
   onInputsChange(cb: () => void): () => void {
@@ -611,7 +640,10 @@ export class WebAudioBackend implements AudioBackend {
 
   private computeRoute(): AudioRouteInfo {
     const ctx = this.ctx as AudioContextLike;
-    const label = this.track?.label ?? '';
+    const rawLabel = this.track?.label ?? '';
+    // Two microphones of one make share a label. One opened by its `deviceId` gets a short mark of that id in the key, so
+    // each has its own calibration; the browser's default keeps the plain key (calibrations stored before the picker still apply).
+    const label = this.openedId !== null ? `${rawLabel}#${fnv1a(this.openedId)}` : rawLabel;
     const settings = this.track?.getSettings() ?? {};
     const norm = normalizeInputLabel(label);
     if (this.firstLabel === null && norm !== '') this.firstLabel = norm;
@@ -620,7 +652,7 @@ export class WebAudioBackend implements AudioBackend {
     const r: AudioRouteInfo = {
       routeKey: routeKeyOf(label, this.outputMode, ctx.sampleRate, this.capabilities.osFamily),
       routeKeyAliases: routeKeyAliasesOf(label, this.outputMode, ctx.sampleRate, this.capabilities.osFamily),
-      inputKind: inputKindOf(label, { trackSampleRate, labelChanged }),
+      inputKind: inputKindOf(rawLabel, { trackSampleRate, labelChanged }),
       outputMode: this.outputMode,
       sampleRate: ctx.sampleRate,
       appliedProcessing: appliedProcessingOf(settings),
@@ -847,6 +879,8 @@ export class WebAudioBackend implements AudioBackend {
   // ---- capture (01 §7.2) -------------------------------------------------------------------------
 
   startCapture(sink: MessagePortLike | ((m: WorkerMessage) => void)): Promise<void> {
+    // A microphone change in flight has torn the graph down: the capture starts on the new one.
+    if (this.switching) return this.switching.then(() => this.startCapture(sink), () => this.startCapture(sink));
     const node = this.requireContext() && (this.node as WorkletNodeLike);
     if (this.cap) this.stopCapture();
     let relay = typeof sink === 'function' || (this.opts.forceRelay ?? false);

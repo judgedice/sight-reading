@@ -145,10 +145,26 @@ describe('the microphone row of the calibration screen', () => {
     expect(micSelect()?.disabled).toBe(false);
   });
 
-  it('is disabled with the same reason when the picker says something else is capturing', async () => {
+  it('while the microphone is changing (or something else captures) the select and Start are disabled, and the line on screen says why', async () => {
     await show(fakePicker({ devices: TWO, busy: true }));
     const sel = micSelect() as HTMLSelectElement;
     expect(sel.disabled).toBe(true);
-    expect(document.getElementById(sel.getAttribute('aria-describedby') ?? 'none')?.textContent).toContain('locked');
+    expect(document.getElementById(sel.getAttribute('aria-describedby') ?? 'none')?.textContent).toBe('The microphone is changing. One moment.');
+    const start = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Start calibration') as HTMLButtonElement;
+    expect(start.getAttribute('aria-disabled')).toBe('true');
+    expect(document.getElementById(start.getAttribute('aria-describedby') ?? 'none')?.textContent).toBe('The microphone is changing. One moment.');
+  });
+
+  it('a change that stopped the microphone says so, in its own words', async () => {
+    const picker = fakePicker({ devices: TWO });
+    await show(picker);
+    picker.failNext = true;
+    picker.failName = 'InputLostError';
+    await act(async () => {
+      (micSelect() as HTMLSelectElement).value = 'b';
+      micSelect()?.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="mic-picker-note"]')?.textContent).toBe('The microphone stopped while it was changing. It opens again when you start.');
   });
 });
