@@ -319,7 +319,7 @@ const SPEC: Readonly<Record<string, string>> = {
   "rank.bar": "{rank} · Rank {n} of {total} · {xp} of {next} XP to {nextRank}",
   "rank.bar.needsLevel": "Reach difficulty {level} on any instrument to unlock",
   "rankup.next": "Next: {rank}, at {xp} XP and difficulty {level} on any instrument.",
-  "level.offer": "You're reading difficulty {level} well. Move up to difficulty {next}?",
+  "level.offer": "You're doing well at difficulty {level}. Move up to difficulty {next}?",
   "level.autoUp": "Moved up to difficulty {level}: {n} tries in a row at {score} or more.",
   "level.down": "Difficulty {level} has been hard lately. A few tries at difficulty {lower} can build the reading back up.",
   "home.levelNoMusic": "No music yet for {instrument} at difficulty {levels}.",

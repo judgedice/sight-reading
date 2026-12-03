@@ -211,7 +211,7 @@ describe('model over fixtures/grade', () => {
     ];
     const cards = levelCards(events, 'flute', cfg);
     expect(cards.map((c) => c.text)).toEqual([
-      "You're reading difficulty 5 well. Move up to difficulty 6?",
+      "You're doing well at difficulty 5. Move up to difficulty 6?",
       'Moved up to difficulty 6: 8 tries in a row at 90 or more.',
       'Difficulty 6 has been hard lately. A few tries at difficulty 5 can build the reading back up.',
     ]);

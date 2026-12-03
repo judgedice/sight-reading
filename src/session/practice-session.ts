@@ -443,6 +443,8 @@ export class PracticeSession implements PracticeSessionInstance {
   private readonly tuning = new Map<string, number>();
   private referenceEndsAt: number | null = null;
   private lastRecord: AttemptRecord | null = null;
+  /** The music the last record was sung from: `current` may already hold the next piece. */
+  private lastRecordPrepared: PreparedExcerpt | null = null;
   private disposed = false;
 
   constructor(deps: PracticeSessionDeps, options: PracticeSessionOptions = {}) {
@@ -1446,7 +1448,7 @@ export class PracticeSession implements PracticeSessionInstance {
    * when the excerpt is withdrawn or no longer prepares the same way (the screen hides Listen then).
    */
   preparedForRecord(record: AttemptRecord): Promise<PreparedExcerpt | null> {
-    if (this.current && this.lastRecord?.id === record.id) return Promise.resolve(this.current.prepared);
+    if (this.lastRecordPrepared && this.lastRecord?.id === record.id) return Promise.resolve(this.lastRecordPrepared);
     const hit = this.recordPrepared.get(record.id);
     if (hit) return hit;
     const p = this.prepareRecord(record).catch(() => null);
@@ -1846,6 +1848,7 @@ export class PracticeSession implements PracticeSessionInstance {
     const record = await this.buildAndStore(c, t, reason, done);
     await this.storeTrace(t, record, done);
     this.lastRecord = record;
+    this.lastRecordPrepared = c.prepared;
     this.setState('results');
     return record;
   }

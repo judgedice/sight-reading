@@ -294,7 +294,7 @@
   "rank.bar.needsLevel": "Reach difficulty {level} on any instrument to unlock",
   "rank.header": "Rank {n} of {total}",
   "rankup.headline": "New rank: {rank}!",
-  "level.offer": "You're reading difficulty {level} well. Move up to difficulty {next}?",
+  "level.offer": "You're doing well at difficulty {level}. Move up to difficulty {next}?",
   "level.autoUp": "Moved up to difficulty {level}: {n} tries in a row at {score} or more.",
   "level.down": "Difficulty {level} has been hard lately. A few tries at difficulty {lower} can build the reading back up.",
   "streak.atRisk": "{n, plural, one {# more try that keeps your score} other {# more tries that keep your score}} today keeps your {days}-day streak.",

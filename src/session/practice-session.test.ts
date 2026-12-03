@@ -982,6 +982,20 @@ describe('Hear it (05 §9, 08 session package)', () => {
     expect(h.session.sounds.getState().playing).toBe('bar');
   }, 30_000);
 
+  it('the last try keeps its own music after another piece is prepared', async () => {
+    const h = await harness();
+    const first = await h.session.prepare(settings({ mode: 'practice', listening: false }));
+    await h.session.ensureAudio();
+    h.session.revealScan();
+    await h.session.startTake();
+    await driveTo(h, 'results', 60);
+    const rec = lastRecord(h);
+    const next = await h.session.prepare(settings({ mode: 'practice', listening: false, level: 4 }));
+    expect(next.measures).not.toEqual(first.measures);
+    const again = await h.session.preparedForRecord(rec);
+    expect(again!.measures).toEqual(first.measures);
+  }, 60_000);
+
   it('Listen for a stored attempt rebuilds its excerpt at the take tempo', async () => {
     const h = await harness();
     const prepared = await h.session.prepare(settings({ mode: 'practice', listening: false }));
