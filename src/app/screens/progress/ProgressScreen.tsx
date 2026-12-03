@@ -32,8 +32,8 @@ function InstrumentCardView({ card }: { card: InstrumentCard }) {
       <div className="prog-instrument-head">
         <h3 className="prog-instrument-name">{card.label}</h3>
         <p className="prog-instrument-level">
-          {copy('progress.instrumentLevel', { level: card.level })}
-          <DifficultyMeter level={card.level} />
+          {card.levelLabel}
+          <DifficultyMeter level={card.level} max={card.levels} />
         </p>
       </div>
       <p id={labelId} className="prog-window-label">
@@ -90,7 +90,7 @@ export function ProgressScreen(_props: ScreenProps) {
 
   const rb = rankBar(cfg, profile);
   const rungs = ladder(cfg, profile);
-  const cards = instrumentCards(cfg, profile);
+  const cards = instrumentCards(cfg, profile, services.scaleLevels);
   const slipsId = slipsInstrument(profile);
   const slipsProgress = slipsId ? profile.instruments[slipsId] : undefined;
   const slips = topSlips(cfg, slipsProgress);

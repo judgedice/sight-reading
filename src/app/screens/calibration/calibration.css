@@ -470,7 +470,7 @@
   font-weight: 600;
 }
 
-/* The two plain rows: where sound comes out and where it comes in (a name, not a choice: nothing applies an input choice). */
+/* The two plain rows: where sound comes out and where it comes in (a select, or one name when there is nothing to choose). */
 .cal-io {
   display: flex;
   flex-direction: column;
@@ -498,16 +498,9 @@
 }
 
 .cal-io-mic {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
   min-block-size: 2.5rem;
-  color: var(--text);
-}
-
-.cal-io-mic span {
   min-inline-size: 0;
-  overflow-wrap: anywhere;
+  color: var(--text);
 }
 
 .cal-stay,

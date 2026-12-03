@@ -65,7 +65,12 @@ export interface TryTrace {
   appVersion: string;
   configVersion: string;
   coreVersion: string;
-  excerpt: { excerptId: string; instrumentId: string; level: number; bpm: number; writtenKey: string; concertKey: string; clef: string };
+  /**
+   * `level` is the level of `config/levels.json` whose rules the try was followed and graded with: the number a replay
+   * resolves tolerances from, the same before and after the player's ladder (PLAN R91). `difficulty` is the player's
+   * difficulty when it is a different number (from difficulty 3 it is one higher); absent on older traces.
+   */
+  excerpt: { excerptId: string; instrumentId: string; level: number; difficulty?: number; bpm: number; writtenKey: string; concertKey: string; clef: string };
   settings: AttemptRecord['settingsResolved'];
   endReason: AttemptRecord['endReason'];
   voidReason: string | null;
@@ -117,6 +122,8 @@ export interface TraceInput {
   worker: WorkerTrace | null;
   events: readonly { at: number; event: FollowerEvent }[];
   ignored: (d: DetectedNote) => boolean;
+  /** The level of `levels.json` whose rules the try used (`rules/rulesLevelOf`); absent: the record's own number. */
+  rulesLevel?: number;
 }
 
 /** Builds a try's trace (no audio unless the worker kept it). */
@@ -141,7 +148,16 @@ export function buildTryTrace(x: TraceInput): TryTrace {
     appVersion: rec.appVersion,
     configVersion: rec.configVersion,
     coreVersion: rec.coreVersion,
-    excerpt: { excerptId: rec.excerptId, instrumentId: rec.instrumentId, level: rec.levelServed, bpm: rec.bpm, writtenKey: JSON.stringify(rec.writtenKey), concertKey: JSON.stringify(rec.concertKey), clef: rec.clef },
+    excerpt: {
+      excerptId: rec.excerptId,
+      instrumentId: rec.instrumentId,
+      level: x.rulesLevel ?? rec.levelServed,
+      ...(x.rulesLevel !== undefined && x.rulesLevel !== rec.levelServed ? { difficulty: rec.levelServed } : {}),
+      bpm: rec.bpm,
+      writtenKey: JSON.stringify(rec.writtenKey),
+      concertKey: JSON.stringify(rec.concertKey),
+      clef: rec.clef,
+    },
     settings: rec.settingsResolved,
     endReason: rec.endReason,
     voidReason: rec.voidReason ?? null,

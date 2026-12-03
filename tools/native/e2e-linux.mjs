@@ -237,6 +237,84 @@ function bind(id, tag) {
   return { id, S, A, inv, pg, wf, btn, shotAs };
 }
 
+// ---- the microphone picker (inside the `timing` scenario, after the first calibration) ---------------------------------------------
+// The fake device lists two microphones with SR_E2E_HOOKS=1. Lists them, chooses the second on the calibration screen, finds timing
+// not calibrated for the new route, calibrates it, chooses the first again and finds its calibration as it was.
+async function micPickerSteps(rtl) {
+  const MIC_LABEL = 'Sound comes in from';
+  const sel = `select[aria-label="${MIC_LABEL}"]`;
+  const home = async () => {
+    await sync(`location.hash = '#/';`);
+    await waitFor(testid('screen-home'), 'Home', 20000);
+    await waitFor(`${testid('timing-ok')} || ${testid('timing-calibrate')}`, 'the timing status on Home', 20000);
+    return sync(`return ${testid('timing-ok')} ? 'calibrated' : ${testid('timing-calibrate')} ? 'not calibrated' : 'none'`);
+  };
+  const calibrateScreen = async () => {
+    await sync(`location.hash = '#/calibrate';`);
+    await waitFor(testid('calibration-card'), 'the calibration screen', 20000);
+  };
+  const choose = async (id) => {
+    await waitFor(`document.querySelector('${sel}')`, 'the microphone select', 20000);
+    return sync(`const s = document.querySelector(arguments[0]); s.value = arguments[1]; s.dispatchEvent(new Event('change', { bubbles: true })); return s.value;`, [sel, id]);
+  };
+
+  const devices = await invoke('audio_input_devices');
+  R.measurements.inputDevices = devices;
+  check(devices.length === 2 && devices.map((d) => d.name).join('|') === 'Fake microphone A|Fake microphone B' && devices[0].isDefault && !devices[1].isDefault && devices[0].id !== devices[1].id, `audio_input_devices lists two named fake microphones, the first the default (${JSON.stringify(devices)})`);
+  const micB = devices[1];
+  const first = (await page(`return (await sr.repos.calibrations.all()).map((c) => ({ routeKey: c.routeKey, stale: !!c.stale, roundTripMs: c.roundTripMs }));`));
+  check(first.length === 1, `one calibration is stored before the switch (${first.length})`);
+  const routeA = first[0].routeKey;
+  check((await home()) === 'calibrated', 'Home: timing calibrated for the first microphone');
+
+  await calibrateScreen();
+  await waitFor(`document.querySelector('${sel}')`, 'the microphone select on the calibration screen', 20000);
+  const opts = await sync(`return [...document.querySelector(arguments[0]).options].map((o) => o.textContent)`, [sel]);
+  check(JSON.stringify(opts) === JSON.stringify(['Your default microphone', 'Fake microphone A', 'Fake microphone B']), `the microphone row is a select of the default and the two names (${JSON.stringify(opts)})`);
+  check(await sync(`return !!document.querySelector('[data-testid="cal-mic"] select[aria-label="${MIC_LABEL}"]')`), 'the select is in the "Sound comes in from" row');
+  await shot('mic-picker-idle');
+
+  // The second microphone: another route, so timing is not calibrated for it.
+  await choose(micB.id);
+  await waitFor(`window.__sr.audio.inputChoice().id === ${JSON.stringify(micB.id)}`, 'the engine to take the second microphone', 15000);
+  const routeB = await page(`return sr.session.routeKey;`);
+  const stored = await page(`return (await sr.kv.get('audioInput')) ?? null;`);
+  check(routeB !== null && routeB !== routeA, `the route key changed with the microphone (${routeA} -> ${routeB})`);
+  check(JSON.stringify(stored) === JSON.stringify({ id: micB.id }), `the choice is kept as an id only (${JSON.stringify(stored)})`);
+  check((await home()) === 'not calibrated', 'Home: timing is not calibrated for the second microphone');
+  const stale = await page(`return (await sr.repos.calibrations.get(arguments[0]))?.stale ?? null;`, [routeA]);
+  check(stale === false, `the first route's calibration was not marked stale by choosing another microphone (${stale})`);
+
+  // Calibrate on it. The picker is locked while it measures, with its reason on screen.
+  await calibrateScreen();
+  await waitFor(`document.querySelector('${sel}')?.value === ${JSON.stringify(micB.id)}`, 'the select to show the second microphone', 20000);
+  await click('Start calibration');
+  await waitFor(`${testid('calibration-card')}?.dataset.step === 'loopback-running'`, 'the second calibration to start', 15000);
+  const locked = await sync(`const s = document.querySelector(arguments[0]); const why = document.getElementById(s?.getAttribute('aria-describedby') ?? ''); return { disabled: !!s?.disabled, why: why?.textContent ?? null };`, [sel]);
+  check(locked.disabled === true && locked.why === 'The output and microphone choices are locked while we measure.', `the microphone select is disabled while measuring, with the reason on screen (${JSON.stringify(locked)})`);
+  await waitFor(`['measured', 'loopback-failed', 'playalong-failed'].includes(${testid('calibration-card')}?.dataset.step)`, 'the second calibration to end', 90000);
+  const step = await sync(`return ${testid('calibration-card')}.dataset.step`);
+  check(step === 'measured', `calibrated on the second microphone (step ${step})`);
+  await shot('mic-picker-calibrated');
+  const both = await page(`return (await sr.repos.calibrations.all()).map((c) => ({ routeKey: c.routeKey, stale: !!c.stale, roundTripMs: c.roundTripMs }));`);
+  const second = both.find((c) => c.routeKey === routeB);
+  check(both.length === 2 && second && Math.abs(second.roundTripMs - loopMs) <= 1.0 && both.find((c) => c.routeKey === routeA) !== undefined, `two calibrations are stored, one per microphone, the new one at ${loopMs} +/- 1 ms (${JSON.stringify(both)})`);
+  await click('Yes, I can hear it').catch(() => undefined);
+  check((await home()) === 'calibrated', 'Home: timing calibrated for the second microphone');
+
+  // Back to the first: its calibration is found as it was.
+  await calibrateScreen();
+  await choose('');
+  await waitFor(`window.__sr.audio.inputChoice().id === null`, 'the engine to go back to the default microphone', 15000);
+  const routeBack = await page(`return sr.session.routeKey;`);
+  check(routeBack === routeA, `the first microphone has its first route key again (${routeBack})`);
+  check((await home()) === 'calibrated', 'Home: timing calibrated again for the first microphone, no new calibration needed');
+  const final = await page(`return { cals: (await sr.repos.calibrations.all()).map((c) => ({ routeKey: c.routeKey, stale: !!c.stale, roundTripMs: c.roundTripMs })), saved: (await sr.kv.get('audioInput')) ?? null };`);
+  check(final.cals.length === 2 && final.cals.every((c) => !c.stale) && final.cals.find((c) => c.routeKey === routeA)?.roundTripMs === first[0].roundTripMs, `the first calibration is untouched and neither is stale (${JSON.stringify(final.cals)})`);
+  check(final.saved === null, 'choosing the default forgets the choice');
+  R.measurements.micPicker = { devices, routeA, routeB, calibrations: final.cals, rtlFirstMs: rtl };
+}
+
 // ---- scenario `data`: export, import, storage, links, keep-awake (the shell's non-audio services) ------------------------
 // Three starts of the app on one profile (the XDG directories of the shell script): onboarding and facts, then a relaunch
 // that must find everything again, exports a backup through the UI, and deletes all data; a last start imports the backup.
@@ -1009,6 +1087,9 @@ try {
   // measurement below is held to 0.3 ms against the true delay.
   check(errs.every((e) => Math.abs(e) <= 1.0), `every stored roundTripMs is ${loopMs} +/- 1.0 ms (errors ${errs.map((e) => e.toFixed(3)).join(', ')})`);
 
+  // The microphone picker: two fake microphones, a route each (the `timing` scenario; the loop delay is the same for both).
+  if (scenario === 'timing') await micPickerSteps(rtl);
+
   if (scenario !== 'main') {
     await finish(null);
     process.exit(R.failures.length > 0 ? 1 : 0);
@@ -1025,12 +1106,15 @@ try {
   check(lbMs.every((v) => Math.abs(v - loopMs) <= 0.3), `measureLoopback is ${loopMs} +/- 0.3 ms`);
 
   // ---- (d) one synthetic try -------------------------------------------------------------------------------------------------
-  // R90: Practice is the unticked "Keep my score" box (onboarding left it ticked: the timing check passed). Difficulty 1 is
-  // scales (R89), which have no cover and no piece, and this try reads a piece with a cover: step the difficulty to 2
-  // (the stepper is free in Practice), then Start, the one button at every difficulty.
+  // R90: Practice is the unticked "Keep my score" box (onboarding left it ticked: the timing check passed). Difficulties 1
+  // and 2 are scales (R89, R91), which have no cover and no piece, and this try reads a piece with a cover: step the
+  // difficulty to 3, the first sight-reading difficulty (the stepper is free in Practice; two presses), then Start, the
+  // one button at every difficulty.
   await sync(`const box = document.querySelector('[data-testid="screen-home"] [data-setup-row="keep"] input[type=checkbox]'); if (box && box.checked) box.click(); return true;`);
   await sleep(200);
   await click('Increase Difficulty', 'the difficulty stepper', { scope: '[data-testid="screen-home"] [data-setup-slot="difficulty"]' });
+  await sleep(200);
+  await click('Increase Difficulty', 'the difficulty stepper again', { scope: '[data-testid="screen-home"] [data-setup-slot="difficulty"]' });
   await sleep(200);
   await shot('home-practice');
   await click('Start', 'Start', { prefix: true });

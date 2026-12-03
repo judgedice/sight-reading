@@ -343,6 +343,22 @@ export interface PlayNotesOptions {
 }
 
 /** Audio backend (01 §5.2). Web: `WebAudioBackend` in `src/platform/web/`. */
+/** One audio input a platform offers (`AudioBackend.listInputs`). */
+export interface AudioInputDevice {
+  /**
+   * What `chooseInput` takes. Web: the browser's `deviceId`, opaque and private to this site (it can change when site
+   * data is cleared). Native: the OS device id, the same string the open route carries as its input id.
+   */
+  id: string;
+  /** The name the system shows. Empty on the web until the microphone has been allowed. Two devices may share one. */
+  label: string;
+  /** The system's default input (native; on the web the device the browser's "default" entry stands for, when it says). */
+  isDefault: boolean;
+}
+
+/** Why a route changed: `chosen` is the player picking another microphone in the app; absent is anything else (a plug, the OS). */
+export type RouteChangeCause = 'chosen';
+
 export interface AudioBackend {
   readonly capabilities: PlatformCapabilities;
   /** Call synchronously from a gesture handler (01 §7.1, 05 W1). */
@@ -374,7 +390,7 @@ export interface AudioBackend {
   stopSounds(): void;
   /** Counts worklet input frames against wall time (01 §7.8). */
   measureClockRate(durSec: number): Promise<{ framesPerSec: number; expected: number }>;
-  onRouteChange(cb: (r: AudioRouteInfo) => void): () => void;
+  onRouteChange(cb: (r: AudioRouteInfo, cause?: RouteChangeCause) => void): () => void;
   onInterruption(cb: (reason: 'interrupted' | 'hidden' | 'track-ended' | 'device-change') => void): () => void;
   close(): Promise<void>;
   /** True when the main-thread relay is in use (AudioEnv.captureRelay). P0b addition. */
@@ -384,6 +400,24 @@ export interface AudioBackend {
    * screen releases the microphone). The next `unlock` opens the microphone again. Optional until every backend has it.
    */
   releaseInput?(): void;
+  /** The audio inputs the platform offers now. Never prompts. Optional until every backend has it. */
+  listInputs?(): Promise<AudioInputDevice[]>;
+  /**
+   * The microphone to open from now on (`null`: the system's default). Remembered for the next `unlock`; with the input
+   * open it is reopened on the chosen device without touching the output, and the new route is reported through
+   * `onRouteChange` with cause `chosen`. Resolves with that route, or `null` when nothing was open to switch. Rejects
+   * while a take or a calibration run is capturing, and when the device does not open (the old one stays).
+   */
+  chooseInput?(id: string | null): Promise<AudioRouteInfo | null>;
+  /**
+   * What the next or last open used: the chosen id (`null`: default), and whether the chosen microphone was not there
+   * and the default opened instead (the player is told; the choice is kept in case the microphone returns).
+   */
+  inputChoice?(): { id: string | null; fellBack: boolean };
+  /** True while a take or a calibration run is capturing: `chooseInput` refuses then. */
+  inputBusy?(): boolean;
+  /** Called when the list of inputs may have changed (the browser's `devicechange`; native: polled). Returns the undo. */
+  onInputsChange?(cb: () => void): () => void;
   /** Settings of the last unlock, for AudioEnv (05 §5.2). P0b addition. */
   audioInfo(): { contextSampleRate: number; contextRecreated: boolean; audioSessionType: string | null; clockRateError: number | null };
 }

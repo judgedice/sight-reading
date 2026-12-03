@@ -5,7 +5,7 @@ import { SettingsScreen } from './SettingsScreen.tsx';
 import type { SettingsServices } from './context.ts';
 
 export { SettingsScreen } from './SettingsScreen.tsx';
-export type { SettingsServices, AboutInfo, InputDevice } from './context.ts';
+export type { SettingsServices, AboutInfo } from './context.ts';
 export { exportBackupText, importBackupText, deleteAllData, backupFileName, importErrorText } from './data-io.ts';
 export { patchSection, normalizeDisplayName, sizeParts, NAME_MAX, DELETE_WORD } from './model.ts';
 

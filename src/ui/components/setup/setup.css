@@ -190,6 +190,15 @@
   font-weight: 600;
 }
 
+/* "1 Simple scales", "3 Sight reading" (PLAN R91): the number with its plain name, above the description. */
+.su-diff-name {
+  margin: var(--space-3) 0 0;
+  color: var(--text);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: 600;
+}
+
 /* Description with the "Few pieces" tag; the switch with "Simpler? Match a note first" across from it. */
 .su-diff-desc {
   margin-top: var(--space-1);

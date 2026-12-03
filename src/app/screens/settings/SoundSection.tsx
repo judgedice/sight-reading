@@ -16,7 +16,8 @@ import { useNavigate } from '../../router.tsx';
 import { patchSection } from './model.ts';
 import { Group, Row, Section } from './Section.tsx';
 import { text } from './text.ts';
-import { useOptionalReadable, useReadable, useSettingsServices, type InputDevice } from './context.ts';
+import { useOptionalReadable, useReadable, useSettingsServices } from './context.ts';
+import { MicPicker, useInputPicker } from '../../input-picker.tsx';
 import { SoundWave } from './SoundWave.tsx';
 
 const SOUNDS: readonly { id: MetronomeSound; label: string; hint: string }[] = [
@@ -47,18 +48,7 @@ export function SoundSection() {
   const view = useSyncExternalStore((l) => (s.sounds ?? idleStore).subscribe(l), () => (s.sounds ?? idleStore).getState());
   const calStatus = useOptionalReadable(s.calibrationStatus);
   const [local, setLocal] = useState<MetronomeSound | null>(null);
-  const [devices, setDevices] = useState<InputDevice[]>([]);
-
-  useEffect(() => {
-    let live = true;
-    s.listInputDevices?.().then(
-      (d) => live && setDevices(d),
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [s]);
+  const mic = useInputPicker(s.inputs);
 
   // Leaving the screen stops a preview that is still sounding.
   useEffect(() => () => s.stopSounds?.(), [s]);
@@ -82,8 +72,6 @@ export function SoundSection() {
     if (started) started.then(done, done);
     else done();
   };
-
-  const inputOptions = [{ value: '', label: text('settings.audio.defaultDevice') }, ...devices.map((d) => ({ value: d.id, label: d.label }))];
 
   return (
     <Section id="audio" title={copy('settings.section.audio')}>
@@ -192,13 +180,8 @@ export function SoundSection() {
             </div>
           </Row>
         ) : null}
-        <Row label={copy('settings.audio.input')}>
-          <Select
-            ariaLabel={copy('settings.audio.input')}
-            options={inputOptions}
-            value={settings.audio.inputDeviceId ?? ''}
-            onChange={(v) => s.settings.set(patchSection(settings, 'audio', { inputDeviceId: v === '' ? null : v }))}
-          />
+        <Row label={copy('settings.audio.input')} below={mic.busy ? <span id="set-input-locked" className="set-hint">{copy('settings.audio.inputLocked')}</span> : null}>
+          <MicPicker view={mic} ariaLabel={copy('settings.audio.input')} disabled={mic.busy} describedBy="set-input-locked" />
         </Row>
         <Row label={copy('settings.audio.output')}>
           <Select

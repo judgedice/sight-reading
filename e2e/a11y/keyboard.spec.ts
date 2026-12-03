@@ -129,8 +129,8 @@ test('radio groups: one Tab stop, arrows, Home and End (onboarding, Practice, se
 
   if (!isPhone(info.project.name)) {
     // Phones show the rows as chips; the groups live in the sheet (below). Desktop shows Key, Time and Length inline once
-    // "More options" is open above difficulty 1 (which is scales and has none, R89); Mode is the Keep my score box now.
-    await setDifficulty(page, 2);
+    // "More options" is open from difficulty 3 (1 and 2 are scales and have none, R89 and R91); Mode is the Keep my score box now.
+    await setDifficulty(page, 3);
     await page.getByTestId('more-options').click();
     await expectRadioGroups(page, 'Practice', 3);
   }
@@ -145,8 +145,8 @@ test('radio groups: one Tab stop, arrows, Home and End (onboarding, Practice, se
 test('radio groups in the phone setup sheet', async ({ page }, info) => {
   test.skip(!isPhone(info.project.name), 'the sheet is the phone layout');
   await onboardWithVisits(page, async () => undefined);
-  // Difficulty 1 is scales (R89): Key, Time signature and Length are chips from difficulty 2, behind "More options".
-  await setDifficulty(page, 2);
+  // Difficulties 1 and 2 are scales (R89, R91): Key, Time signature and Length are chips from difficulty 3, behind "More options".
+  await setDifficulty(page, 3);
   await page.getByTestId('more-options').click();
   for (const row of [/^Key:/, /^Time signature:/, /^Length:/]) {
     await page.getByRole('button', { name: row }).click();
@@ -192,10 +192,10 @@ test('the instrument dialog and the phone setup sheet move focus in and give it 
 
   // The setup sheet, from each chip: focus lands on the chosen row's control, and Escape returns it to the chip.
   // Difficulty 1 is scales (R89): its Home has the Difficulty chip only. Key, Time signature and Length are chips at
-  // difficulty 2 and above, behind "More options".
+  // difficulty 3 and above, behind "More options" (2 is harder scales, R91).
   for (const [name, row] of [[/^Key:/, 'key'], [/^Time signature:/, 'time'], [/^Difficulty:/, 'difficulty'], [/^Length:/, 'length']] as const) {
     if (row === 'key') {
-      await setDifficulty(page, 2);
+      await setDifficulty(page, 3);
       await page.getByTestId('more-options').click();
     }
     const chip = page.getByRole('button', { name });
@@ -230,8 +230,8 @@ type Sr = { __sr: { session: { current: { settings: Record<string, unknown> } | 
 
 test('the listen confirm focuses Keep my score and gives focus back to Listen first', async ({ page }) => {
   await onboardWithVisits(page, async () => undefined);
-  // Difficulty 1 is scales (R89), which have no cover: step up to a piece first.
-  await setDifficulty(page, 2);
+  // Difficulties 1 and 2 are scales (R89, R91), which have no cover: step up to a piece first.
+  await setDifficulty(page, 3);
   await page.getByRole('button', { name: /^Start$/ }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => page.evaluate(() => (window as unknown as Sr).__sr.session.current !== null), { timeout: 30_000 }).toBe(true);

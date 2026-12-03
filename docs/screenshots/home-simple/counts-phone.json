@@ -1,11 +1,38 @@
 {
   "difficulty-1-not-calibrated-phone": {
-    "total": 7,
+    "total": 8,
     "controls": [
       "",
       "Calibrate timing",
       "Change instrument",
-      "Difficulty: 1. Change",
+      "Difficulty: 1 Simple scales. Change",
+      "Skip scales",
+      "Start",
+      "Match a note",
+      "Sing a scale"
+    ]
+  },
+  "difficulty-2-after-skip-scales-phone": {
+    "total": 8,
+    "controls": [
+      "",
+      "Calibrate timing",
+      "Change instrument",
+      "Difficulty: 2 Harder scales. Change",
+      "Skip scales",
+      "Start",
+      "Match a note",
+      "Sing a scale"
+    ]
+  },
+  "difficulty-3-after-skip-scales-phone": {
+    "total": 8,
+    "controls": [
+      "",
+      "Calibrate timing",
+      "Change instrument",
+      "Difficulty: 3 Sight reading. Change",
+      "More optionsKey Any · Time signature Any",
       "Start",
       "Match a note",
       "Sing a scale"
@@ -17,7 +44,7 @@
       "",
       "Calibrate timing",
       "Change instrument",
-      "Difficulty: 3. Change",
+      "Difficulty: 3 Sight reading. Change",
       "More optionsKey Any · Time signature Any",
       "Start",
       "Match a note",
@@ -29,19 +56,32 @@
     "controls": [
       "",
       "Change instrument",
-      "Difficulty: 3. Change",
+      "Difficulty: 3 Sight reading. Change",
       "More optionsKey Any · Time signature Any",
       "Start",
       "Match a note",
       "Sing a scale"
     ]
   },
-  "difficulty-1-calibrated-phone": {
-    "total": 6,
+  "difficulty-2-calibrated-phone": {
+    "total": 7,
     "controls": [
       "",
       "Change instrument",
-      "Difficulty: 1. Change",
+      "Difficulty: 2 Harder scales. Change",
+      "Skip scales",
+      "Start",
+      "Match a note",
+      "Sing a scale"
+    ]
+  },
+  "difficulty-1-calibrated-phone": {
+    "total": 7,
+    "controls": [
+      "",
+      "Change instrument",
+      "Difficulty: 1 Simple scales. Change",
+      "Skip scales",
       "Start",
       "Match a note",
       "Sing a scale"

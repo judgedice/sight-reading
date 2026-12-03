@@ -5,7 +5,7 @@
 import type { AttemptRecord, AttemptSummary, ScaleRef, ScaleSet, ScalesConfig, SpelledPitch } from '../../../core/types.ts';
 import { scaleKey, scalePitches, scaleRefOf } from '../../../session/index.ts';
 import { copy, isCopyKey } from '../../../ui/copy/copy.ts';
-import { keyName } from '../setup/key-names.ts';
+import { keyName, tonicName } from '../setup/key-names.ts';
 
 const SIGN: Readonly<Record<number, string>> = { [-2]: '𝄫', [-1]: '♭', 0: '', 1: '♯', 2: '𝄪' };
 const NATURAL: Readonly<Record<SpelledPitch['step'], number>> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -14,13 +14,16 @@ const NATURAL: Readonly<Record<SpelledPitch['step'], number>> = { C: 0, D: 2, E:
 export const noteName = (p: SpelledPitch): string => `${p.step}${SIGN[p.alter] ?? ''}${p.octave}`;
 const midiOf = (p: SpelledPitch): number => 12 * (p.octave + 1) + NATURAL[p.step] + p.alter;
 
-/** "Five-note scale in C major", "B♭ major scale", "A minor scale (natural)", "C major arpeggio". */
+/** "Five-note scale in C major", "B♭ major scale", "A minor scale (natural)", "C major arpeggio", "Blues scale in A". */
 export function scaleTitle(ref: Pick<ScaleRef, 'pattern' | 'tonic' | 'mode'>): string {
-  const key = keyName(scaleKey(ref));
+  const k = scaleKey(ref);
+  const key = keyName(k);
+  // A scale that is not simply major or minor is named by its tonic (PLAN R91): "Blues scale in A", "Dorian scale in D".
+  const vars = { key, tonic: tonicName(k) };
   const byMode = `scales.title.${ref.pattern}.${ref.mode}`;
   const byPattern = `scales.title.${ref.pattern}`;
-  if (isCopyKey(byMode)) return copy(byMode, { key });
-  if (isCopyKey(byPattern)) return copy(byPattern, { key });
+  if (isCopyKey(byMode)) return copy(byMode, vars);
+  if (isCopyKey(byPattern)) return copy(byPattern, vars);
   return copy('scales.scan.chip', { title: key });
 }
 
@@ -31,7 +34,7 @@ export function patternLine(pattern: string): string | null {
 }
 
 /** The lowest and highest notes, by name. */
-export function scaleSpan(ref: Pick<ScaleRef, 'tonic' | 'mode' | 'degrees'>): { low: string; high: string } {
+export function scaleSpan(ref: Pick<ScaleRef, 'tonic' | 'mode' | 'degrees' | 'alters'>): { low: string; high: string } {
   const pitches = scalePitches(ref);
   let lo = pitches[0] as SpelledPitch;
   let hi = lo;

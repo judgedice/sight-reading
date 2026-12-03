@@ -206,6 +206,8 @@ function Onboarding({ services }: { services: OnboardingServices }) {
           instrument={selected}
           served={served}
           saving={saving}
+          scale={services.startsWithScale?.(selected.id) ?? false}
+          levelCount={services.levelCount}
           onChangeInstrument={() => dispatch({ type: 'goto-step', step: 'instrument' })}
           onRunTiming={() => dispatch({ type: 'goto-timing' })}
           onBack={goBack}

@@ -67,8 +67,6 @@ export interface NativeBoot {
   calibration: NativeCalibration | null;
   /** The session's capture channel: blocks go from the main thread straight to the DSP worker. */
   createCaptureChannel: () => { port1: MessagePortLike; port2: unknown };
-  /** The engine opens the OS default input; there is no device list to offer. */
-  inputDevices(): Promise<{ id: string; label: string }[]>;
   /**
    * End-to-end hooks (the fake device started with `SR_E2E_HOOKS=1`): `enabled` lets the composition root expose its test
    * handles, `seed` fixes the session's excerpt choice. Off (and `seed` null) in every other run, and on any failure.
@@ -100,7 +98,6 @@ export function bootNative(o: NativeBootOptions): NativeBoot {
       const c = new MessageChannel();
       return { port1: c.port1 as unknown as MessagePortLike, port2: c.port2 };
     },
-    inputDevices: async () => [],
     debugHooks: () => ipc.debugHooks().catch((): DebugHooks => ({ enabled: false, seed: null })),
   };
 }

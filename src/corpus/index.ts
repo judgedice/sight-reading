@@ -28,6 +28,10 @@ export {
   scaleRange,
   scaleRefOf,
   scaleRhythm,
+  scaleLevels,
   scaleSetFor,
+  scaleSetLevel,
+  scaleSetOf,
+  scaleSetsFor,
   ScalesConfigError,
 } from './scales/index.ts';

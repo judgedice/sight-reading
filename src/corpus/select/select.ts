@@ -4,7 +4,9 @@
  * Steps, in order:
  * 1. Resolve the level (random: uniform over the served levels from the player's level − 2 to the player's level,
  *    R22 "at or below the player's"). Key, meter, tempo and length stay open until an excerpt is chosen, so a random
- *    setting never produces an empty pool that another value would fill.
+ *    setting never produces an empty pool that another value would fill. On the player's ladder (PLAN R91) the level
+ *    asked for is a difficulty; the manifest stays tagged with the levels of `levels.json`, so the pools below are
+ *    built for the level whose rules the difficulty uses. Difficulties 2 and 3 therefore draw the same pieces.
  * 2. Build the candidate pool from the manifest: intrinsic level L, L − 1 and stretch (exactly one feature at L + 1);
  *    filters of 03 §7.2 and 02 §2.6; range fit (03 §7.3) per allowed written key; tempo clipping (03 §7.5 rule 5).
  *    Each fitting written key is checked against the spelling rule (03 §7.5 rule 3) from the manifest's `spelling`
@@ -50,8 +52,6 @@ import {
 } from './levels.ts';
 import { bpmPlayable, clippedTempo, type TempoFacts } from './tempo.ts';
 
-/** Levels 1..10 (02 §2.3). */
-const MAX_LEVEL = 10;
 /** Random level draws from the player's level down by this many levels (R22: at or below the player's). */
 const RANDOM_LEVEL_SPAN = 2;
 /** `leapy` excludes winds and brass up to this level (03 §7.2). */
@@ -107,7 +107,13 @@ interface Candidate {
 /** A request with the level resolved and every other random field left open (null). */
 interface Request {
   inst: Instrument;
+  /** The difficulty asked for: what the try is served, graded and credited at. */
   level: number;
+  /**
+   * The level of `levels.json` whose rules the difficulty uses (`LevelDef.rulesLevel`, PLAN R91; the level itself off
+   * the ladder). The manifest is tagged in that numbering, so pool membership and the level limits of 03 §7.2 read it.
+   */
+  rules: number;
   def: LevelDef;
   meter: string | null;
   /** With time set to Any: the meters the setup screen shows, the only ones drawn from (05 section 5.5). */
@@ -139,8 +145,8 @@ export function poolOf(entry: ManifestEntry, level: number): PoolId | null {
 function flagAllowed(entry: ManifestEntry, req: Request): boolean {
   for (const f of entry.flags) {
     if (f === 'noBreath' && needsBreath(req.inst)) return false;
-    if (f === 'leapy' && isWindOrBrass(req.inst) && req.level <= LEAPY_MAX_LEVEL) return false;
-    if (f === 'bass-line' && (req.inst.clefs[0]?.clef !== 'bass' || req.level > BASS_LINE_MAX_LEVEL)) return false;
+    if (f === 'leapy' && isWindOrBrass(req.inst) && req.rules <= LEAPY_MAX_LEVEL) return false;
+    if (f === 'bass-line' && (req.inst.clefs[0]?.clef !== 'bass' || req.rules > BASS_LINE_MAX_LEVEL)) return false;
   }
   return true;
 }
@@ -265,7 +271,7 @@ function buildPool(m: CorpusManifest, req: Request, h: SelectionHistory, cfg: Co
   if (req.writtenKey !== null && !keyAllowed(req.def, req.writtenKey)) return { byPool, unseenAtLevel };
   for (const entry of m.entries) {
     if (withdrawn.has(entry.id) || opts.excludeIds?.has(entry.id)) continue;
-    const pool = poolOf(entry, req.level);
+    const pool = poolOf(entry, req.rules);
     if (!pool) continue;
     const c = buildCandidate(entry, pool, req, h, cfg, blocked);
     if (!c) continue;
@@ -306,12 +312,12 @@ function weightedIndex<T>(items: readonly T[], weight: (t: T) => number, rng: Rn
 
 const POOLS: readonly PoolId[] = ['level', 'below', 'stretch'];
 
-function resolveLevel(s: PracticeSettings, h: SelectionHistory, m: CorpusManifest, rng: Rng): number {
+function resolveLevel(s: PracticeSettings, h: SelectionHistory, m: CorpusManifest, cfg: Configs, rng: Rng): number {
   if (s.level !== 'random') return s.level;
-  const top = Math.min(MAX_LEVEL, Math.max(1, h.playerLevel));
+  const top = Math.min(cfg.levels.levels.length, Math.max(1, h.playerLevel));
   const range: number[] = [];
   for (let l = Math.max(1, top - RANDOM_LEVEL_SPAN); l <= top; l++) range.push(l);
-  const served = range.filter((l) => m.stats.servedLevels.includes(l));
+  const served = range.filter((l) => m.stats.servedLevels.includes(cfg.levelByNumber[l]?.rulesLevel ?? l));
   const from = served.length > 0 ? served : range;
   return from[rng.int(0, from.length)]!;
 }
@@ -321,10 +327,12 @@ function nearestBars(n: number): 8 | 10 | 12 {
 }
 
 function makeRequest(s: PracticeSettings, level: number, cfg: Configs, anyMeters: ReadonlySet<string> | null = null): Request {
+  const def = levelDef(cfg, level);
   return {
     inst: getInstrument(cfg, s.instrumentId),
     level,
-    def: levelDef(cfg, level),
+    rules: def.rulesLevel ?? def.level,
+    def,
     meter: s.meter === 'random' ? null : s.meter,
     anyMeters: s.meter === 'random' ? anyMeters : null,
     writtenKey: s.writtenKey === 'random' ? null : s.writtenKey,
@@ -375,7 +383,7 @@ export function selectExcerptWith(
 ): SelectExcerptResult {
   const seed = s.seed ?? rng.int(0, 0x7fffffff);
   const r = createRng(seed);
-  const level = resolveLevel(s, h, m, r);
+  const level = resolveLevel(s, h, m, cfg, r);
   const req = makeRequest(s, level, cfg, shownMetersFor(m, s.instrumentId, level, cfg, opts));
   const pool = buildPool(m, req, h, cfg, opts);
   const empty = (): SelectExcerptResult => ({

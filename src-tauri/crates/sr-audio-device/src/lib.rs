@@ -19,6 +19,7 @@ use sr_audio_core::latency::{LatencyParts, LatencyReport, Platform, RouteTrustFa
 use sr_audio_core::Engine;
 
 pub mod cpal_io;
+pub use cpal_io::list_input_devices;
 pub mod host_clock;
 pub mod latency_linux;
 pub mod latency_macos;
@@ -44,11 +45,27 @@ pub struct OpenConfig {
     pub input: bool,
     /// Output device by id or name; `None` = the system default.
     pub output_device: Option<String>,
+    /// Input device by id (as [`InputDeviceInfo::id`] lists it) or by name; `None` = the system default. An id is
+    /// tried before a name, and a name shared by two devices takes the first one listed, so callers that list the
+    /// devices pass the id. Remembered for `set_input(true)` when `input` is false.
+    pub input_device: Option<String>,
+}
+
+/// One audio input the host offers, as [`list_input_devices`] and the fake device list it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InputDeviceInfo {
+    /// Stable id of the device: the same string the route facts carry as `input_uid` while it is open, so a
+    /// caller can compare the two. May be shared by nothing else on the host.
+    pub id: String,
+    /// The name the OS shows, for people. Two devices may share one.
+    pub name: String,
+    /// The host's default input device.
+    pub is_default: bool,
 }
 
 impl Default for OpenConfig {
     fn default() -> Self {
-        OpenConfig { preferred_rate: 48_000, buffer_frames: None, input: false, output_device: None }
+        OpenConfig { preferred_rate: 48_000, buffer_frames: None, input: false, output_device: None, input_device: None }
     }
 }
 
@@ -167,6 +184,8 @@ pub enum DeviceError {
     PermissionDenied,
     /// An input stream was requested and the host has no input device.
     NoInputDevice,
+    /// The named input device is not on the host (unplugged, or the id belongs to another machine).
+    InputNotFound(String),
     /// The device offers no sample format or layout the engine can drive.
     Unsupported(String),
     /// The backend refused (message from the backend).
@@ -181,6 +200,7 @@ impl fmt::Display for DeviceError {
             DeviceError::NoOutputDevice => f.write_str("no audio output device found"),
             DeviceError::PermissionDenied => f.write_str("microphone access was denied by the system"),
             DeviceError::NoInputDevice => f.write_str("no audio input device found"),
+            DeviceError::InputNotFound(n) => write!(f, "audio input device not found: {n}"),
             DeviceError::DeviceNotFound(n) => write!(f, "audio output device not found: {n}"),
             DeviceError::Unsupported(m) => write!(f, "audio device not supported: {m}"),
             DeviceError::Backend(m) => write!(f, "audio backend error: {m}"),
@@ -207,6 +227,14 @@ pub trait DeviceIo: Send {
     fn set_input(&mut self, enabled: bool) -> Result<OpenInfo, DeviceError> {
         let _ = enabled;
         Err(DeviceError::Unsupported("this device has no switchable input".into()))
+    }
+    /// Chooses the input device (`None` = the system default) for the input stream. With the input stream open it
+    /// is closed and opened again on the new device (the output keeps running); with it closed the choice is
+    /// remembered for the next `set_input(true)`. A device that cannot be found or opened leaves the old choice
+    /// and the old stream in place and returns the error. Returns the facts of the route as they are afterwards.
+    fn set_input_device(&mut self, device: Option<String>) -> Result<OpenInfo, DeviceError> {
+        let _ = device;
+        Err(DeviceError::Unsupported("this device has no switchable input device".into()))
     }
     /// Reads the route again after a device change (the output device behind a stream that follows the system
     /// default may be another one now) and returns the facts as they are; `None` when the device has nothing to

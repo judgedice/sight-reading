@@ -104,18 +104,19 @@ describe('settings read (round 2 defaults)', () => {
 });
 
 describe('migrations', () => {
-  it('upgrades the committed v0 fixture to a valid v1 file', () => {
+  it('upgrades the committed v0 fixture to a valid file of the current version', () => {
     const f = parseExportFile(structuredClone(v0));
-    expect(f.version).toBe(1);
+    // Was 1; the ladder (PLAN R91) made the export version 2. `ladder-migration.test.ts` covers what that step moves.
+    expect(f.version).toBe(2);
     expect(f.kv).toEqual({});
     expect(f.settings.shown).toEqual({ installCoach: false, autoLockHint: false });
     expect(f.attempts.every((a) => a.countsAsSkip === false)).toBe(true);
     expect(f.attempts).toHaveLength(2);
   });
   it('rejects a newer version with its own code', () => {
-    expect(() => parseExportFile({ ...structuredClone(v0), version: 2 })).toThrow(StoreImportError);
+    expect(() => parseExportFile({ ...structuredClone(v0), version: 3 })).toThrow(StoreImportError);
     try {
-      parseExportFile({ ...structuredClone(v0), version: 2 });
+      parseExportFile({ ...structuredClone(v0), version: 3 });
     } catch (e) {
       expect((e as StoreImportError).code).toBe('newer-version');
     }

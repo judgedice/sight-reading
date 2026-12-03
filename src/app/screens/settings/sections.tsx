@@ -120,7 +120,8 @@ export function DisplaySection() {
         <SegmentedControl<'from4' | 'always' | 'never'>
           ariaLabel={copy('settings.display.ghostsLive')}
           options={[
-            { value: 'from4', label: copy('settings.display.ghostsLive.from4') },
+            // The first difficulty above the calm ones (R61; `grading.ui.calmLiveUpTo`, on the ladder of PLAN R91).
+            { value: 'from4', label: copy('settings.display.ghostsLive.from4', { level: s.configs.grading.ui.calmLiveUpTo + 1 }) },
             { value: 'always', label: copy('settings.display.ghostsLive.always') },
             { value: 'never', label: copy('settings.display.ghostsLive.never') },
           ]}

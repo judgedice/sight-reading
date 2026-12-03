@@ -123,15 +123,37 @@ export interface DebugHooks {
   seed: number | null;
 }
 
+/** One entry of `audio_input_devices`. */
+export interface InputDevice {
+  /** What `audio_open({ inputDevice })` and `audio_set_input_device` take; equals `route.inputUid` while the device is open. */
+  id: string;
+  /** The name the system shows. Two devices may share one: tell them apart by `id`. */
+  name: string;
+  isDefault: boolean;
+}
+
 export type PermissionState = 'granted' | 'denied' | 'prompt' | 'unknown';
 
 /** Every engine command. Methods reject with an `Error` carrying the engine's message. */
 export interface NativeIpc {
-  open(a: { input: boolean; outputMode: OutputMode; onEvent: (e: AudioEvent) => void }): Promise<OpenInfo>;
+  /**
+   * `inputDevice`: the input to open (an id of `inputDevices`); absent or null is the system default. A device that is
+   * not there rejects with "audio input device not found" and nothing stays open.
+   */
+  open(a: { input: boolean; outputMode: OutputMode; onEvent: (e: AudioEvent) => void; inputDevice?: string | null }): Promise<OpenInfo>;
   close(): Promise<void>;
   releaseInput(): Promise<void>;
   /** Closes or reopens the input stream; the output keeps playing and engine time continues. Refused while a capture or a loopback measurement runs. */
   setInput(a: { enabled: boolean }): Promise<OpenInfo>;
+  /** The input devices the system lists, without opening any. Needs no open engine. */
+  inputDevices(): Promise<InputDevice[]>;
+  /**
+   * The input opens on this device from now on (null: the system default). With the input open it is closed and
+   * opened again on the new device while the output keeps playing; with it closed the choice waits for `setInput`.
+   * Refused while a capture or a loopback measurement runs, and when the device is not there or does not open (the
+   * old choice stays). Resolves with the route as it is afterwards.
+   */
+  setInputDevice(a: { device: string | null }): Promise<OpenInfo>;
   permission(a: { request: boolean }): Promise<PermissionState>;
   clockSync(): Promise<{ engineSec: number; hostMs: number }>;
   clockCheck(a: { durSec: number }): Promise<ClockCheckReply>;
@@ -170,9 +192,9 @@ async function call<T>(cmd: string, args?: Parameters<typeof invoke>[1]): Promis
 
 /** The Tauri implementation. A channel is registered with the webview's callback table by its constructor and lives until the engine drops it. */
 export class TauriNativeIpc implements NativeIpc {
-  open(a: { input: boolean; outputMode: OutputMode; onEvent: (e: AudioEvent) => void }): Promise<OpenInfo> {
+  open(a: { input: boolean; outputMode: OutputMode; onEvent: (e: AudioEvent) => void; inputDevice?: string | null }): Promise<OpenInfo> {
     const events = new Channel<AudioEvent>(a.onEvent);
-    return call<OpenInfo>('audio_open', { input: a.input, outputMode: a.outputMode, events });
+    return call<OpenInfo>('audio_open', { input: a.input, outputMode: a.outputMode, events, inputDevice: a.inputDevice ?? null });
   }
 
   async close(): Promise<void> {
@@ -185,6 +207,14 @@ export class TauriNativeIpc implements NativeIpc {
 
   setInput(a: { enabled: boolean }): Promise<OpenInfo> {
     return call<OpenInfo>('audio_set_input', { enabled: a.enabled });
+  }
+
+  inputDevices(): Promise<InputDevice[]> {
+    return call<InputDevice[]>('audio_input_devices');
+  }
+
+  setInputDevice(a: { device: string | null }): Promise<OpenInfo> {
+    return call<OpenInfo>('audio_set_input_device', { device: a.device });
   }
 
   permission(a: { request: boolean }): Promise<PermissionState> {

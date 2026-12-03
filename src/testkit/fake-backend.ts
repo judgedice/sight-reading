@@ -13,6 +13,7 @@
  */
 import type {
   AudioBackend,
+  AudioInputDevice,
   AudioRouteInfo,
   CaptureBlock,
   ClickSpec,
@@ -23,6 +24,7 @@ import type {
   PlatformCapabilities,
   PlayNote,
   PlayNotesOptions,
+  RouteChangeCause,
   SoundSetId,
   TakeSchedule,
   WorkerMessage,
@@ -50,6 +52,11 @@ export interface FakeBackendOptions {
   t0AfterCaptureSec?: number;
   capabilities?: Partial<PlatformCapabilities>;
   route?: Partial<AudioRouteInfo>;
+  /**
+   * The microphones `listInputs` lists. With some, the route key follows the chosen one (`<key>:<id>`; the default has the
+   * plain key), as a real route key follows its microphone, and `chooseInput` works like the real backends'.
+   */
+  inputs?: AudioInputDevice[];
   /**
    * Room bleed of the app's own playback: scheduled and calibration clicks, and with `toneGainDb` the `playTone`
    * tones (the voice starting-pitch reference), arrive in the capture `rtlSec` after their scheduled time. Tones are
@@ -136,7 +143,7 @@ export class FakeAudioBackend implements AudioBackend {
   private route: AudioRouteInfo;
   private sink: ((m: WorkerMessage) => void) | MessagePortLike | null = null;
   private events: ScriptedEvent[] = [];
-  private routeCbs = new Set<(r: AudioRouteInfo) => void>();
+  private routeCbs = new Set<(r: AudioRouteInfo, cause?: RouteChangeCause) => void>();
   private interruptCbs = new Set<(r: InterruptionReason) => void>();
   private clickBuffers: { startFrame: number; samples: Float32Array }[] = [];
   private pendingClicks: { t: number; accent: boolean; timbre: ClickTimbre }[] = [];
@@ -210,6 +217,12 @@ export class FakeAudioBackend implements AudioBackend {
     this.addEvent(atClock, () => this.interruptCbs.forEach((cb) => cb(reason)));
   }
 
+  /** The player picks another microphone in the app: the route changes now, with the cause `chosen`. */
+  chooseRoute(patch: Partial<AudioRouteInfo>): void {
+    this.route = { ...this.route, ...patch };
+    this.routeCbs.forEach((cb) => cb(this.route, 'chosen'));
+  }
+
   /** Script a route change at a clock time. */
   scriptRouteChange(atClock: number, patch: Partial<AudioRouteInfo>): void {
     this.addEvent(atClock, () => {
@@ -256,7 +269,54 @@ export class FakeAudioBackend implements AudioBackend {
   async unlock(): Promise<AudioRouteInfo> {
     this.log.unlocks++;
     this.call('unlock');
+    this.unlocked = true;
+    this.route = this.routeFor(this.inputId);
     return this.route;
+  }
+
+  // ---- the microphone picker (with `opts.inputs`) ----------------------------------------------------------
+  private unlocked = false;
+  private inputId: string | null = null;
+  private inputCbs = new Set<() => void>();
+  private baseKey = '';
+
+  private routeFor(id: string | null): AudioRouteInfo {
+    if (!this.opts.inputs) return this.route;
+    this.baseKey ||= this.route.routeKey;
+    return { ...this.route, routeKey: id === null ? this.baseKey : `${this.baseKey}:${id}` };
+  }
+
+  /** Plug or unplug microphones: what `listInputs` lists from now on, and the page is told. */
+  setInputs(list: AudioInputDevice[]): void {
+    this.opts.inputs = list;
+    this.inputCbs.forEach((cb) => cb());
+  }
+
+  async listInputs(): Promise<AudioInputDevice[]> {
+    return (this.opts.inputs ?? []).map((d) => ({ ...d }));
+  }
+
+  async chooseInput(id: string | null): Promise<AudioRouteInfo | null> {
+    if (this.capturing) throw new Error('FakeAudioBackend: the microphone cannot change while capturing');
+    if (id !== null && !(this.opts.inputs ?? []).some((d) => d.id === id)) throw new Error(`FakeAudioBackend: no microphone ${id}`);
+    this.inputId = id;
+    if (!this.unlocked) return null;
+    this.route = this.routeFor(id);
+    this.routeCbs.forEach((cb) => cb(this.route, 'chosen'));
+    return this.route;
+  }
+
+  inputChoice(): { id: string | null; fellBack: boolean } {
+    return { id: this.inputId, fellBack: false };
+  }
+
+  inputBusy(): boolean {
+    return this.capturing;
+  }
+
+  onInputsChange(cb: () => void): () => void {
+    this.inputCbs.add(cb);
+    return () => void this.inputCbs.delete(cb);
   }
 
   async permissionState(): Promise<'granted' | 'denied' | 'prompt' | 'unknown'> {
@@ -388,7 +448,7 @@ export class FakeAudioBackend implements AudioBackend {
     return { framesPerSec: this.sampleRate * (1 + (this.opts.clockRateError ?? 0)), expected: this.sampleRate };
   }
 
-  onRouteChange(cb: (r: AudioRouteInfo) => void): () => void {
+  onRouteChange(cb: (r: AudioRouteInfo, cause?: RouteChangeCause) => void): () => void {
     this.routeCbs.add(cb);
     return () => void this.routeCbs.delete(cb);
   }
@@ -400,6 +460,7 @@ export class FakeAudioBackend implements AudioBackend {
 
   async close(): Promise<void> {
     this.log.closed = true;
+    this.unlocked = false;
     this.stopCapture();
   }
 

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useReducer, useRef, useState, type React
 import { Banner, Card } from '../../../ui/components/containers/index.ts';
 import { Button, Select } from '../../../ui/components/form/index.ts';
 import { Glyph } from '../../../ui/primitives/index.ts';
+import { MicPicker, useInputPicker } from '../../input-picker.tsx';
 import { text, type TextKey } from '../states/text.ts';
 import {
   calReducer,
@@ -72,7 +73,7 @@ export function shownWarnings(warnings: readonly CalWarning[]): { id: CalWarning
   return out;
 }
 
-/** The "The output choice is locked while we measure." line, named by the output select while it is disabled. */
+/** The "locked while we measure" line, named by the output and microphone selects while they are disabled. */
 const LOCKED_ID = 'cal-devices-locked';
 
 const OUTPUT_OPTIONS: readonly { value: OutputMode; key: TextKey }[] = [
@@ -346,28 +347,15 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
   const titleId = useId();
   const [state, dispatch] = useReducer(calReducer, undefined, initialCalState);
   const [prefs, setPrefsState] = useState<AudioPrefs>(() => services.prefs());
-  const [micName, setMicName] = useState<string | null>(null);
+  const mic = useInputPicker(services.inputs);
   const alive = useRef(true);
   const cardRef = useRef<HTMLElement | null>(null);
-  const [hearing, setHearing] = useState(false);
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
-      services.stopSounds?.();
     };
   }, [services]);
-  /** The microphone's name, when the platform reports one. Asked again once the microphone is allowed (Start). */
-  const readMic = useCallback((): void => {
-    void services.inputName?.().then(
-      (n) => alive.current && setMicName(n),
-      () => undefined,
-    );
-  }, [services]);
-  useEffect(() => {
-    readMic();
-  }, [readMic]);
-
   // The step playing now stays in view: on a small window the list sits below the first screen's text (and the setup's footer).
   const playing = state.step === 'loopback-running' || state.step === 'playalong-running' ? state.stage : null;
   useEffect(() => {
@@ -404,7 +392,6 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
       void (async () => {
         try {
           const route = await unlocked;
-          readMic();
           if (k === 'loopback') {
             const outcome = await services.runLoopback({ ...progress, onClick: (index, heard) => alive.current && dispatch({ type: 'click', index, heard }) });
             if (outcome.accepted && outcome.calibration) await services.save(outcome.calibration);
@@ -421,30 +408,16 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
         }
       })();
     },
-    [services, prefs.outputMode, caps, readMic],
+    [services, prefs.outputMode, caps],
   );
 
-  const start = (): void => {
-    run(method);
-    services.stopSounds?.();
-    setHearing(false);
-  };
-  const hear = (): void => {
-    if (!services.hearClick) return;
-    setHearing(true);
-    void services.hearClick().then(
-      () => alive.current && setHearing(false),
-      () => alive.current && setHearing(false),
-    );
-  };
+  const start = (): void => run(method);
   const ios = isIos(caps);
   const showMeasured = state.step === 'measured' || state.step === 'finished';
   const canFinish = state.step === 'finished' || (state.step === 'measured' && (state.method === 'play-along' || state.audibility === 'not-really'));
   const outputOptions = OUTPUT_OPTIONS.map((o) => ({ value: o.value, label: text(o.key) }));
 
-  // The click preview is only offered beside the question it helps to answer (never on the first screen or while measuring).
   const asking = state.step === 'measured' && state.method === 'loopback' && state.audibility === 'unanswered';
-  const mayHear = services.hearClick !== undefined && asking;
   const showSkip = allowSkip && !mandatory && !running && state.step !== 'finished';
   const failed = state.step === 'loopback-failed' || state.step === 'playalong-failed';
   // The one polite live region: the step line, which changes only when a step starts (never per click).
@@ -499,12 +472,11 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
         <div className="cal-io-row">
           <dt className="cal-label">{text('calibrate.in.label')}</dt>
           <dd className="cal-io-value cal-io-mic" data-testid="cal-mic">
-            <Glyph id="mic" size={18} />
-            <span {...(micName ? { 'data-user-text': '' } : {})}>{micName ?? text('calibrate.in.default')}</span>
+            <MicPicker view={mic} ariaLabel={text('calibrate.in.label')} disabled={running || mic.busy} describedBy={LOCKED_ID} glyph />
           </dd>
         </div>
       </dl>
-      {running ? <p id={LOCKED_ID} className="cal-locked">{text('calibrate.devicesLocked')}</p> : null}
+      {running || mic.busy ? <p id={LOCKED_ID} className="cal-locked">{text('calibrate.devicesLocked')}</p> : null}
       {state.step === 'idle' ? (
         <p className="cal-step-text" data-testid="cal-instruction">
           {preview}
@@ -569,11 +541,6 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
             <Button label={text('calibrate.audibility.yes')} variant="secondary" onClick={() => dispatch({ type: 'audibility', answer: 'yes' })} />
             <Button label={text('calibrate.audibility.no')} onClick={() => dispatch({ type: 'audibility', answer: 'not-really' })} />
           </div>
-          {mayHear ? (
-            <div className="cal-actions">
-              <Button label={text('action.hearClick')} variant="tonal" size="compact" icon="metronome" loading={hearing} onClick={hear} />
-            </div>
-          ) : null}
         </div>
       ) : null}
       {state.audibility === 'not-really' ? (

@@ -15,12 +15,12 @@ import { useNavigate } from '../../router.tsx';
 import type { ScreenProps } from '../../route-types.ts';
 import { START_BUTTON_ID } from '../Placeholder.tsx';
 import { deniedStepsKey } from '../states/mic.ts';
-import { applySetupChange, effectiveLevel, localSuggestions, normalize, setupModel, type FallbackNote, type SetupContext } from '../setup/model.ts';
+import { applySetupChange, effectiveLevel, localSuggestions, maxLevel, normalize, scalesStatement, setupModel, type FallbackNote, type SetupContext } from '../setup/model.ts';
 import { SETUP_ROWS, SetupForm, moreSummary, rowValueText, useFallbackNotes, type SetupRowId } from '../setup/SetupForm.tsx';
 import { SetupInstrumentPicker, SetupSheet, rangeDataFor } from '../setup/SetupSheet.tsx';
 import { BANNER_PRIORITY, type HomeBanner, type HomeServices, type LastTry } from './services.ts';
 import { ScalesChooser } from '../scales/index.ts';
-import { scaleSetFor } from '../../../session/index.ts';
+import { scaleRange, scaleRefOf, scaleSetFor, scaleSetLevel, scaleSetsFor } from '../../../session/index.ts';
 import { liveStreakDays, rankProgress, streakAtRisk } from './today.ts';
 import { KeepScore, TimingStatus } from './KeepScore.tsx';
 import './home.css';
@@ -395,14 +395,18 @@ export function HomeScreen(_props: ScreenProps) {
   const chipRefs = useRef<Partial<Record<SetupRowId, HTMLButtonElement | null>>>({});
   const lastRow = useRef<SetupRowId | null>(null);
 
+  // The difficulties that are scales for an instrument (PLAN R91): those it has a scale set at. None when Home cannot
+  // start a scale.
+  const scalesConfig = services.scales && services.startScale ? services.scales : null;
   const ctx = useMemo<SetupContext>(
     () => ({
       cfg: services.configs,
       eligible: services.countEligible,
       showBeta: settings.practicePrefs.showBeta,
       playerLevel: (id) => profile?.instruments[id]?.level ?? (typeof settings.practice.level === 'number' && id === settings.practice.instrumentId ? settings.practice.level : 1),
+      scaleLevels: (id) => (scalesConfig ? scaleSetsFor(scalesConfig, id).map((s) => scaleSetLevel(scalesConfig, s)) : []),
     }),
-    [services, settings.practicePrefs.showBeta, settings.practice.level, settings.practice.instrumentId, profile],
+    [services, scalesConfig, settings.practicePrefs.showBeta, settings.practice.level, settings.practice.instrumentId, profile],
   );
 
   // Last settings are kept, but re-filtered against the current config and music (instrument removed, level empty).
@@ -443,14 +447,27 @@ export function HomeScreen(_props: ScreenProps) {
 
   const inst = services.configs.instrumentById[practice.instrumentId];
   const level = effectiveLevel(shown, ctx);
-  // Difficulty 1 is scales (R89): an instrument with a scale set at difficulty 1 starts a scale, with no piece options.
-  const scaleSet = services.scales && services.startScale ? scaleSetFor(services.scales, practice.instrumentId) : null;
-  const scaleMaterial = scaleSet !== null && level === 1;
+  // Difficulties 1 and 2 are scales (R89, R91): an instrument with a scale set at the difficulty starts a scale, with
+  // no piece options. `scaleSet` is that set; `warmUpSet` is every scale of the instrument, for the Warm up chooser.
+  const scaleSet = scalesConfig ? scaleSetFor(scalesConfig, practice.instrumentId, level) : null;
+  const scaleMaterial = scaleSet !== null;
+  const warmUpSet = useMemo(() => {
+    const sets = scalesConfig ? scaleSetsFor(scalesConfig, practice.instrumentId) : [];
+    return sets[0] ? { ...sets[0], scales: sets.flatMap((s) => s.scales) } : null;
+  }, [scalesConfig, practice.instrumentId]);
   const model = useMemo(() => setupModel(shown, ctx), [shown, ctx]);
   const yourLevel = ctx.playerLevel(practice.instrumentId);
+  const top = maxLevel(services.configs);
   // R77: every piece at the player's difficulty has been read; offer the next one early.
-  const exhausted = !scaleMaterial && mode === 'ranked' && yourLevel < 10 && services.unseenRanked !== undefined && services.unseenRanked(practice.instrumentId, yourLevel) === 0;
-  const range = useMemo(() => (inst ? rangeDataFor(services.configs, inst, level) : null), [services.configs, inst, level]);
+  const exhausted = !scaleMaterial && mode === 'ranked' && yourLevel < top && services.unseenRanked !== undefined && services.unseenRanked(practice.instrumentId, yourLevel) === 0;
+  // At a scales difficulty the range the player is told is the scales' own: the lowest and highest written note of the
+  // set Start runs (PLAN R91), not the band pieces would be drawn from.
+  const scaleExtent = useMemo((): [number, number] | undefined => {
+    if (!scaleSet || !scalesConfig) return undefined;
+    const spans = scaleSet.scales.map((def) => scaleRange(scaleRefOf(scalesConfig, def)));
+    return spans.length > 0 ? [Math.min(...spans.map((r) => r[0])), Math.max(...spans.map((r) => r[1]))] : undefined;
+  }, [scaleSet, scalesConfig]);
+  const range = useMemo(() => (inst ? rangeDataFor(services.configs, inst, level, scaleExtent) : null), [services.configs, inst, level, scaleExtent]);
 
   const sessionPool = view.suggestions && view.suggestions.length > 0 && view.suggestions !== stalePool ? view.suggestions : null;
   const suggestions = sessionPool ?? localSuggestions(shown, ctx);
@@ -461,8 +478,8 @@ export function HomeScreen(_props: ScreenProps) {
     if (empty || loading) return;
     services.settings.set({ ...services.settings.get(), practice });
     if (scaleMaterial && scaleSet) {
-      // Difficulty 1: the next scale of the set, at its own tempo; "Keep my score" decides whether it counts (R90).
-      const scaleId = services.scaleToday?.(practice.instrumentId) ?? scaleSet.scales[0]?.id;
+      // Difficulty 1 or 2: the next scale of the set, at its own tempo; "Keep my score" decides whether it counts (R90).
+      const scaleId = services.scaleToday?.(practice.instrumentId, level) ?? scaleSet.scales[0]?.id;
       if (scaleId) {
         services.startScale?.(scaleId, null, mode === 'ranked');
         navigate('/practice/scan');
@@ -516,11 +533,11 @@ export function HomeScreen(_props: ScreenProps) {
     navigate('/practice/scan');
   };
   const scalesChooser =
-    scaleSet && services.scales ? (
+    warmUpSet && scalesConfig ? (
       <ScalesChooser
         open={scalesOpen}
-        config={services.scales}
-        set={scaleSet}
+        config={scalesConfig}
+        set={warmUpSet}
         wide={wide}
         bpm={scaleBpm}
         onBpmChange={setScaleBpm}
@@ -624,7 +641,21 @@ export function HomeScreen(_props: ScreenProps) {
   // is the one Calibrate control on the screen.
   const timing = calStatus ? <TimingStatus status={calStatus} onCalibrate={calibrate} onSettings={() => navigate('/settings/audio')} /> : null;
   const keepScore = <KeepScore checked={mode === 'ranked'} block={block} onChange={(on) => apply({ mode: on ? 'ranked' : 'practice' })} onTurnOnMic={() => fix('mic')} timing={timing} />;
-  const statement = scaleMaterial ? copy('home.scales.statement') : undefined;
+  const statement = scaleMaterial ? scalesStatement(shown, ctx) : undefined;
+  // "Skip scales" (PLAN R91, the owner: "goes straight to the next difficulty"): shown on a scales rung, it moves to
+  // the next difficulty at once, with no penalty and nothing to confirm. It raises the player's own difficulty when
+  // that is not already higher; the difficulty control moves back down.
+  const skipScales = (): void => {
+    const to = level + 1;
+    if (yourLevel < to) services.moveUp(practice.instrumentId, to);
+    else apply({ level: to });
+  };
+  const skip =
+    scaleMaterial && level < top ? (
+      <div className="home-skip">
+        <Button size="compact" variant="quiet" label={copy('home.scales.skip')} onClick={skipScales} data-testid="skip-scales" />
+      </div>
+    ) : null;
   // The mode pill beside Start (R79): what Start delivers, in the same look as the cover, the try and results.
   const xpLine = (
     <div className="home-go-mode">
@@ -698,7 +729,7 @@ export function HomeScreen(_props: ScreenProps) {
                 <RangePicture data={range} instrumentName={name} onHearNote={hearNote} soundingSlot={soundingSlot} />
               </div>
             ) : null}
-            <WarmUps phone={false} voice={voice} scales={scaleSet !== null} onMatch={openMatch} onScales={() => setScalesOpen(true)} />
+            <WarmUps phone={false} voice={voice} scales={warmUpSet !== null} onMatch={openMatch} onScales={() => setScalesOpen(true)} />
           </section>
           <section className="home-card home-setup" aria-label={copy('action.changeSetup')}>
             <SetupForm
@@ -711,7 +742,14 @@ export function HomeScreen(_props: ScreenProps) {
               onHearTempo={hearTempo}
               onFindLevel={findLevel}
               placementCount={services.configs.progression.placement.excerpts}
-              difficultyExtra={exhaustedOffer}
+              difficultyExtra={
+                exhaustedOffer || skip ? (
+                  <>
+                    {exhaustedOffer}
+                    {skip}
+                  </>
+                ) : null
+              }
               top={<div className="setup-slot">{keepScore}</div>}
               statement={statement}
               more={scaleMaterial ? undefined : { open: moreOpen, onToggle: toggleMore }}
@@ -748,7 +786,10 @@ export function HomeScreen(_props: ScreenProps) {
             <span>{lineText(range.model.servedLine)}</span>
           </p>
         ) : null}
-        <div className="home-chips home-chips-main">{chip('difficulty')}</div>
+        <div className="home-chips home-chips-main">
+          {chip('difficulty')}
+          {skip}
+        </div>
         {scaleMaterial ? (
           <p className="home-statement" data-testid="scales-statement">
             {statement}
@@ -773,7 +814,7 @@ export function HomeScreen(_props: ScreenProps) {
         {startButton}
         {lastLine}
       </div>
-      <WarmUps phone voice={voice} scales={scaleSet !== null} onMatch={openMatch} onScales={() => setScalesOpen(true)} />
+      <WarmUps phone voice={voice} scales={warmUpSet !== null} onMatch={openMatch} onScales={() => setScalesOpen(true)} />
       {scalesChooser}
       <SetupSheet
         open={sheetRow !== null}

@@ -8,9 +8,11 @@ import { summarizeAttempt } from './summary.ts';
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
+/** A profile as this build stores it: in the ladder's numbering (PLAN R91). Pass `ladder: undefined` for an older one. */
 export function makeProfile(over: Partial<PlayerProfile> = {}): PlayerProfile {
   return {
     schemaVersion: 1,
+    ladder: 2,
     id: '11111111-1111-4111-8111-111111111111',
     displayName: 'Player',
     createdAt: '2026-01-01T00:00:00.000Z',
@@ -37,6 +39,8 @@ export function makeAttempt(i: number, over: Partial<AttemptRecord> = {}): Attem
   const min = String(Math.floor(i / 60) % 60).padStart(2, '0');
   return {
     schemaVersion: 1,
+    // As this build stores it: in the ladder's numbering (PLAN R91).
+    ladder: 2,
     id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
     profileId: '11111111-1111-4111-8111-111111111111',
     createdAt: `2026-02-${day}T10:${min}:${sec}.000Z`,

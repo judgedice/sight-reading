@@ -57,7 +57,6 @@ async function runtime(over: Partial<AppRuntime> = {}): Promise<AppRuntime & { r
     timers: { setTimeout, clearTimeout: (h) => clearTimeout(h as number), setInterval, clearInterval: (h) => clearInterval(h as number) },
     idle: () => undefined,
     micBrowser: 'chrome',
-    inputDevices: async () => [],
     download: () => undefined,
     keepAwake: { enterResults: () => undefined, leaveResults: () => undefined, leavePractice: () => undefined, touch: () => undefined },
     versions: { app: 'test', build: 'test', core: 'test' },

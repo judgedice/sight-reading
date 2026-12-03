@@ -8,12 +8,14 @@ import { describe, expect, it } from 'vitest';
 import attemptSchema from '../../schemas/attempt-record.schema.json';
 import scalesJson from '../../config/scales.json';
 import type { PlatformServices, WorkerLike, WorkerMessage, WorkerReply } from '../core/platform.ts';
-import type { AttemptRecord, CorpusManifest, PracticeSettings, SessionEvent } from '../core/types.ts';
+import type { AttemptRecord, Configs, CorpusManifest, PlayerProfile, PracticeSettings, SessionEvent } from '../core/types.ts';
 import { configs } from '../../fixtures/follow/gen/io.ts';
 import { perform } from '../../fixtures/follow/gen/perform.ts';
 import { buildExpectedNotes, loadManifest, loadScales, scaleExcerptId } from '../corpus/index.ts';
 import { createRng } from '../core/rng.ts';
 import { createEmitter } from '../core/events.ts';
+import { createProfile, setInstrumentLevel } from '../grade/index.ts';
+import { ladderConfigs } from '../rules/index.ts';
 import { DspWorkerCore } from '../platform/shared/audio/dsp-worker-core.ts';
 import { FakeAudioBackend } from '../testkit/fake-backend.ts';
 import { renderPerformance, type SynthNoteSpec } from '../testkit/synth/index.ts';
@@ -64,11 +66,12 @@ class NodeWorker implements WorkerLike {
   }
 }
 
-async function harness(options: PracticeSessionOptions = {}) {
+async function harness(options: PracticeSessionOptions = {}, configsOverride: Configs = cfg, seed?: PlayerProfile) {
   const be = new TestBackend({ sampleRate: RATE, route: { routeKey: ROUTE, outputMode: 'wired', reportedLatencySec: 0.02 } });
   const kv = new MemoryKv();
   const repos = memoryRepos(kv);
   await repos.calibrations.put({ ...makeCalibration(ROUTE), method: 'play-along', outputMode: 'wired', roundTripMs: 40, spreadMs: 4, clicksDetected: 8, templates: {} });
+  if (seed) await repos.profile.put(seed);
   let ids = 0;
   let wall = Date.parse(`${DAY}T09:00:00.000Z`);
   const platform: PlatformServices = {
@@ -83,7 +86,7 @@ async function harness(options: PracticeSessionOptions = {}) {
     lifecycle: { onVisibility: (cb) => createEmitter<boolean>().on(cb) },
   };
   const session = new PracticeSession(
-    { platform, configs: cfg, manifest: await manifest(), workerFactory: () => new NodeWorker() },
+    { platform, configs: configsOverride, manifest: await manifest(), workerFactory: () => new NodeWorker() },
     { pollMs: 'manual', rng: createRng(7), finishTimeoutMs: 2000, scales, ...options },
   );
   const events: SessionEvent[] = [];
@@ -191,6 +194,58 @@ describe('a kept scale try at difficulty 1 (R90, amending R68)', () => {
     expect(after.xp ?? 0).toBe(0);
     expect(after.instruments['voice-baritone']?.window ?? []).toEqual([]);
   }, 90_000);
+});
+
+// PLAN R91, the owner: "Difficulty 2 is more complicated scales (like jazz scales)". On the configs the app runs on.
+describe('a kept harder scale at difficulty 2, on the player\'s ladder (R91)', () => {
+  const ladder = ladderConfigs(cfg);
+  const ladderScales = loadScales(scalesJson, ladder);
+  const at2 = (): PlayerProfile => setInstrumentLevel(createProfile('11111111-1111-4111-8111-111111111111', 'Player', `${DAY}T08:00:00.000Z`, 'voice-baritone', ladder), 'voice-baritone', 2, ladder);
+
+  it('the blues scale is sung, graded with difficulty 2\'s rules, ranked, and enters the level window at 2', async () => {
+    const h = await harness({ scales: ladderScales }, ladder, at2());
+    await h.session.prepareScale('blues-a', settings({ level: 2 }), undefined, { keep: true });
+    await h.session.ensureAudio();
+    expect(h.session.pending).toMatchObject({ mode: 'ranked', revealed: true });
+    // Its own tempo, 72: the middle of difficulty 2's range.
+    expect(h.session.scale).toEqual({ scaleId: 'blues-a', bpm: 72, kept: true });
+    expect(h.session.prepared).toMatchObject({ levelServed: 2, excerptId: scaleExcerptId('voice-baritone', 'blues-a') });
+    await h.session.startTake();
+    for (let i = 0; i < 20 && h.be.log.scheduledTakes.length === 0; i++) await flush();
+    sing(h, 0.04);
+    await drive(h, 60, () => h.session.state === 'results');
+    const rec = lastRecord(h);
+    expect(validAttempt(rec), JSON.stringify(validAttempt.errors?.slice(0, 3))).toBe(true);
+    expect(rec).toMatchObject({ kind: 'scale', levelServed: 2, bpm: 72, excerptBurned: false });
+    // The stored reference carries the blue note both ways, so History writes the same scale again.
+    expect(rec.scale).toMatchObject({ id: 'blues-a', pattern: 'blues', mode: 'minor', alters: [0, 0, 0, 1, 0, 0, 0, 0, 0, -1, 0, 0, 0] });
+    expect(rec.judgments).toHaveLength(13);
+    expect(rec.score!.ranked).toBe(true);
+    expect(rec.score!.score).toBeGreaterThanOrEqual(70);
+    // XP base is level 2's own (6 x 2 + 4), the same base a difficulty 3 piece has: nothing about scoring moved.
+    expect(rec.score!.xp.base).toBe(16);
+    const after = (await h.repos.profile.get())!;
+    expect(after.instruments['voice-baritone']).toMatchObject({ level: 2, attemptsRanked: 1 });
+    expect(after.instruments['voice-baritone']!.window).toEqual([{ attemptId: rec.id, score: rec.score!.score, atMidTempo: true }]);
+    expect(after.instruments['voice-baritone']!.bestByLevel).toEqual({ 2: rec.score!.score });
+    expect(Object.keys(after.seenGroups)).toEqual([]);
+    // History writes it again from the record.
+    const again = await h.session.preparedForRecord(rec);
+    expect(again?.scale?.alters).toEqual(rec.scale!.alters);
+    expect(summarizeAttempt(rec)).toMatchObject({ kind: 'scale', levelServed: 2 });
+    // "Next scale" stays inside the harder set and wraps to its first scale.
+    await h.session.nextScale();
+    expect(h.session.scale).toMatchObject({ scaleId: 'octave-d', kept: true });
+    expect(h.session.prepared?.levelServed).toBe(2);
+  }, 90_000);
+
+  it('a Warm up harder scale (not kept) stays practice at any player difficulty', async () => {
+    const h = await harness({ scales: ladderScales }, ladder, at2());
+    await h.session.prepareScale('dorian-d', settings({ level: 5, listening: false }));
+    expect(h.session.pending).toMatchObject({ mode: 'practice' });
+    expect(h.session.prepared?.levelServed).toBe(2);
+    expect(h.session.scale).toEqual({ scaleId: 'dorian-d', bpm: 72 });
+  });
 });
 
 describe('a scale try on the fake backend (PLAN ruling 68)', () => {

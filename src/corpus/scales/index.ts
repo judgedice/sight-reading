@@ -8,12 +8,16 @@ export {
   scaleBpm,
   scaleExcerpt,
   scaleExcerptId,
+  scaleLevels,
   scaleKey,
   scalePitches,
   scaleRange,
   scaleRefOf,
   scaleRhythm,
   scaleSetFor,
+  scaleSetLevel,
+  scaleSetOf,
+  scaleSetsFor,
   type ScaleMusicOptions,
 } from './generate.ts';
 export { loadScales, scaleProblems, ScalesConfigError } from './config.ts';

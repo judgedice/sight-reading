@@ -1,6 +1,6 @@
 /** The app's configs, parsed once from config/ (01 §5.3: one resolver for the follower, renderer and grader). */
 import type { Configs, RawConfigs, ScalesConfig } from '../../core/types.ts';
-import { loadConfigs } from '../../rules/index.ts';
+import { ladderConfigs, loadConfigs } from '../../rules/index.ts';
 import { loadScales } from '../../corpus/index.ts';
 import scalesJson from '../../../config/scales.json';
 import gradingJson from '../../../config/grading-config.json';
@@ -13,8 +13,20 @@ import valvesJson from '../../../data/trumpet-valves.json';
 
 let cached: Configs | null = null;
 
+/**
+ * The configs the app runs on: `config/` in the player's numbering (PLAN R91: difficulty 1 simple scales, 2 harder
+ * scales, 3 and up sight reading; `rules/ladder.ts`). The files themselves keep the numbering of `levels.json`.
+ */
 export function appConfigs(): Configs {
-  cached ??= loadConfigs({
+  cached ??= ladderConfigs(rawAppConfigs());
+  return cached;
+}
+
+let rawCached: Configs | null = null;
+
+/** `config/` as written, in the numbering of `levels.json` (the corpus, its tagger and the accuracy gates use it). */
+export function rawAppConfigs(): Configs {
+  rawCached ??= loadConfigs({
     grading: gradingJson,
     levels: levelsJson,
     instruments: instrumentsJson,
@@ -23,7 +35,7 @@ export function appConfigs(): Configs {
     budget: budgetJson,
     trumpetValves: valvesJson,
   } as unknown as RawConfigs);
-  return cached;
+  return rawCached;
 }
 
 let scalesCached: ScalesConfig | null = null;

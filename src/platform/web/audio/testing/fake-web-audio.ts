@@ -252,6 +252,18 @@ export interface WorldOptions {
   liveOutputTimestamp?: boolean;
   /** True for wall ms (world clock) at which the current context renders nothing: a render stall (device start, glitch). */
   stalled?: (wallMs: number, ctx: FakeContext) => boolean;
+  /**
+   * The microphones `enumerateDevices` lists (default: none, a browser that has not been allowed the microphone lists
+   * blank ones). A `getUserMedia` for another `deviceId: { exact }` fails with an OverconstrainedError. A track takes
+   * the label of the device it was opened on; with no `exact` it takes `label`.
+   */
+  devices?: FakeDevice[];
+}
+
+export interface FakeDevice {
+  deviceId: string;
+  label: string;
+  groupId?: string;
 }
 
 /** The fake world: contexts, devices, timers and a manual wall clock. */
@@ -269,6 +281,10 @@ export class FakeAudioWorld {
   readonly document = Object.assign(new FakeTarget(), { visibilityState: 'visible' }) as FakeTarget & { visibilityState: string };
   readonly window = new FakeTarget();
   readonly mediaDevices: FakeTarget & MediaDevicesLike;
+  /** What `enumerateDevices` lists. Replace the array to plug or unplug a microphone, then `devicechange()`. */
+  devices: FakeDevice[];
+  /** The `audio` constraints of every `getUserMedia`. */
+  readonly constraints: Record<string, unknown>[] = [];
   readonly audioSession: { type: string } | undefined;
   input: (frame: number, n: number, rate: number) => Float32Array[];
   private timers: { at: number; fn: () => void; id: number }[] = [];
@@ -295,15 +311,30 @@ export class FakeAudioWorld {
         },
       });
     }
+    this.devices = opts.devices ?? [];
     const md = new FakeTarget() as FakeTarget & MediaDevicesLike;
-    md.getUserMedia = async (): Promise<MediaStreamLike> => {
+    md.enumerateDevices = async () => this.devices.map((d) => ({ kind: 'audioinput', ...d }));
+    md.getUserMedia = async (c): Promise<MediaStreamLike> => {
       this.calls.push('getUserMedia');
       this.gumCount++;
-      const t = new FakeTrack(opts.label ?? 'Built-in Microphone', opts.trackSettings ?? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: this.contextRate, channelCount: 1 });
+      this.constraints.push(c.audio);
+      const exact = (c.audio['deviceId'] as { exact?: string } | undefined)?.exact;
+      let label = opts.label ?? 'Built-in Microphone';
+      if (exact !== undefined) {
+        const d = this.devices.find((x) => x.deviceId === exact);
+        if (!d) throw Object.assign(new Error('Requested device not found'), { name: 'OverconstrainedError' });
+        label = d.label;
+      }
+      const t = new FakeTrack(label, opts.trackSettings ?? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: this.contextRate, channelCount: 1 });
       this.tracks.push(t);
       return { getAudioTracks: () => [t] };
     };
     this.mediaDevices = md;
+  }
+
+  /** The browser's `devicechange` event. */
+  devicechange(): void {
+    this.mediaDevices.dispatch('devicechange');
   }
 
   get ctx(): FakeContext {

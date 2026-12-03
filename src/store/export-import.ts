@@ -7,6 +7,7 @@ import validateFile from './export-file-validator.js';
 import { sanitiseChartEntries } from './charts.ts';
 import { sanitiseChordVideoEntries } from './chord-videos.ts';
 import { isReservedKvKey } from './keys.ts';
+import { migrateAttempt, migrateProfile, migrateSettings, stampV2 } from './ladder-migration.ts';
 import { CURRENT_EXPORT_VERSION, MigrationError, migrateExport } from './migrations.ts';
 
 /** 04 copy: "That file isn't a Sightread backup." */
@@ -49,7 +50,8 @@ export function parseExportFile(f: unknown): ExportFileV1 {
     throw new StoreImportError('not-a-backup', NOT_A_BACKUP_MESSAGE, first ? `${first.instancePath} ${first.message ?? ''}`.trim() : undefined);
   }
   // Guitar chords charts ride in `kv` (PLAN R87): one that this version cannot read is left out, the rest restores.
-  const file = migrated as unknown as ExportFileV1;
+  // Version 2 is the ladder's numbering (PLAN R91): every document in the file says so from here on.
+  const file = stampV2(migrated as unknown as ExportFileV1);
   // So are the player's decisions about the clips of a shape (`chordvideos:`): an entry this version cannot read is left out.
   return { ...file, kv: sanitiseChordVideoEntries(sanitiseChartEntries(file.kv).kv).kv };
 }
@@ -61,16 +63,19 @@ export const exportAll: StoreApi['exportAll'] = async (r, kv) => {
     const v = await kv.get(key);
     if (v !== undefined) kvOut[key] = v;
   }
-  const profile = (await r.profile.get()) ?? null;
+  // The file is version 2 (PLAN R91): every difficulty in the ladder's numbering. Documents read through the app's
+  // repositories already are; one still stored in the old numbering is moved here, so the file is always consistent.
+  const stored = (await r.profile.get()) ?? null;
+  const profile = stored ? migrateProfile(stored) : null;
   return {
     format: 'sightread-export',
     version: CURRENT_EXPORT_VERSION,
     exportedAt: new Date().toISOString(),
     appVersion: exportAppVersion,
     profile,
-    attempts: await r.attempts.all(),
+    attempts: (await r.attempts.all()).map(migrateAttempt),
     calibrations: await r.calibrations.all(),
-    settings: await r.settings.get(),
+    settings: migrateSettings(await r.settings.get()),
     kv: kvOut,
   };
 };

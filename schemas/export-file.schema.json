@@ -21,6 +21,11 @@
           "type": "number",
           "const": 1
         },
+        "ladder": {
+          "type": "number",
+          "const": 2,
+          "description": "As `AttemptRecord.ladder`: the numbering of `practice.level` (PLAN R91)."
+        },
         "practice": {
           "$ref": "#/definitions/PracticeSettings"
         },
@@ -291,6 +296,11 @@
         "schemaVersion": {
           "type": "number",
           "const": 1
+        },
+        "ladder": {
+          "type": "number",
+          "const": 2,
+          "description": "The numbering of every difficulty in this record (PLAN R91): 2 is the ladder with the two scales rungs. Absent on a record stored before it, whose difficulties read as `store/migrateDifficulty` maps them (2 and up move up by one)."
         },
         "id": {
           "type": "string",
@@ -1421,7 +1431,7 @@
         },
         "version": {
           "type": "number",
-          "const": 1
+          "const": 2
         },
         "exportedAt": {
           "type": "string",
@@ -1474,7 +1484,7 @@
         "kv"
       ],
       "additionalProperties": false,
-      "description": "Versioned, platform-neutral export file (01 §11, 05 §5.3 item 6)."
+      "description": "Versioned, platform-neutral export file (01 §11, 05 §5.3 item 6). Version 2 (PLAN R91): every difficulty is in the ladder's numbering and every record says so (`ladder: 2`). The type keeps its first name; `migrateExport` reads versions 0 and 1."
     },
     "ExtraNote": {
       "type": "object",
@@ -2206,6 +2216,11 @@
           "type": "number",
           "const": 1
         },
+        "ladder": {
+          "type": "number",
+          "const": 2,
+          "description": "As `AttemptRecord.ladder`: the numbering of every difficulty in the profile (PLAN R91)."
+        },
         "id": {
           "type": "string",
           "description": "UUID."
@@ -2514,6 +2529,13 @@
         },
         "mode": {
           "$ref": "#/definitions/ScaleMode"
+        },
+        "alters": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Semitones each degree is moved from the mode's own note, one per entry of `degrees` (pattern `alters`, PLAN R91): the blue note, the raised sixth of dorian, the lowered seventh of mixolydian. Absent: no note is altered."
         },
         "meter": {
           "type": "string",

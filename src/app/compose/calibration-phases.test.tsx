@@ -87,7 +87,6 @@ function harness(o: { native: boolean; heard?: boolean; precheck?: boolean; pace
         return 0;
       },
     },
-    inputDevices: async () => [],
     download: () => undefined,
     appBuild: 'test',
     kv,

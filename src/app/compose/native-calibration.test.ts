@@ -188,7 +188,6 @@ function harness(o: { native: boolean; answers?: (Partial<LoopbackEstimate> | Er
     saveCalibration: (c) => repos.calibrations.put(c),
     clockWall: () => '2026-11-18T12:00:00.000Z',
     timers: { setTimeout: (fn) => { fb.advanceTo(((fb.now() as number) + 0.1) as ClockSeconds); fn(); return 0; } },
-    inputDevices: async () => [],
     download: () => undefined,
     appBuild: 'test',
     kv,

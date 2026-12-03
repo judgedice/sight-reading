@@ -1,6 +1,6 @@
 {
   "difficulty-1-not-calibrated-desktop": {
-    "total": 13,
+    "total": 14,
     "controls": [
       "Change instrument",
       "Play my range",
@@ -14,6 +14,45 @@
       "Calibrate timing",
       "Decrease Difficulty",
       "Increase Difficulty",
+      "Skip scales",
+      "StartSpace"
+    ]
+  },
+  "difficulty-2-after-skip-scales-desktop": {
+    "total": 14,
+    "controls": [
+      "Change instrument",
+      "Play my range",
+      "Hear A2",
+      "Hear D3",
+      "Hear D4",
+      "Hear A4",
+      "Match a noteSing one note and see if you",
+      "Sing a scaleUp and down, scored, always ",
+      "",
+      "Calibrate timing",
+      "Decrease Difficulty",
+      "Increase Difficulty",
+      "Skip scales",
+      "StartSpace"
+    ]
+  },
+  "difficulty-3-after-skip-scales-desktop": {
+    "total": 14,
+    "controls": [
+      "Change instrument",
+      "Play my range",
+      "Hear A2",
+      "Hear D3",
+      "Hear D4",
+      "Hear A4",
+      "Match a noteSing one note and see if you",
+      "Sing a scaleUp and down, scored, always ",
+      "",
+      "Calibrate timing",
+      "Decrease Difficulty",
+      "Increase Difficulty",
+      "More optionsKey Any · Time signature Any",
       "StartSpace"
     ]
   },
@@ -23,8 +62,8 @@
       "Change instrument",
       "Play my range",
       "Hear A2",
-      "Hear C3",
-      "Hear E4",
+      "Hear D3",
+      "Hear D4",
       "Hear A4",
       "Match a noteSing one note and see if you",
       "Sing a scaleUp and down, scored, always ",
@@ -42,8 +81,8 @@
       "Change instrument",
       "Play my range",
       "Hear A2",
-      "Hear C3",
-      "Hear E4",
+      "Hear D3",
+      "Hear D4",
       "Hear A4",
       "Match a noteSing one note and see if you",
       "Sing a scaleUp and down, scored, always ",
@@ -55,8 +94,8 @@
       "StartSpace"
     ]
   },
-  "difficulty-1-calibrated-desktop": {
-    "total": 10,
+  "difficulty-2-calibrated-desktop": {
+    "total": 11,
     "controls": [
       "Change instrument",
       "Play my range",
@@ -67,6 +106,23 @@
       "Match a noteSing one note and see if you",
       "Sing a scaleUp and down, scored, always ",
       "",
+      "Skip scales",
+      "StartSpace"
+    ]
+  },
+  "difficulty-1-calibrated-desktop": {
+    "total": 11,
+    "controls": [
+      "Change instrument",
+      "Play my range",
+      "Hear A2",
+      "Hear D3",
+      "Hear D4",
+      "Hear A4",
+      "Match a noteSing one note and see if you",
+      "Sing a scaleUp and down, scored, always ",
+      "",
+      "Skip scales",
       "StartSpace"
     ]
   }

@@ -30,6 +30,11 @@ export interface DifficultyRowView {
   /** "Few pieces": the caution tag at the end of the description. */
   fewTag?: TextLine | null;
   description: string;
+  /**
+   * The number with its plain name (PLAN R91): "1 Simple scales", "2 Harder scales", "3 Sight reading". Shown in the
+   * row wherever the difficulty is chosen or shown. Absent: the row shows the number alone.
+   */
+  name?: string;
   /** "At difficulty 2: C3 to C4". Not shown by the control: the range card shows it (round 2, 01-ux section 6). */
   servedLine?: TextLine;
 }

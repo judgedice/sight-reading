@@ -1,6 +1,7 @@
 // Scale tries in the store (PLAN ruling 68): `kind` and `scale` are additive and optional. A backup made before scales
 // existed imports unchanged and reads as excerpts; a backup with scale tries round-trips with its labels. No store or
-// export migration is needed: the export stays at version 1 and the IndexedDB schema at version 1.
+// export migration is needed for scales: `kind` and `scale` did not move the export version, and the IndexedDB schema
+// stays at version 1.
 import { describe, expect, it } from 'vitest';
 import type { AttemptRecord, ScaleRef } from '../core/types.ts';
 import { MemoryKv, makeAttempt, memoryRepos } from './test-data.ts';
@@ -34,7 +35,8 @@ describe('scale tries in the store (PLAN ruling 68)', () => {
     await repos.attempts.add(scaleTry(1));
     const file = await exportAll(repos, kv);
     expect(file.version).toBe(CURRENT_EXPORT_VERSION);
-    expect(CURRENT_EXPORT_VERSION).toBe(1);
+    // Scales needed no export migration; version 2 came later, with the ladder of difficulties (PLAN R91).
+    expect(CURRENT_EXPORT_VERSION).toBe(2);
     // The precompiled validator accepts both shapes.
     const parsed = parseExportFile(JSON.parse(JSON.stringify(file)));
     expect(parsed.attempts.map((a) => a.kind ?? 'excerpt').sort()).toEqual(['excerpt', 'scale']);

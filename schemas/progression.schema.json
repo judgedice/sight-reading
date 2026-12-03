@@ -312,6 +312,26 @@
             "postRevealPerRanked"
           ],
           "description": "Post-reveal skip limit: one per this many ranked attempts (5) (02 §5.3; R33)."
+        },
+        "ladder": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rulesOf": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "_source": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_source",
+            "rulesOf"
+          ],
+          "description": "The player's ladder of difficulties (PLAN R91). `rulesOf[d - 1]` is the level of `config/levels.json` whose rules difficulty d uses: it starts at 1, never goes down, steps by at most one and ends at the last level. A level listed twice gives two difficulties with the same rules (the scales rung and the first sight-reading rung). Every other number in `config/` stays in the numbering of `levels.json`; `rules/ladderConfigs` renumbers them."
         }
       },
       "required": [
@@ -320,7 +340,8 @@
         "ranks",
         "levelWindow",
         "placement",
-        "skip"
+        "skip",
+        "ladder"
       ],
       "additionalProperties": false,
       "description": "`config/progression.json` (02 §5, §10)."

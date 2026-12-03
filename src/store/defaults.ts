@@ -4,6 +4,8 @@ import type { AppSettings } from '../core/types.ts';
 export function defaultAppSettings(): AppSettings {
   return {
     schemaVersion: 1,
+    // Written in the ladder's numbering (PLAN R91): difficulty 1 is simple scales.
+    ladder: 2,
     practice: {
       instrumentId: 'flute',
       level: 1,

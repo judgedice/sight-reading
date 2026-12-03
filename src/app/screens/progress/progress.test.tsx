@@ -103,7 +103,8 @@ describe('ProgressScreen', () => {
     expect(squares).toHaveLength(cfg.progression.levelWindow.size);
     expect(el.querySelectorAll('.prog-window-square[data-state="pass"]')).toHaveLength(1);
     expect(el.querySelectorAll('.prog-window-tempo')).toHaveLength(1);
-    expect(el.textContent).toContain(copy('progress.instrumentLevel', { level: 4 }));
+    // The card names its difficulty (PLAN R91): the number with its plain name.
+    expect(el.textContent).toContain('Difficulty 4 · Sight reading');
     expect(el.textContent).toContain(text('progress.best', { level: 4, score: 91 }));
   });
 

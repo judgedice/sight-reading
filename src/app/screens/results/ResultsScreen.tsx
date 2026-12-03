@@ -10,7 +10,7 @@ import { Button } from '../../../ui/components/form/index.ts';
 import { openOverlayCount, useToast } from '../../../ui/primitives/index.ts';
 import { useNavigate } from '../../router.tsx';
 import type { ScreenProps } from '../../route-types.ts';
-import { normalize, type SetupContext } from '../setup/model.ts';
+import { normalize, scalesStatement, type SetupContext } from '../setup/model.ts';
 import { SetupSheet } from '../setup/SetupSheet.tsx';
 import { InstallCoach, installCoachDue } from '../sheets/InstallCoach.tsx';
 import { RankUpCard } from '../sheets/RankUpCard.tsx';
@@ -244,9 +244,10 @@ export function ResultsScreen(_props: ScreenProps) {
             eligible: (id, level, meter) => countEligible(id, level, meter),
             showBeta: settings.practicePrefs.showBeta,
             playerLevel: (id) => profile?.instruments[id]?.level ?? (typeof settings.practice.level === 'number' && id === settings.practice.instrumentId ? settings.practice.level : 1),
+            ...(services.scaleLevels ? { scaleLevels: services.scaleLevels } : {}),
           }
         : null,
-    [countEligible, cfg, settings.practicePrefs.showBeta, settings.practice.level, settings.practice.instrumentId, profile],
+    [countEligible, cfg, settings.practicePrefs.showBeta, settings.practice.level, settings.practice.instrumentId, profile, services.scaleLevels],
   );
   const practice = useMemo(() => (ctx ? normalize(settings.practice, ctx) : settings.practice), [ctx, settings.practice]);
   const openSetup = (): void => {
@@ -351,7 +352,7 @@ export function ResultsScreen(_props: ScreenProps) {
   // R77: every piece at the player's difficulty read: the move-up offer shows whatever the window says.
   const ownLevel = profile?.instruments[record.instrumentId]?.level ?? null;
   const exhausted =
-    !scale && ownLevel !== null && ownLevel < 10 && services.unseenRanked !== undefined && services.unseenRanked(record.instrumentId, ownLevel) === 0
+    !scale && ownLevel !== null && ownLevel < services.configs.levels.levels.length && services.unseenRanked !== undefined && services.unseenRanked(record.instrumentId, ownLevel) === 0
       ? { instrumentId: record.instrumentId, from: ownLevel, to: ownLevel + 1 }
       : null;
 
@@ -401,6 +402,7 @@ export function ResultsScreen(_props: ScreenProps) {
           open={setupOpen}
           value={practice}
           ctx={ctx}
+          statement={scalesStatement(practice, ctx)}
           onChange={saveSetup}
           onClose={closeSetup}
           onCancel={cancelSetup}

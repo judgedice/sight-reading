@@ -8,13 +8,17 @@ import { makeMeter } from '../../../core/time.ts';
 import type { Configs, Instrument, KeySig, LevelDef, PracticeSettings } from '../../../core/types.ts';
 import { rangeModel, type RangeText } from '../../../instruments/range.ts';
 import { copy, isCopyKey, type CopyKey, type CopyVars } from '../../../ui/copy/copy.ts';
+import { difficultyLabel, type DifficultyKind } from '../../../ui/copy/difficulty-names.ts';
 import { instrumentName } from '../../../ui/copy/instrument-names.ts';
 import { tokens } from '../../../ui/tokens.ts';
 import { concertKey, keyName, keyValue, tonicName } from './key-names.ts';
 
 export type EligibleFn = (instrumentId: string, level: number, meter: string | null) => number;
 
-export const LEVELS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+/** How many difficulties the configs hold: 11 on the player's ladder (PLAN R91), 10 in `config/levels.json` itself. */
+export const maxLevel = (cfg: Configs): number => cfg.levels.levels.length;
+/** Every difficulty, in order. */
+export const levelsOf = (cfg: Configs): number[] => cfg.levels.levels.map((l) => l.level);
 export const LENGTHS: readonly (8 | 10 | 12)[] = [8, 10, 12];
 
 /** Thresholds from design/tokens.json "ui" (04 section 5.2). */
@@ -27,7 +31,30 @@ export interface SetupContext {
   showBeta: boolean;
   /** The player's current level on the chosen instrument (what Random level and a fresh Level row start from). */
   playerLevel: (instrumentId: string) => number;
+  /**
+   * The difficulties that are scales for an instrument (PLAN R91: 1 simple scales, 2 harder scales, for an instrument
+   * with a scale set there). Such a difficulty always has music, whatever the corpus holds, and is named as scales.
+   * Absent: no difficulty is scales (the setup sheet over a piece, tests of the piece rows).
+   */
+  scaleLevels?: (instrumentId: string) => readonly number[];
 }
+
+/** True when the difficulty is a scales rung for the instrument. */
+export const isScaleLevel = (ctx: SetupContext, instrumentId: string, level: number): boolean => ctx.scaleLevels?.(instrumentId).includes(level) ?? false;
+
+/**
+ * The one plain line that stands in for Key, Time signature, Tempo and Length at a scales difficulty (R89, R91):
+ * "Scales: the simplest place to start" at 1, "More keys, minor, pentatonic and blues" at 2. Undefined at a
+ * sight-reading difficulty, where those rows show.
+ */
+export function scalesStatement(p: PracticeSettings, ctx: SetupContext): string | undefined {
+  const level = effectiveLevel(p, ctx);
+  if (!isScaleLevel(ctx, p.instrumentId, level)) return undefined;
+  return copy(level <= 1 ? 'home.scales.statement' : 'home.scales.statement.2');
+}
+
+/** "Simple scales", "Harder scales" or "Sight reading" for a difficulty of an instrument (PLAN R91). */
+export const kindOfLevel = (ctx: SetupContext, instrumentId: string, level: number): DifficultyKind => (isScaleLevel(ctx, instrumentId, level) ? 'scales' : 'pieces');
 
 export function listedInstruments(cfg: Configs, showBeta: boolean): Instrument[] {
   return cfg.instruments.instruments.filter((i) => i.status === 'launch' || showBeta);
@@ -39,7 +66,7 @@ export function listedInstruments(cfg: Configs, showBeta: boolean): Instrument[]
  */
 export function effectiveLevel(p: PracticeSettings, ctx: SetupContext): number {
   const l = p.mode === 'ranked' || p.level === 'random' ? ctx.playerLevel(p.instrumentId) : p.level;
-  return Math.min(10, Math.max(1, Math.round(l)));
+  return Math.min(maxLevel(ctx.cfg), Math.max(1, Math.round(l)));
 }
 
 export function levelDef(cfg: Configs, level: number): LevelDef {
@@ -52,7 +79,8 @@ export type LevelStock = 'none' | 'thin' | 'ok';
 
 export function levelCounts(ctx: SetupContext, instrumentId: string): Record<number, number> {
   const out: Record<number, number> = {};
-  for (const l of LEVELS) out[l] = ctx.eligible(instrumentId, l, null);
+  // A scales rung always has music: its scales are generated, never drawn from the corpus (PLAN R68, R91).
+  for (const l of levelsOf(ctx.cfg)) out[l] = isScaleLevel(ctx, instrumentId, l) ? Math.max(THIN_LEVEL, ctx.eligible(instrumentId, l, null)) : ctx.eligible(instrumentId, l, null);
   return out;
 }
 
@@ -79,7 +107,7 @@ export type KeyChange = { level: number; adds: 'minor' } | { level: number; adds
 
 export function nextKeyChange(cfg: Configs, level: number): KeyChange | null {
   const cur = levelDef(cfg, level).writtenKeys;
-  for (let l = level + 1; l <= 10; l++) {
+  for (let l = level + 1; l <= maxLevel(cfg); l++) {
     const k = levelDef(cfg, l).writtenKeys;
     if (k.modes.includes('minor') && !cur.modes.includes('minor')) return { level: l, adds: 'minor' };
     if (k.maxAccidentals > cur.maxAccidentals) return { level: l, adds: 'more', max: k.maxAccidentals };
@@ -178,9 +206,9 @@ export function normalize(p: PracticeSettings, ctx: SetupContext): PracticeSetti
   if (next.level === 'random') next.level = ctx.playerLevel(next.instrumentId);
   {
     const counts = levelCounts(ctx, next.instrumentId);
-    let l = Math.min(10, Math.max(1, Math.round(next.level)));
+    let l = Math.min(maxLevel(ctx.cfg), Math.max(1, Math.round(next.level)));
     if (counts[l] === 0) {
-      const open = LEVELS.filter((x) => counts[x]! > 0).sort((a, b) => Math.abs(a - l) - Math.abs(b - l) || a - b);
+      const open = levelsOf(ctx.cfg).filter((x) => counts[x]! > 0).sort((a, b) => Math.abs(a - l) - Math.abs(b - l) || a - b);
       if (open[0] !== undefined) l = open[0];
     }
     next.level = l;
@@ -205,10 +233,13 @@ export function normalize(p: PracticeSettings, ctx: SetupContext): PracticeSetti
 /** One suggestion for an empty pool, built from counts alone (the session adds seen-ness). */
 export function localSuggestions(p: PracticeSettings, ctx: SetupContext): Partial<PracticeSettings>[] {
   const level = effectiveLevel(p, ctx);
+  // A scales rung is never empty: Start runs a scale, whatever the corpus holds at that difficulty.
+  if (isScaleLevel(ctx, p.instrumentId, level)) return [];
   if (ctx.eligible(p.instrumentId, level, p.meter === 'random' ? null : p.meter) > 0) return [];
   const out: Partial<PracticeSettings>[] = [];
   if (p.meter !== 'random' && ctx.eligible(p.instrumentId, level, null) > 0) out.push({ meter: 'random' });
-  const near = LEVELS.filter((l) => l !== level && ctx.eligible(p.instrumentId, l, null) > 0).sort(
+  const counts = levelCounts(ctx, p.instrumentId);
+  const near = levelsOf(ctx.cfg).filter((l) => l !== level && (counts[l] ?? 0) > 0).sort(
     (a, b) => Math.abs(a - level) - Math.abs(b - level) || a - b,
   );
   // Ranked is locked to the player's difficulty (R76): the way out is Practice, not another difficulty.
@@ -266,7 +297,8 @@ export const anyXpPercent = (cfg: Configs): number => Math.round(cfg.progression
 
 /** The nearest difficulty with music in a direction, or null (stepping skips difficulties without music, 5.3). */
 export function stepLevel(counts: Readonly<Record<number, number>>, level: number, dir: 1 | -1): number | null {
-  for (let l = level + dir; l >= 1 && l <= 10; l += dir) if ((counts[l] ?? 0) > 0) return l;
+  const top = Math.max(0, ...Object.keys(counts).map(Number));
+  for (let l = level + dir; l >= 1 && l <= top; l += dir) if ((counts[l] ?? 0) > 0) return l;
   return null;
 }
 
@@ -304,6 +336,10 @@ export interface DifficultyRow {
   fewTag: SetupText | null;
   /** The level description from levels.json. */
   description: string;
+  /** Scales or sight reading at this difficulty for this instrument (PLAN R91). */
+  kind: DifficultyKind;
+  /** "1 Simple scales", "2 Harder scales", "3 Sight reading": the number with its plain name. */
+  name: string;
   /** "At difficulty 2: C3 to C4". */
   servedLine: RangeText;
 }
@@ -408,16 +444,19 @@ export function orderedKeys(def: LevelDef, mode: 'major' | 'minor'): KeySig[] {
 
 function difficultyRow(p: PracticeSettings, ctx: SetupContext, inst: Instrument, name: string, level: number, def: LevelDef): DifficultyRow {
   const counts = levelCounts(ctx, inst.id);
-  const withMusic = LEVELS.filter((l) => (counts[l] ?? 0) > 0);
-  const skipped = LEVELS.filter((l) => (counts[l] ?? 0) === 0);
+  const levels = levelsOf(ctx.cfg);
+  const top = maxLevel(ctx.cfg);
+  const withMusic = levels.filter((l) => (counts[l] ?? 0) > 0);
+  const skipped = levels.filter((l) => (counts[l] ?? 0) === 0);
   const count = counts[level] ?? 0;
-  const few = count > 0 && count < THIN_LEVEL;
-  const yourLevel = Math.min(10, Math.max(1, Math.round(ctx.playerLevel(inst.id))));
+  const kind = kindOfLevel(ctx, inst.id, level);
+  const few = kind === 'pieces' && count > 0 && count < THIN_LEVEL;
+  const yourLevel = Math.min(top, Math.max(1, Math.round(ctx.playerLevel(inst.id))));
   const locked = p.mode === 'ranked';
   const relation = level === yourLevel ? 'same' : level > yourLevel ? 'above' : 'below';
   return {
     value: level,
-    max: 10,
+    max: top,
     yourLevel,
     relation,
     relationNote:
@@ -430,7 +469,7 @@ function difficultyRow(p: PracticeSettings, ctx: SetupContext, inst: Instrument,
     withMusic,
     skipped,
     counts,
-    segments: LEVELS.map((l) => ({ level: l, filled: l <= level, hasMusic: (counts[l] ?? 0) > 0 })),
+    segments: levels.map((l) => ({ level: l, filled: l <= level, hasMusic: (counts[l] ?? 0) > 0 })),
     prev: stepLevel(counts, level, -1),
     next: stepLevel(counts, level, 1),
     skippedNote: skipped.length > 0 ? text('home.levelNoMusic', { instrument: name, levels: formatLevelList(skipped) }) : null,
@@ -438,6 +477,8 @@ function difficultyRow(p: PracticeSettings, ctx: SetupContext, inst: Instrument,
     fewNote: few ? text('home.levelFewMusic') : null,
     fewTag: few ? text('setup.difficulty.fewTag') : null,
     description: def.description,
+    kind,
+    name: difficultyLabel(level, kind),
     servedLine: rangeModel(ctx.cfg, inst, level).servedLine,
   };
 }
@@ -589,7 +630,7 @@ export function fallbackNotes(requested: PracticeSettings, next: PracticeSetting
   const inst = ctx.cfg.instrumentById[next.instrumentId];
   const level = effectiveLevel(next, ctx);
   if (requested.level !== 'random' && next.level !== 'random' && requested.mode !== 'ranked') {
-    const asked = Math.min(10, Math.max(1, Math.round(requested.level)));
+    const asked = Math.min(maxLevel(ctx.cfg), Math.max(1, Math.round(requested.level)));
     if (asked !== next.level && inst) {
       out.push({
         row: 'difficulty',

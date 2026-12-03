@@ -8,6 +8,7 @@ import { calibrateReferrer } from './CalibrationScreen.tsx';
 import { MAC_BUILT_IN } from '../../../core/bluetooth-evidence.fixtures.ts';
 import { calReducer, calibrationIsMandatoryPath, diagnosticsWithResult, initialCalState, methodFor, offsetTick, stageStatuses, warningsFor } from './flow.ts';
 import type { CalProgress, LoopbackOutcome } from './services.ts';
+import { fakePicker } from '../../input-picker-fake.ts';
 import { checksSpeakers, fakeServices, headphonePlan, loopbackBad, loopbackOk, playAlongBad, playAlongOk, route, speakerPlan } from './test-services.ts';
 
 const source: LocationSource = { getHash: () => '#/calibrate', subscribe: () => () => undefined, navigate: () => undefined };
@@ -253,7 +254,7 @@ describe('CalibrationCard', () => {
       expect(document.querySelector('.ob-text')?.textContent).toBe('We measure how long sound needs to get from your speakers into the microphone, so the marks on your notes are fair.');
       const rows = [...document.querySelectorAll('[data-testid="cal-io"] .cal-io-row')].map((row) => row.querySelector('dt')?.textContent);
       expect(rows).toEqual(['Sound comes out of', 'Sound comes in from']);
-      // Output is a choice (speakers, wired headphones, Bluetooth); the microphone is a name, never a select.
+      // Output is a choice (speakers, wired headphones, Bluetooth); one microphone is a name, not a select (calibration-mic.test.tsx).
       expect(document.querySelector('select[aria-label="Sound comes out of"]')).not.toBeNull();
       expect(document.querySelectorAll('select')).toHaveLength(1);
       expect(document.querySelector('[data-testid="cal-mic"]')?.textContent).toBe('Built-in mic');
@@ -276,8 +277,7 @@ describe('CalibrationCard', () => {
       expect(footer.current?.note).toBeNull();
     });
     it('a microphone with no reported name reads as the default microphone', async () => {
-      const svc = fakeServices();
-      svc.inputName = async () => null;
+      const svc = fakeServices({ inputs: fakePicker({ named: false }) });
       mountWizard(svc);
       await act(async () => {
         await Promise.resolve();
@@ -315,7 +315,7 @@ describe('CalibrationCard', () => {
     await press('Try again');
     expect(names()).toContain('Use an estimate');
   });
-  it('the click preview is never on the first screen or while measuring; it sits beside the question on the result; the select locks while measuring', async () => {
+  it('there is no click preview on any calibration screen: not on the first screen, while measuring, or beside the question on the result; the select locks while measuring', async () => {
     const svc = fakeServices();
     let release: (v: ReturnType<typeof loopbackOk>) => void = () => undefined;
     svc.runLoopback = (x) =>
@@ -327,12 +327,11 @@ describe('CalibrationCard', () => {
     current = mount(wrap(<CalibrationCard services={svc} onDone={() => undefined} />));
     expect(names()).not.toContain('Hear the click');
     act(() => button('Start calibration').click());
-    expect(svc.stops).toBeGreaterThan(0);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(names()).not.toContain('Hear the click');
-    expect(document.body.textContent).toContain('The output choice is locked while we measure.');
+    expect(document.body.textContent).toContain('The output and microphone choices are locked while we measure.');
     expect([...document.querySelectorAll('select')].every((x) => x.closest('[aria-disabled="true"]') !== null || x.disabled || x.getAttribute('aria-disabled') === 'true')).toBe(true);
     // The mark of the click that has sounded is lit; the others wait.
     expect(document.querySelectorAll('.cal-dots')[0]!.querySelectorAll('.cal-dot[data-state="sounding"], .cal-dot[data-state="heard"]')).toHaveLength(1);
@@ -340,11 +339,14 @@ describe('CalibrationCard', () => {
       release(loopbackOk());
       await new Promise((r) => setTimeout(r, 0));
     });
-    expect(document.body.textContent).not.toContain('The output choice is locked');
-    // The result asks the question, and the preview is offered there to help answer it.
-    expect(names()).toContain('Hear the click');
-    await press('Hear the click');
-    expect(svc.calls).toContain('hear');
+    expect(document.body.textContent).not.toContain('The output and microphone choices are locked');
+    // The result asks the question with its two answers and nothing that plays a click (owner, 2026-12-03).
+    expect(document.body.textContent).toContain('When you sing or play, can you still hear the click?');
+    expect(names()).toContain('Yes, I can hear it');
+    expect(names()).toContain('No, it gets drowned out');
+    expect(names()).not.toContain('Hear the click');
+    expect(document.querySelector('.cal-audibility')?.querySelectorAll('button')).toHaveLength(2);
+    expect(svc.calls).not.toContain('hear');
     await press('Yes, I can hear it');
     expect(names()).not.toContain('Hear the click');
   });

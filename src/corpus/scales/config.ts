@@ -36,12 +36,18 @@ export function scaleProblems(config: ScalesConfig, cfg: Configs): string[] {
     patternIds.add(p.id);
     if (p.degrees.length < 2) out.push(`pattern ${p.id}: needs at least two degrees`);
     if (p.degrees.some((d) => !Number.isInteger(d) || d < 1)) out.push(`pattern ${p.id}: degrees are whole numbers from 1`);
+    if (p.alters && p.alters.length !== p.degrees.length) out.push(`pattern ${p.id}: alters needs one entry per degree`);
+    if (p.alters?.some((a) => !Number.isInteger(a) || Math.abs(a) > 1)) out.push(`pattern ${p.id}: alters are -1, 0 or 1`);
   }
   const instruments = new Set<string>();
+  const idsByInstrument = new Map<string, Set<string>>();
   for (const set of config.sets) {
-    const where = `set ${set.instrumentId}`;
-    if (instruments.has(set.instrumentId)) out.push(`${where}: listed twice`);
-    instruments.add(set.instrumentId);
+    const level = set.level ?? config.level;
+    const where = level === config.level ? `set ${set.instrumentId}` : `set ${set.instrumentId} (difficulty ${level})`;
+    if (!cfg.levelByNumber[level]) out.push(`${where}: level ${level} is not a difficulty`);
+    // One set per instrument and difficulty (PLAN R91); a scale id names one scale of the instrument, whatever its set.
+    if (instruments.has(`${set.instrumentId}|${level}`)) out.push(`${where}: listed twice`);
+    instruments.add(`${set.instrumentId}|${level}`);
     const inst = cfg.instrumentById[set.instrumentId];
     if (!inst) {
       out.push(`${where}: unknown instrument`);
@@ -57,7 +63,8 @@ export function scaleProblems(config: ScalesConfig, cfg: Configs): string[] {
     const [full0, full1] = inst.fullWrittenRange;
     if (span[0] > span[1]) out.push(`${where}: span runs downwards`);
     if (span[0] < full0 || span[1] > full1) out.push(`${where}: span ${set.span.join('-')} is outside the full range ${full0}-${full1} (MIDI)`);
-    const ids = new Set<string>();
+    let ids = idsByInstrument.get(set.instrumentId);
+    if (!ids) idsByInstrument.set(set.instrumentId, (ids = new Set<string>()));
     for (const def of set.scales) {
       const at = `${where} scale ${def.id}`;
       if (ids.has(def.id)) out.push(`${at}: duplicate id`);

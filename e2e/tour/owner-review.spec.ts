@@ -8,7 +8,7 @@
 //    4  calibration status stays on screen      "Not calibrated" on Practice and the read-through; no old banner text
 //    5  tries and previous tries                no noun "take"; results > See all tries > try detail > Hear what we heard
 //    6  tighter right panel                     the page and the setup do not scroll (the project's own viewport)
-//    7  the key note                            the difficulty 2 sentence (difficulty 1 is scales, R89); no "More keys from"
+//    7  the key note                            the difficulty 3 sentence (1 and 2 are scales, R89 and R91); no "More keys from"
 //    8  time signature                          the row and chip say "Time signature"
 //    9  clock-rate error                        a forced clock-rate error still reaches the count-in; no "wrong speed"
 //   10  tone and played-note marks                   the starting-pitch card and "Marks start at bar 1"; no ghost before bar 1
@@ -267,20 +267,20 @@ test('owner review: baritone at difficulty 1, the fifteen points, then a graded 
 
   // Difficulty 1: setup starts everyone there (round 3, R75).
   let row = await openRow(page, 'difficulty');
-  await expect(row.getByText(/1\s*of 10/).first()).toBeVisible();
+  await expect(row.getByText(/1\s*of 11/).first()).toBeVisible();
   await closeRow(page);
 
-  // Difficulty 1 is scales (R89): no key row. Step to difficulty 2 (Practice) for the piece options.
+  // Difficulties 1 and 2 are scales (R89, R91): no key row. Step to difficulty 3 (Practice) for the piece options.
   await point(16, 'difficulty 1 is scales: one statement, no key, time signature, tempo or length', async () => {
     await expect(home.getByText('Scales: the simplest place to start')).toBeVisible();
     await expect(page.locator('[data-chip="key"], [data-setup-slot="key"]').filter({ visible: true })).toHaveCount(0);
-    await setDifficulty(page, 2);
+    await setDifficulty(page, 3);
   });
 
-  await point(7, 'the key note says what difficulty 2 uses', async () => {
+  await point(7, 'the key note says what difficulty 3 uses', async () => {
     row = await openRow(page, 'key');
     const text = await row.innerText();
-    expect(text).toContain('Difficulty 2 uses major and minor keys with up to 1 sharp or flat.');
+    expect(text).toContain('Difficulty 3 uses major and minor keys with up to 1 sharp or flat.');
     expect(text).not.toMatch(/More keys from/i);
     await shot('practice-key', !isPhone(page));
     await closeRow(page);
@@ -339,7 +339,7 @@ test('owner review: baritone at difficulty 1, the fifteen points, then a graded 
   // Practice mode (Ranked needs calibration), then the read-through.
   await chooseOutput(page, 'Wired headphones');
   await expect(home.getByRole('checkbox', { name: 'Keep my score' })).not.toBeChecked();
-  await setDifficulty(page, 2);
+  await setDifficulty(page, 3);
   await page.getByRole('button', { name: /^Start$/ }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await shot('cover');
@@ -421,7 +421,7 @@ test('owner review: baritone at difficulty 1, the fifteen points, then a graded 
   // ---- Part two: a graded try (the test clock puts bar 1 at a known time in the fake capture) --------------------
   await page.goto(`./?testClock=1&testClockSec=${LOOP_T0_SEC}#/`);
   await expect(home).toBeVisible({ timeout: 30_000 });
-  await setDifficulty(page, 2);
+  await setDifficulty(page, 3);
   await page.getByRole('button', { name: /^Start$/ }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Show the music' }).click();
@@ -429,8 +429,8 @@ test('owner review: baritone at difficulty 1, the fifteen points, then a graded 
   await expect.poll(() => page.evaluate(() => document.fonts.check('30pt Bravura')), { timeout: 15_000 }).toBe(true);
   const plan = await planWithoutPickup(page, pagePlan);
   const served = await page.evaluate(() => (window as unknown as { __sr: { session: { prepared: { levelServed: number } | null } } }).__sr.session.prepared?.levelServed);
-  // Difficulty 1 is scales (R89): the walk steps up to difficulty 2 for the piece it sings.
-  expect(served, 'the walk reads a difficulty 2 piece').toBe(2);
+  // Difficulties 1 and 2 are scales (R89, R91): the walk steps up to difficulty 3 for the piece it sings.
+  expect(served, 'the walk reads a difficulty 3 piece').toBe(3);
   writeTrailingWav(wav, plan, LOOP_T0_SEC);
   notes.push(`trailing take: bpm ${plan.bpm}, ${plan.expected.length} notes`);
 

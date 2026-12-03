@@ -20,7 +20,8 @@ export function levelDef(cfg: Configs, level: number): LevelDef {
 
 /** Written MIDI band for the level, inclusive (02 §1.4). */
 export function bandFor(inst: Instrument, def: LevelDef): [number, number] {
-  return instrumentBand(inst, def.level);
+  // On the player's ladder (PLAN R91) a difficulty's band is that of the level whose rules it uses.
+  return instrumentBand(inst, def.rulesLevel ?? def.level);
 }
 
 /** Bottom staff line as an absolute diatonic position (octave * 7 + letter index), E4 for treble. */

@@ -37,9 +37,11 @@ import { InterruptionController } from '../platform/web/ios/interruption-wiring.
 import { KeepAwakeController, createPersistTrigger, wakeLockFromNavigator } from '../platform/web/ios/keep-awake.ts';
 import { LocalStorageMirror, openStore } from '../platform/web/store/index.ts';
 import { defaultAppSettings } from '../store/defaults.ts';
+import { ladderRepos, upgradeStoredLadder } from '../store/ladder-migration.ts';
 import { acknowledgeStorageLoss, checkStorage } from '../store/storage-loss.ts';
 import { App } from './App.tsx';
 import { appearanceFromSettings } from './appearance.tsx';
+import { restoreInput } from './compose/input-picker.ts';
 import { composeApp, type AppBackend, type AppRuntime } from './compose/app-services.ts';
 import { appConfigs, appScales } from './compose/configs.ts';
 import { createValue } from './compose/values.ts';
@@ -107,7 +109,11 @@ export async function boot(root: Root): Promise<void> {
     const testClock = !native && testClockRequested(window.location.search, window.location.hash);
     let configs = appConfigs();
     const store = await openStore();
-    const { repos, kv } = store;
+    const { kv } = store;
+    // PLAN R91: difficulties stored before the ladder (1 simple scales, 2 harder scales, 3 and up sight reading) are
+    // read in its numbering. The profile and settings are rewritten once; attempts are moved as they are read.
+    await upgradeStoredLadder(store.repos);
+    const repos = ladderRepos(store.repos);
     const mirror = new LocalStorageMirror();
     const idGen = (): string => randomId(crypto);
     const clockWall = (): string => new Date().toISOString();
@@ -140,6 +146,8 @@ export async function boot(root: Root): Promise<void> {
       ...(testClock ? { testClockT0AfterCaptureSec: Number.isFinite(t0After) ? t0After : 2 } : {}),
     };
     const audio: AppBackend = nat?.audio ?? (testClock ? new TestClockBackend(backendOpts) : new WebAudioBackend(backendOpts));
+    // The microphone chosen earlier opens at the first unlock (nothing is open yet, so this only remembers it).
+    await restoreInput(audio, kv);
 
     const timers = {
       setTimeout: (fn: () => void, ms: number): unknown => setTimeout(fn, ms),
@@ -210,7 +218,7 @@ export async function boot(root: Root): Promise<void> {
         void persist.attemptCompleted().catch(() => null);
       },
       pruneDebug() {
-        idle(() => void repos.pruneDebug(clockWall()).catch(() => 0));
+        idle(() => void store.repos.pruneDebug(clockWall()).catch(() => 0));
       },
       localDayOf: (iso) => localDayOf(new Date(iso)),
       rng: createRng(crypto.getRandomValues(new Uint32Array(1))[0] ?? 1),
@@ -218,13 +226,6 @@ export async function boot(root: Root): Promise<void> {
       timers,
       idle,
       micBrowser: pickMicBrowser(capabilities, /firefox/i.test(navigator.userAgent) ? 'firefox' : undefined),
-      async inputDevices() {
-        if (nat) return nat.inputDevices();
-        const md = navigator.mediaDevices;
-        if (!md?.enumerateDevices) return [];
-        const all = await md.enumerateDevices();
-        return all.filter((d) => d.kind === 'audioinput' && d.deviceId).map((d) => ({ id: d.deviceId, label: d.label || d.deviceId }));
-      },
       async storageUsed() {
         const est = await navigator.storage?.estimate?.();
         return est?.usage ?? null;

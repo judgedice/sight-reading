@@ -20,7 +20,7 @@ async function onboardBaritone(page: Page): Promise<void> {
   await walkWizard(page, { mic: 'allow', instrument: /^Baritone voice/ });
 }
 
-test('trailing voice at difficulty 2: no ghost or extra mark during the try, no extra in the results, diagnostics saved', async ({ page }, info) => {
+test('trailing voice at difficulty 3: no ghost or extra mark during the try, no extra in the results, diagnostics saved', async ({ page }, info) => {
   test.setTimeout(240_000);
   const wav = process.env['E2E_LOOP_WAV']!;
   const errors = watchErrors(page);
@@ -31,9 +31,9 @@ test('trailing voice at difficulty 2: no ghost or extra mark during the try, no 
   const home = page.getByTestId('screen-home');
   const phone = (page.viewportSize()?.width ?? 1280) < 1024;
   expect(phone).toBe(false);
-  // Everyone starts at difficulty 1 (round 3, R75), which is scales (R89) and has no piece: the walk steps Home to 2.
+  // Everyone starts at difficulty 1 (round 3, R75); 1 and 2 are scales (R89, R91) and have no piece: the walk steps Home to 3.
   await chooseMode(page, 'practice');
-  await expect(home.getByText(/2\s*of 10/).first()).toBeVisible();
+  await expect(home.getByText(/3\s*of 11/).first()).toBeVisible();
   await page.getByRole('button', { name: /^Start$/ }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Show the music' }).click();
@@ -43,7 +43,8 @@ test('trailing voice at difficulty 2: no ghost or extra mark during the try, no 
 
   const plan = await planWithoutPickup(page, pagePlan);
   const served = await page.evaluate(() => (window as unknown as { __sr: { session: { prepared: { levelServed: number } | null } } }).__sr.session.prepared?.levelServed);
-  expect(served).toBe(2);
+  // The first sight-reading difficulty (R91): the piece difficulty 2 served before.
+  expect(served).toBe(3);
   expect(plan.instrumentId).toBe('voice-baritone');
   writeTrailingWav(wav, plan, LOOP_T0_SEC);
   info.annotations.push({ type: 'take', description: `bpm ${plan.bpm}, ${plan.expected.length} notes, ends ${plan.endSec.toFixed(1)} s` });

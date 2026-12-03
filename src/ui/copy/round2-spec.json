@@ -161,7 +161,7 @@
     "diagnostics.save": "Save file",
     "diagnostics.share": "Share…",
     "settings.display.ghostsLive": "Show played notes live",
-    "settings.display.ghostsLive.from4": "From difficulty 4",
+    "settings.display.ghostsLive.from4": "From difficulty {level}",
     "settings.display.ghostsLive.always": "Always",
     "settings.display.ghostsLive.never": "Never",
     "settings.display.ghostsLive.hint": "A wrong note always shows the note you sang, in grey. This is for extra notes (plus signs) and early or late notes, which at low difficulties wait for the results.",

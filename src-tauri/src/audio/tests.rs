@@ -862,3 +862,131 @@ fn device_change_refreshes_the_route_and_tells_the_webview() {
     assert_eq!(route["latency"]["trust"], "C");
     host.close();
 }
+
+// ---- input devices ------------------------------------------------------------------------------------------------
+
+#[test]
+fn the_fake_device_lists_two_named_inputs_with_the_hooks_on_and_one_without() {
+    let _g = ENV.lock().unwrap();
+    std::env::set_var("SR_AUDIO_DEVICE", "fake");
+    std::env::remove_var("SR_E2E_HOOKS");
+    let one = input_devices().unwrap();
+    assert_eq!(one.len(), 1);
+    assert!(one[0].is_default && !one[0].name.is_empty());
+    std::env::set_var("SR_E2E_HOOKS", "1");
+    let two = input_devices().unwrap();
+    assert_eq!(two.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), ["Fake microphone A", "Fake microphone B"]);
+    assert_eq!(two.iter().filter(|d| d.is_default).count(), 1, "one default");
+    assert_ne!(two[0].id, two[1].id, "the ids tell the two apart");
+    assert_eq!(js(&two[0]), json!({"id": two[0].id, "name": "Fake microphone A", "isDefault": true}));
+    std::env::remove_var("SR_E2E_HOOKS");
+    std::env::remove_var("SR_AUDIO_DEVICE");
+}
+
+#[test]
+fn the_input_device_is_opened_by_id_and_the_route_carries_that_id() {
+    let _g = ENV.lock().unwrap();
+    std::env::set_var("SR_AUDIO_DEVICE", "fake");
+    std::env::set_var("SR_E2E_HOOKS", "1");
+    let devices = input_devices().unwrap();
+    let host = AudioHost::default();
+    let (sink, _rx) = collecting_sink();
+    let info = open_selected(&host, OpenConfig { input: true, input_device: Some(devices[1].id.clone()), ..OpenConfig::default() }, sink).unwrap();
+    assert_eq!(info.route.input_uid, devices[1].id, "the route names the device that was asked for");
+    host.close();
+    let (sink, _rx) = collecting_sink();
+    let info = open_selected(&host, OpenConfig { input: true, ..OpenConfig::default() }, sink).unwrap();
+    assert_eq!(info.route.input_uid, devices[0].id, "no choice opens the default");
+    host.close();
+    // A device that is not there fails the open, and nothing stays open.
+    let (sink, _rx) = collecting_sink();
+    let err = open_selected(&host, OpenConfig { input: true, input_device: Some("gone".into()), ..OpenConfig::default() }, sink).unwrap_err();
+    assert!(err.starts_with("audio input device not found: gone"), "{err}");
+    assert!(host.clock_sync().is_err(), "no session is open");
+    std::env::remove_var("SR_E2E_HOOKS");
+    std::env::remove_var("SR_AUDIO_DEVICE");
+}
+
+#[test]
+fn a_name_that_two_inputs_share_opens_the_first_and_an_id_opens_exactly_one() {
+    use sr_audio_device::InputDeviceInfo;
+    let same = |id: &str, is_default| InputDeviceInfo { id: id.into(), name: "USB microphone".into(), is_default };
+    let config = FakeConfig { inputs: vec![same("usb:1", true), same("usb:2", false)], ..FakeConfig::default() };
+    let open = |wanted: &str| {
+        let host = AudioHost::default();
+        let (sink, _rx) = collecting_sink();
+        let info = host.open_with(Box::new(FakeIo::new(config.clone())), OpenConfig { input: true, input_device: Some(wanted.into()), ..OpenConfig::default() }, sink).unwrap();
+        host.close();
+        info.route.input_uid
+    };
+    assert_eq!(open("usb:2"), "usb:2", "the id picks the second device although the names are equal");
+    assert_eq!(open("USB microphone"), "usb:1", "the shared name takes the first one listed");
+}
+
+#[test]
+fn changing_the_input_device_keeps_the_output_and_engine_time_running_and_changes_the_route() {
+    let host = AudioHost::default();
+    let config = FakeConfig { inputs: sr_audio_device::fake_io::input_devices(true), ..FakeConfig::default() };
+    let a = config.inputs[0].id.clone();
+    let b = config.inputs[1].id.clone();
+    let info = open_duplex(&host, config);
+    assert_eq!(info.route.input_uid, a);
+    let before = host.clock_sync().unwrap().engine_sec;
+    let info = host.set_input_device(Some(b.clone())).unwrap();
+    assert_eq!(info.route.input_uid, b);
+    assert_eq!((info.in_frames, info.input_rate), (Some(256), Some(48_000)), "the input is still open");
+    assert!(host.clock_sync().unwrap().engine_sec >= before, "engine time did not restart");
+    // Back to the default: the first one.
+    assert_eq!(host.set_input_device(None).unwrap().route.input_uid, a);
+    // A device that is not there changes nothing.
+    let err = host.set_input_device(Some("gone".into())).unwrap_err();
+    assert!(err.contains("not found"), "{err}");
+    assert_eq!(host.set_input(true).unwrap().route.input_uid, a);
+    host.close();
+}
+
+#[test]
+fn an_input_device_chosen_while_the_input_is_closed_is_used_when_it_opens() {
+    let host = AudioHost::default();
+    let config = FakeConfig { inputs: sr_audio_device::fake_io::input_devices(true), ..FakeConfig::default() };
+    let b = config.inputs[1].id.clone();
+    open_duplex(&host, config);
+    assert_eq!(host.set_input(false).unwrap().route.input_uid, "");
+    assert_eq!(host.set_input_device(Some(b.clone())).unwrap().route.input_uid, "", "closed stays closed");
+    assert_eq!(host.set_input(true).unwrap().route.input_uid, b);
+    host.close();
+}
+
+#[test]
+fn the_input_device_cannot_change_during_a_capture_and_the_capture_data_is_unaffected_before_and_after() {
+    let host = AudioHost::default();
+    let config = FakeConfig { inputs: sr_audio_device::fake_io::input_devices(true), ..FakeConfig::default() };
+    let b = config.inputs[1].id.clone();
+    open_duplex(&host, config);
+    let (sink, packets) = packet_sink();
+    host.capture_start(512, Arc::clone(&sink)).unwrap();
+    let err = host.set_input_device(Some(b.clone())).unwrap_err();
+    assert!(err.contains("stop it"), "{err}");
+    std::thread::sleep(Duration::from_millis(200));
+    host.capture_stop().unwrap();
+    // After the change a capture is the same kind of stream: contiguous packets that count from 0, one last flag.
+    host.set_input_device(Some(b)).unwrap();
+    let (sink2, packets2) = packet_sink();
+    let started = host.capture_start(512, sink2).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    host.capture_stop().unwrap();
+    for store in [&packets, &packets2] {
+        let (_, _, headers) = assemble(store);
+        assert!(!headers.is_empty());
+        assert_eq!(headers[0].seq, 0);
+        for (i, h) in headers.iter().enumerate() {
+            assert_eq!(h.dropped_before, 0);
+            if i > 0 {
+                assert_eq!(h.first_frame, headers[i - 1].first_frame + headers[i - 1].n_frames as f64, "contiguous at packet {i}");
+            }
+            assert_eq!(h.flags & wire::FLAG_LAST != 0, i == headers.len() - 1);
+        }
+    }
+    assert_eq!(assemble(&packets2).0 as f64, started.origin_frame);
+    host.close();
+}

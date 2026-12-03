@@ -15,6 +15,7 @@ import { RouterProvider, useRoute, type LocationSource } from '../../router.tsx'
 import { createRouteTable } from '../../routes.tsx';
 import { createStore } from 'zustand/vanilla';
 import { idleSoundView, type SoundView } from '../../../session/index.ts';
+import { fakePicker } from '../../input-picker-fake.ts';
 import { createSettingsScreen, type SettingsServices } from './index.ts';
 import { text } from './text.ts';
 import { sizeParts, normalizeDisplayName, patchSection } from './model.ts';
@@ -675,5 +676,55 @@ describe('Settings round 2 additions', () => {
     await render(h);
     expect(document.body.textContent).not.toContain(copy('diagnostics.keepSound'));
     expect(document.body.textContent).toContain(copy('settings.data.exportDiagnostics'));
+  });
+});
+
+describe('Settings > Sound > Microphone', () => {
+  const TWO = [
+    { id: 'a', label: 'Built-in microphone' },
+    { id: 'b', label: 'USB microphone' },
+  ];
+  const micSelect = (): HTMLSelectElement | null => document.querySelector<HTMLSelectElement>(`select[aria-label="${copy('settings.audio.input')}"]`);
+
+  it('is a labelled select of the listed microphones, the same picker as the calibration screen, and choosing one tells it', async () => {
+    const inputs = fakePicker({ devices: TWO });
+    await render(harness({ inputs }));
+    const sel = micSelect();
+    expect(sel).not.toBeNull();
+    expect([...(sel?.options ?? [])].map((o) => o.textContent)).toEqual([copy('calibrate.in.default'), 'Built-in microphone', 'USB microphone']);
+    expect(document.body.textContent).toContain(copy('settings.audio.input'));
+    setNativeValue(sel!, 'b', 'change');
+    await flush();
+    expect(inputs.chosen).toEqual(['b']);
+    expect(micSelect()?.value).toBe('b');
+  });
+
+  it('one microphone is its name as text, marked as the system gave it; before names exist it is the fallback text, with no select', async () => {
+    await render(harness({ inputs: fakePicker({ devices: [TWO[0]!] }) }));
+    expect(micSelect()).toBeNull();
+    expect(document.querySelector('[data-user-text]')?.textContent).toBe('Built-in microphone');
+    m?.unmount();
+    await render(harness({ inputs: fakePicker({ devices: TWO, named: false }) }));
+    expect(micSelect()).toBeNull();
+    expect(document.body.textContent).toContain(copy('calibrate.in.default'));
+  });
+
+  it('says in plain words when the microphone chosen earlier is not connected', async () => {
+    await render(harness({ inputs: fakePicker({ devices: TWO, gone: true }) }));
+    expect(document.querySelector('[data-testid="mic-picker-note"]')?.textContent).toBe(copy('audio.input.gone'));
+  });
+
+  it('while a try is capturing the select is disabled and the visible line that says why names it', async () => {
+    await render(harness({ inputs: fakePicker({ devices: TWO, busy: true }) }));
+    const sel = micSelect() as HTMLSelectElement;
+    expect(sel.disabled).toBe(true);
+    const why = document.getElementById(sel.getAttribute('aria-describedby') ?? 'none');
+    expect(why?.textContent).toBe(copy('settings.audio.inputLocked'));
+  });
+
+  it('without a picker the row shows the fallback text and nothing breaks', async () => {
+    await render(harness());
+    expect(micSelect()).toBeNull();
+    expect(document.body.textContent).toContain(copy('calibrate.in.default'));
   });
 });

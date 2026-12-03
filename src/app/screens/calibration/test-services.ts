@@ -1,6 +1,8 @@
 // Test-only fakes for the calibration services (not shipped).
 import type { PlatformCapabilities } from '../../../core/platform.ts';
 import type { AudioRouteInfo, Calibration } from '../../../core/types.ts';
+import { fakePicker } from '../../input-picker-fake.ts';
+import type { InputPicker } from '../../input-picker.tsx';
 import type { AudioPrefs, CalibrationServices, CalPlan, LoopbackOutcome, PlayAlongOutcome, SelfTestOutcome } from './services.ts';
 
 export const route: AudioRouteInfo = {
@@ -66,18 +68,16 @@ export interface FakeCal extends CalibrationServices {
   calls: string[];
   saved: Calibration[];
   exported: string[];
-  stops: number;
 }
 
-export function fakeServices(o: { caps?: Partial<PlatformCapabilities>; loopback?: LoopbackOutcome[]; playAlong?: PlayAlongOutcome[]; output?: AudioPrefs['outputMode']; route?: AudioRouteInfo } = {}): FakeCal {
+export function fakeServices(o: { inputs?: InputPicker; caps?: Partial<PlatformCapabilities>; loopback?: LoopbackOutcome[]; playAlong?: PlayAlongOutcome[]; output?: AudioPrefs['outputMode']; route?: AudioRouteInfo } = {}): FakeCal {
   const loopback = [...(o.loopback ?? [loopbackOk()])];
   const playAlong = [...(o.playAlong ?? [playAlongOk()])];
-  let prefs: AudioPrefs = { outputMode: o.output ?? 'speakers', inputDeviceId: null };
+  let prefs: AudioPrefs = { outputMode: o.output ?? 'speakers' };
   const s: FakeCal = {
     calls: [],
     saved: [],
     exported: [],
-    stops: 0,
     capabilities: { ...caps, ...o.caps },
     maxRtlMs: 120,
     plan: (mode) => (mode === 'speakers' ? speakerPlan() : headphonePlan()),
@@ -87,8 +87,7 @@ export function fakeServices(o: { caps?: Partial<PlatformCapabilities>; loopback
       prefs = { ...prefs, ...p };
       s.calls.push(`prefs:${JSON.stringify(p)}`);
     },
-    inputDevices: async () => [{ id: 'mic1', label: 'Built-in mic' }],
-    inputName: async () => 'Built-in mic',
+    inputs: o.inputs ?? fakePicker({ devices: [{ id: 'mic1', label: 'Built-in mic' }] }),
     unlock: () => {
       s.calls.push('unlock');
       return Promise.resolve(o.route ?? route);
@@ -108,12 +107,6 @@ export function fakeServices(o: { caps?: Partial<PlatformCapabilities>; loopback
     },
     save: async (c) => {
       s.saved.push(c);
-    },
-    hearClick: async () => {
-      s.calls.push('hear');
-    },
-    stopSounds: () => {
-      s.stops += 1;
     },
     exportDiagnostics: (j) => {
       s.exported.push(j);

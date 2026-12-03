@@ -41,6 +41,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             audio::audio_open,
+            audio::audio_input_devices,
+            audio::audio_set_input_device,
             audio::audio_close,
             audio::audio_release_input,
             audio::audio_set_input,

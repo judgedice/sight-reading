@@ -147,11 +147,15 @@ function transpositionText(t: TranspositionKind, concertNames: [string, string])
   }
 }
 
-/** Full, served and concert ranges with their text at one difficulty. */
-export function rangeModel(cfg: Configs, inst: Instrument, level: number): RangeModel {
+/**
+ * Full, served and concert ranges with their text at one difficulty. `served` (written MIDI, low and high) replaces
+ * the difficulty's band when what is served there is not drawn from it: a scales difficulty (PLAN R91) serves its scale
+ * set, whose lowest and highest notes are then the range the player is told.
+ */
+export function rangeModel(cfg: Configs, inst: Instrument, level: number, served?: readonly [number, number]): RangeModel {
   const tier = tierAt(cfg, level);
   const wFull: [number, number] = [inst.fullWrittenRange[0], inst.fullWrittenRange[1]];
-  const wServed = servedWrittenRange(cfg, inst, level);
+  const wServed: [number, number] = served ? [Math.max(wFull[0], served[0]), Math.min(wFull[1], served[1])] : servedWrittenRange(cfg, inst, level);
   const cFull = toConcert(inst, wFull);
   const cServed = toConcert(inst, wServed);
   const voice = isVoiceInstrument(inst);

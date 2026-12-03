@@ -26,7 +26,7 @@ use sr_audio_core::wire;
 use sr_audio_core::{engine, CaptureReader, ClockReader, EngineConfig, EngineHandle, Notification};
 use sr_audio_device::cpal_io::CpalIo;
 use sr_audio_device::fake_io::{FakeConfig, FakeIo, SignalControl};
-use sr_audio_device::{host_clock, DeviceError, DeviceEvent, DeviceIo, EngineFactory, InterruptionReason, OpenConfig, OpenInfo, RouteFacts, StreamKind};
+use sr_audio_device::{host_clock, DeviceError, DeviceEvent, DeviceIo, EngineFactory, InputDeviceInfo, InterruptionReason, OpenConfig, OpenInfo, RouteFacts, StreamKind};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request, Response};
 use tauri::State;
 
@@ -610,6 +610,21 @@ impl AudioHost {
         }
     }
 
+    /// `audio_set_input_device`: the input stream opens on this device from now on (`None` = the system default). With
+    /// the input open it is closed and opened again on the new device, the output keeps playing and engine time
+    /// continues; with it closed the choice waits for `audio_set_input`. Refused while a capture or a loopback
+    /// measurement runs, and when the device cannot be found or opened (the old choice stays).
+    pub fn set_input_device(&self, device: Option<String>) -> Result<OpenInfoJson, String> {
+        self.session(|s| {
+            if !matches!(lock(&s.shared.capture).mode, Mode::Idle) {
+                return Err("a capture or loopback measurement is running: stop it before changing the input device".into());
+            }
+            let info = s.device.set_input_device(device).map_err(|e| e.to_string())?;
+            s.info = info;
+            Ok(open_info_json(&s.info, anchor_now(&s.clock)))
+        })
+    }
+
     /// `audio_set_input` and `audio_release_input`: closes or reopens the input stream; the output keeps playing.
     /// Refused while a capture or a loopback measurement runs.
     pub fn set_input(&self, enabled: bool) -> Result<OpenInfoJson, String> {
@@ -1043,7 +1058,7 @@ pub fn open_selected(host: &AudioHost, cfg: OpenConfig, sink: EventSink) -> Resu
     }
     match host.open_with(real_device(&sink), cfg.clone(), Arc::clone(&sink)) {
         Ok(info) => Ok(info),
-        Err(e @ DeviceError::PermissionDenied) => Err(e.to_string()),
+        Err(e @ (DeviceError::PermissionDenied | DeviceError::InputNotFound(_))) => Err(e.to_string()),
         Err(e) if env("SR_AUDIO_ALLOW_FAKE").as_deref() == Some("1") => {
             eprintln!("audio: {e}; SR_AUDIO_ALLOW_FAKE=1, using the fake device");
             host.open_with(fake_device(host)?, cfg, sink).map_err(|e| e.to_string())
@@ -1158,6 +1173,8 @@ fn raw_body<'a>(request: &'a Request<'_>, what: &str) -> Result<&'a [u8], String
 /// Names of the commands of this module, for the build script's ACL manifest and the capability file.
 pub const COMMANDS: &[&str] = &[
     "audio_open",
+    "audio_input_devices",
+    "audio_set_input_device",
     "audio_close",
     "audio_release_input",
     "audio_set_input",
@@ -1181,15 +1198,60 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| format!("audio: worker thread failed: {e}"))?
 }
 
-/// `audio_open({ input, outputMode, events })`.
+/// One entry of `audio_input_devices`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InputDeviceJson {
+    /// The id to pass back as `inputDevice`; equals `route.inputUid` while the device is open.
+    pub id: String,
+    /// The name the system shows. Two devices may share one: tell them apart by `id`.
+    pub name: String,
+    /// The system's default input.
+    pub is_default: bool,
+}
+
+impl From<InputDeviceInfo> for InputDeviceJson {
+    fn from(d: InputDeviceInfo) -> Self {
+        InputDeviceJson { id: d.id, name: d.name, is_default: d.is_default }
+    }
+}
+
+/// The input devices the host offers: the real ones, or on the fake device its fake microphones (two with the
+/// end-to-end hooks on, one otherwise). Needs no open session and opens no stream.
+pub fn input_devices() -> Result<Vec<InputDeviceJson>, String> {
+    let list = if std::env::var("SR_AUDIO_DEVICE").as_deref() == Ok("fake") {
+        sr_audio_device::fake_io::input_devices(debug_hooks_enabled())
+    } else {
+        sr_audio_device::list_input_devices().map_err(|e| e.to_string())?
+    };
+    Ok(list.into_iter().map(InputDeviceJson::from).collect())
+}
+
+/// `audio_input_devices() -> [{ id, name, isDefault }]`.
 #[tauri::command]
-pub async fn audio_open(host: State<'_, AudioHost>, input: bool, output_mode: OutputMode, events: Channel<AudioEvent>) -> Result<OpenInfoJson, String> {
+pub async fn audio_input_devices() -> Result<Vec<InputDeviceJson>, String> {
+    blocking(input_devices).await
+}
+
+/// `audio_set_input_device({ device }) -> OpenInfo`: `device` is an id from `audio_input_devices`, or `null` for the
+/// system default.
+#[tauri::command]
+pub async fn audio_set_input_device(host: State<'_, AudioHost>, device: Option<String>) -> Result<OpenInfoJson, String> {
+    let host = (*host).clone();
+    blocking(move || host.set_input_device(device)).await
+}
+
+/// `audio_open({ input, outputMode, events, inputDevice? })`: `inputDevice` is an id from `audio_input_devices`; absent
+/// or `null` is the system default. An input device that is not there makes the open fail with "audio input device not
+/// found" and no stream stays open.
+#[tauri::command]
+pub async fn audio_open(host: State<'_, AudioHost>, input: bool, output_mode: OutputMode, events: Channel<AudioEvent>, input_device: Option<String>) -> Result<OpenInfoJson, String> {
     let _ = output_mode; // validated by the type; routing by mode comes with the platform latency modules
     let sink: EventSink = Arc::new(move |e| {
         let _ = events.send(e);
     });
     let host = (*host).clone();
-    blocking(move || open_selected(&host, OpenConfig { input, ..OpenConfig::default() }, sink)).await
+    blocking(move || open_selected(&host, OpenConfig { input, input_device, ..OpenConfig::default() }, sink)).await
 }
 
 /// `audio_close()`.

@@ -284,6 +284,8 @@ describe('round 2 vocabulary and new copy (01-ux.md 2 to 16, 04-design.md 10, 02
     for (const k of ['banner.calibrateNeeded', 'scan.coach', 'scan.practice.timeUp', 'home.keyFootnote', 'stars.optional', 'stars.title']) {
       expect(isCopyKey(k), k).toBe(false);
     }
+    // 2026-12-03: the calibration click preview is gone from the result screen too, so its label is gone with it.
+    expect(isCopyKey('action.hearClick')).toBe(false);
   });
 });
 
@@ -325,7 +327,7 @@ const SPEC: Readonly<Record<string, string>> = {
   "home.selector.noUnseen": "Difficulty {level} has no unseen music in {meter} for {instrument} yet.",
   "home.selector.setTimeRandom": "Set time to Any",
   "row.level": "Difficulty",
-  "progress.instrumentLevel": "Difficulty {level}",
+  "difficulty.full": "Difficulty {level} · {name}",
   "progress.ladder.future": "{xp} XP, difficulty {level}",
   "progress.best": "Best at difficulty {level}: {score}",
   "progress.window.label": "Recent tries with score kept at this difficulty", // R90: was "Recent ranked tries at this difficulty"
@@ -403,7 +405,6 @@ const SPEC: Readonly<Record<string, string>> = {
   "onboarding.mic.notNowHint": "Not now? You can still read and sing along, but tries won't be graded. You can turn the microphone on later from Home.",
   "onboarding.mic.continueWithout": "Continue without the microphone",
   "calibrate.skipHint": "If you skip, your tries are practice until you run it. You can run it later from Home or Settings.",
-  "action.hearClick": "Hear the click",
   "scan.cover.loading": "Getting the music…",
   "scan.skipFreeHint": "Skip is free before you see the music.",
   "scan.timeLeft": "{time} left",
@@ -472,7 +473,7 @@ const SPEC: Readonly<Record<string, string>> = {
   "listen.fromBar": "From bar {n}",
   "results.void.cleanScore": "Clean score. Nothing is marked when a try is not graded.",
   "tips.offToast": "Tips turned off. Turn them on in Settings > Practice.",
-  "calibrate.devicesLocked": "The output choice is locked while we measure.",
+  "calibrate.devicesLocked": "The output and microphone choices are locked while we measure.",
   "settings.audio.click.keepsCalibration": "Changing the sound keeps your calibration.",
   "settings.audio.click.playing": "Playing: {sound}",
   "settings.audio.metronomeVolume.hint": "Plays one click when you let go.",

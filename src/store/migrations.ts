@@ -1,10 +1,12 @@
 /**
  * Export-file migrations (01 section 11): one pure function per version step, each taking a file at version n
  * and returning one at version n+1. Individual documents carry their own `schemaVersion`; none has moved past 1.
+ * Version 2 (PLAN R91) renumbered the difficulties; each document also says so itself (`ladder: 2`).
  */
 import { defaultAppSettings } from './defaults.ts';
+import { migrateV1ToV2 } from './ladder-migration.ts';
 
-export const CURRENT_EXPORT_VERSION = 1;
+export const CURRENT_EXPORT_VERSION = 2;
 
 type Obj = Record<string, unknown>;
 
@@ -30,6 +32,8 @@ export function migrateV0ToV1(f: Obj): Obj {
 /** `MIGRATIONS[n]` upgrades a version-n file to version n+1. */
 export const MIGRATIONS: Readonly<Record<number, (f: Obj) => Obj>> = {
   0: migrateV0ToV1,
+  // PLAN R91: stored difficulties move to the ladder's numbering (1 stays 1, n from 2 becomes n + 1).
+  1: migrateV1ToV2,
 };
 
 export class MigrationError extends Error {

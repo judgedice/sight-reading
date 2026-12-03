@@ -3,6 +3,7 @@
  * (progression.json, levels), never from literals here.
  */
 import type { Configs, InstrumentProgress, PlayerProfile } from '../../../core/types.ts';
+import { difficultyFull } from '../../../ui/copy/difficulty-names.ts';
 import { instrumentName } from '../../../ui/copy/instrument-names.ts';
 import { patternDef } from '../results/model.ts';
 
@@ -66,17 +67,26 @@ export interface InstrumentCard {
   id: string;
   label: string;
   level: number;
+  /** "Difficulty 1 · Simple scales", "Difficulty 3 · Sight reading" (PLAN R91). */
+  levelLabel: string;
+  /** How many difficulties there are, for the meter. */
+  levels: number;
   attemptsRanked: number;
   squares: (WindowSquare | null)[];
   best: BestByLevel[];
 }
 
-/** One card per played instrument; the active instrument first, then by label. */
-export function instrumentCards(cfg: Configs, profile: PlayerProfile): InstrumentCard[] {
+/**
+ * One card per played instrument; the active instrument first, then by label. `scaleLevels` names the difficulties
+ * that are scales for an instrument (PLAN R91); without it every difficulty reads as sight reading.
+ */
+export function instrumentCards(cfg: Configs, profile: PlayerProfile, scaleLevels?: (instrumentId: string) => readonly number[]): InstrumentCard[] {
   const cards = Object.entries(profile.instruments).map(([id, p]) => ({
     id,
     label: cfg.instrumentById[id] ? instrumentName(cfg.instrumentById[id]) : id,
     level: p.level,
+    levelLabel: difficultyFull(p.level, scaleLevels?.(id).includes(p.level) ? 'scales' : 'pieces'),
+    levels: cfg.levels.levels.length,
     attemptsRanked: p.attemptsRanked,
     squares: windowSquares(p, cfg),
     best: bestByLevel(p),

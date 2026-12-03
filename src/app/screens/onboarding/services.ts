@@ -23,7 +23,7 @@ export interface OnboardingResult {
   calibration: CalibrationResult | null;
   /** Hear you: heard, skipped, or not reached (round 3, R74). */
   hear: Exclude<HearState, 'pending'>;
-  /** Ready's main button opens the first piece; "Go to Home" opens Home. */
+  /** Ready's main button opens the first try (a difficulty 1 scale, or a piece for an instrument without scales); "Go to Home" opens Home. */
   start: 'first-piece' | 'home';
 }
 
@@ -40,6 +40,11 @@ export interface OnboardingServices {
   /** Placement length (`progression.placement.excerpts`) and the minutes copy says it takes. */
   placement: { excerpts: number; minutes: number };
   levelCount: number;
+  /**
+   * True when difficulty 1 is scales for the instrument (PLAN R91: it has a scale set). Ready then says "1 Simple
+   * scales" and its button reads "Start my first scale". Omitted: pieces.
+   */
+  startsWithScale?(instrumentId: string): boolean;
   /** Eligible excerpts at a level (corpus `countEligible`, as Home): the difficulty step marks empty and thin levels. */
   countEligible?(instrumentId: string, level: number, meter: string | null): number;
   /** The `levels.json` description of a level. */
@@ -49,7 +54,7 @@ export interface OnboardingServices {
   /** Runs unlock and `getUserMedia`. Call synchronously from the click (01 section 7.1). */
   requestMic(): Promise<MicOutcome>;
   calibration: CalibrationServices;
-  /** Saves profile and settings (onboardingDone, difficulty 1) and returns where to go: the first piece's cover, or Home. */
+  /** Saves profile and settings (onboardingDone, difficulty 1) and returns where to go: the first try (a scale's read-through or a piece's cover), or Home. */
   finish(r: OnboardingResult): Promise<string>;
   /** A range-picture note button in the picker: that sounding MIDI note for 1 s. Call from the click. */
   playNote?(concertMidi: number): Promise<void>;

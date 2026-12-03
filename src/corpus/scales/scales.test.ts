@@ -22,8 +22,13 @@ import {
   scaleProblems,
   scaleKey,
   scaleRange,
+  scaleLevels,
+  scalePitches,
   scaleRefOf,
   scaleSetFor,
+  scaleSetLevel,
+  scaleSetOf,
+  scaleSetsFor,
   ScalesConfigError,
 } from './index.ts';
 
@@ -90,10 +95,16 @@ describe('config/scales.json', () => {
   it('offers scales for every launch instrument and voice (R89), the baritone first, in the order easy to harder', () => {
     const launch = cfg.instruments.instruments.filter((i) => i.status === 'launch').map((i) => i.id);
     expect(scales.sets[0]!.instrumentId).toBe('voice-baritone');
-    expect([...scales.sets.map((s) => s.instrumentId)].sort()).toEqual([...launch].sort());
+    // One set of simple scales (difficulty 1) and, since R91, one of harder scales (difficulty 2) for each.
+    for (const level of [1, 2]) expect(scales.sets.filter((s) => scaleSetLevel(scales, s) === level).map((s) => s.instrumentId).sort(), `difficulty ${level}`).toEqual([...launch].sort());
+    expect(scaleLevels(scales)).toEqual([1, 2]);
     expect(scaleSetFor(scales, 'voice-baritone')?.scales.map((s) => s.id)).toEqual(Object.keys(BARITONE));
+    expect(scaleSetFor(scales, 'voice-baritone', 1)).toBe(scaleSetFor(scales, 'voice-baritone'));
     // Beta instruments keep difficulty 1 pieces: no set.
     expect(scaleSetFor(scales, 'sax-tenor')).toBeNull();
+    expect(scaleSetFor(scales, 'sax-tenor', 2)).toBeNull();
+    expect(scaleSetsFor(scales, 'sax-tenor')).toEqual([]);
+    expect(scaleSetFor(scales, 'voice-baritone', 3)).toBeNull();
     expect(scaleSetFor(null, 'voice-baritone')).toBeNull();
   });
 
@@ -104,6 +115,121 @@ describe('config/scales.json', () => {
       expect(s.bpm).toBeGreaterThanOrEqual(60);
       expect(s.bpm).toBeLessThanOrEqual(72);
     }
+  });
+});
+
+// PLAN R91, the owner: "Difficulty 2 is more complicated scales (like jazz scales)".
+describe('harder scales, difficulty 2 (R91)', () => {
+  const launch = cfg.instruments.instruments.filter((i) => i.status === 'launch');
+  /** The baritone's harder scales as a singer reads them. */
+  const HARDER: Record<string, { notes: string; fifths: number; mode: 'major' | 'minor'; bars: number }> = {
+    'octave-d': { notes: 'D3 E3 F#3 G3 A3 B3 C#4 D4 C#4 B3 A3 G3 F#3 E3 D3', fifths: 2, mode: 'major', bars: 4 },
+    'octave-a': { notes: 'A2 B2 C#3 D3 E3 F#3 G#3 A3 G#3 F#3 E3 D3 C#3 B2 A2', fifths: 3, mode: 'major', bars: 4 },
+    'pentatonic-c': { notes: 'C3 D3 E3 G3 A3 C4 A3 G3 E3 D3 C3', fifths: 0, mode: 'major', bars: 3 },
+    'octave-d-minor': { notes: 'D3 E3 F3 G3 A3 Bb3 C4 D4 C4 Bb3 A3 G3 F3 E3 D3', fifths: -1, mode: 'minor', bars: 4 },
+    'pentatonic-a-minor': { notes: 'A2 C3 D3 E3 G3 A3 G3 E3 D3 C3 A2', fifths: 0, mode: 'minor', bars: 3 },
+    // Mixolydian: C major's signature, the seventh lowered to B-flat both ways.
+    'mixolydian-c': { notes: 'C3 D3 E3 F3 G3 A3 Bb3 C4 Bb3 A3 G3 F3 E3 D3 C3', fifths: 0, mode: 'major', bars: 4 },
+    // Dorian: D minor's signature (one flat), the sixth raised to B natural both ways.
+    'dorian-d': { notes: 'D3 E3 F3 G3 A3 B3 C4 D4 C4 B3 A3 G3 F3 E3 D3', fifths: -1, mode: 'minor', bars: 4 },
+    // Blues: the blue note is D-sharp on the way up and E-flat on the way down.
+    'blues-a': { notes: 'A2 C3 D3 D#3 E3 G3 A3 G3 E3 Eb3 D3 C3 A2', fifths: 0, mode: 'minor', bars: 4 },
+  };
+
+  it('every launch instrument and voice has a set: two more major keys, both pentatonics, natural minor, mixolydian, dorian and blues', () => {
+    for (const inst of launch) {
+      const set = scaleSetFor(scales, inst.id, 2)!;
+      expect(set, inst.id).not.toBeNull();
+      const kinds = set.scales.map((d) => `${d.pattern}/${d.mode}`);
+      expect(kinds, inst.id).toEqual(['octave/major', 'octave/major', 'pentatonic-major/major', 'octave/minor', 'pentatonic-minor/minor', 'mixolydian/major', 'dorian/minor', 'blues/minor']);
+      // The two major scales are in keys the simple scales do not use.
+      const simple = new Set(scaleSetFor(scales, inst.id, 1)!.scales.filter((d) => d.pattern === 'octave' && d.mode === 'major').map((d) => d.tonic));
+      for (const d of set.scales.slice(0, 2)) expect(simple.has(d.tonic), `${inst.id} ${d.id}`).toBe(false);
+      expect(new Set(set.scales.slice(0, 2).map((d) => d.tonic)).size, inst.id).toBe(2);
+    }
+  });
+
+  it('every note of every harder scale is inside the set span (tier C) and the instrument’s full range, one octave each', () => {
+    for (const inst of launch) {
+      const set = scaleSetFor(scales, inst.id, 2)!;
+      expect([midi(set.span[0]), midi(set.span[1])], inst.id).toEqual(inst.tiers.C);
+      for (const def of set.scales) {
+        const ref = scaleRefOf(scales, def);
+        const [lo, hi] = scaleRange(ref);
+        expect(hi - lo, `${inst.id} ${def.id}`).toBe(12);
+        expect(lo, `${inst.id} ${def.id}`).toBeGreaterThanOrEqual(Math.max(inst.tiers.C[0], inst.fullWrittenRange[0]));
+        expect(hi, `${inst.id} ${def.id}`).toBeLessThanOrEqual(Math.min(inst.tiers.C[1], inst.fullWrittenRange[1]));
+        // Spelled with single sharps and flats only, in a real key signature.
+        for (const p of scalePitches(ref)) expect(Math.abs(p.alter), `${inst.id} ${def.id}`).toBeLessThanOrEqual(1);
+        expect(Math.abs(scaleKey(ref).fifths), `${inst.id} ${def.id}`).toBeLessThanOrEqual(3);
+      }
+    }
+  });
+
+  it('no scale id is used twice by one instrument, so a stored try names one scale', () => {
+    for (const inst of launch) {
+      const ids = scaleSetsFor(scales, inst.id).flatMap((s) => s.scales.map((d) => d.id));
+      expect(new Set(ids).size, inst.id).toBe(ids.length);
+      for (const id of ids) expect(scaleSetOf(scales, inst.id, id)?.scales.some((d) => d.id === id)).toBe(true);
+    }
+    expect(scaleSetOf(scales, 'voice-baritone', 'blues-a')).toBe(scaleSetFor(scales, 'voice-baritone', 2));
+    expect(scaleSetOf(scales, 'voice-baritone', 'five-note-c')).toBe(scaleSetFor(scales, 'voice-baritone', 1));
+  });
+
+  it('default tempo 72: the middle of difficulty 2’s range, so a kept try counts towards moving up (R68 as amended by R90)', () => {
+    const t = cfg.levelByNumber[2]!.tempo;
+    for (const inst of launch) for (const def of scaleSetFor(scales, inst.id, 2)!.scales) expect(def.bpm, `${inst.id} ${def.id}`).toBeGreaterThanOrEqual((t.minBpm + t.maxBpm) / 2);
+  });
+
+  it.each(Object.entries(HARDER))('baritone %s: pitches, spelling, key signature, bars, served at difficulty 2', (id, want) => {
+    const p = prepareScale(scales, cfg, 'voice-baritone', id);
+    expect(written(p).join(' ')).toBe(want.notes);
+    expect(p.writtenKey).toEqual({ fifths: want.fifths, mode: want.mode });
+    expect(p.levelServed).toBe(2);
+    expect(p.selection.settings.level).toBe(2);
+    expect(p.selection.settings.bpm).toBe(72);
+    expect(p.clef).toBe('bass');
+    expect(p.measures).toHaveLength(want.bars);
+    const bar = p.meter.countUnitTicks * p.meter.countsPerBar;
+    for (const m of p.measures) expect(m.events.reduce((t, e) => t + e.dur, 0)).toBe(bar);
+    // Quarter notes like the simple scales, the last note held.
+    const expected = buildExpectedNotes(p, 72, cfg);
+    expect(expected).toHaveLength(want.notes.split(' ').length);
+    for (const e of expected.slice(0, -1)) expect(e.durBeats).toBe(1);
+    expect(expected.at(-1)!.durBeats).toBeGreaterThanOrEqual(2);
+    const plan = planTake(p, cfg);
+    expect(plan.countInBeats).toBe(4);
+    expect(plan.tolerances).toHaveLength(plan.expected.length);
+    expect(p.source).toMatchObject({ composer: '', corpus: 'generated' });
+  });
+
+  it('the stored reference writes the same notes again: alterations travel with the try', () => {
+    const blues = prepareScale(scales, cfg, 'voice-baritone', 'blues-a');
+    expect(blues.scale?.alters).toEqual([0, 0, 0, 1, 0, 0, 0, 0, 0, -1, 0, 0, 0]);
+    const again = scaleExcerpt(JSON.parse(JSON.stringify(blues.scale)) as NonNullable<PreparedExcerpt['scale']>, cfg.instrumentById['voice-baritone']!, cfg, { level: 2, bpm: 72, tempo: scales.tempo });
+    expect(written(again)).toEqual(written(blues));
+    // A scale with no altered note stores none, as every try before R91 did.
+    expect(prepareScale(scales, cfg, 'voice-baritone', 'octave-d').scale?.alters).toBeUndefined();
+    expect(prepareScale(scales, cfg, 'voice-baritone', 'five-note-c').scale?.alters).toBeUndefined();
+  });
+
+  it('a transposing instrument reads the written scale and sounds it at concert pitch (clarinet dorian)', () => {
+    const p = prepareScale(scales, cfg, 'clarinet-bb', 'dorian-d');
+    expect(written(p).slice(0, 8).join(' ')).toBe('D4 E4 F4 G4 A4 B4 C5 D5');
+    const concert = notesOf(p).filter((e) => e.kind === 'note' && !e.tieStop).map((e) => (e.kind === 'note' ? nameOf(e.concertPitch) : ''));
+    expect(concert.slice(0, 8).join(' ')).toBe('C4 D4 Eb4 F4 G4 A4 Bb4 C5');
+  });
+
+  it('refuses a pattern whose alterations do not line up with its degrees, and a second set at one difficulty', () => {
+    const c = clone();
+    c.patterns.push({ id: 'bad', degrees: [1, 2, 3], alters: [0, 1] });
+    expect(scaleProblems(c, cfg).join(' ')).toMatch(/pattern bad: alters needs one entry per degree/);
+    const d = clone();
+    d.sets.push({ ...d.sets.find((s) => s.instrumentId === 'flute' && s.level === 2)! });
+    expect(scaleProblems(d, cfg).join(' ')).toMatch(/set flute \(difficulty 2\): listed twice/);
+    const e = clone();
+    e.sets.find((s) => s.instrumentId === 'flute' && s.level === 2)!.scales[0]!.id = 'octave-f';
+    expect(scaleProblems(e, cfg).join(' ')).toMatch(/duplicate id/);
   });
 });
 

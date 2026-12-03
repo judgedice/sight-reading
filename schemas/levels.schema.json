@@ -12,6 +12,10 @@
         "level": {
           "type": "number"
         },
+        "rulesLevel": {
+          "type": "number",
+          "description": "Set only on the player's ladder (PLAN R91, `rules/ladderConfigs`): the level of `config/levels.json` this difficulty takes its rules from. Absent in the file itself, where a level's rules are its own."
+        },
         "meters": {
           "type": "array",
           "items": {

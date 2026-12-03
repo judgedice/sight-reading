@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { loadConfigs } from '../../../rules/index.ts';
+import { ladderConfigs, loadConfigs } from '../../../rules/index.ts';
 import { loadScales } from '../../../corpus/index.ts';
 import { countEligible } from '../../../corpus/select/index.ts';
 import { shippedManifest } from '../../../corpus/select/testing/shipped.ts';
@@ -77,7 +77,7 @@ interface Fixture {
 const NOT_CALIBRATED: CalStatus = { state: 'none', output: null, oldOutput: null, when: null, ms: null, reason: null };
 
 function fixture(
-  over: { eligible?: HomeServices['countEligible']; profile?: PlayerProfile | undefined; practice?: Partial<PracticeSettings>; turnOnMic?: HomeServices['turnOnMic'] } = {},
+  over: { eligible?: HomeServices['countEligible']; profile?: PlayerProfile | undefined; practice?: Partial<PracticeSettings>; turnOnMic?: HomeServices['turnOnMic']; configs?: Configs } = {},
 ): Fixture {
   const base = defaultAppSettings();
   // Practice by default: its difficulty is free (Ranked is locked at the player's own, R76); Ranked has its own tests.
@@ -101,7 +101,7 @@ function fixture(
     },
   };
   const services: HomeServices = {
-    configs: cfg,
+    configs: over.configs ?? cfg,
     countEligible: over.eligible ?? defaultEligible,
     settings: { get: settings.get, subscribe: settings.subscribe, set: settings.set },
     profile: store<PlayerProfile | undefined>('profile' in over ? over.profile : makeProfile({ rank: 2, xp: 420, streak: { days: 6, lastDay: '2026-05-04' } })),
@@ -622,7 +622,8 @@ describe('Practice screen, narrow (below 1024 px)', () => {
     const chips = $$('[data-chip]');
     expect(chips.map((c) => c.dataset['chip'])).toEqual(['difficulty', 'key', 'time', 'tempo', 'length']);
     expect(chips.map((c) => c.getAttribute('aria-label'))).toEqual([
-      copy('setup.chip.a11y', { row: copy('row.level'), value: '2' }),
+      // The number never stands without its plain name (PLAN R91).
+      copy('setup.chip.a11y', { row: copy('row.level'), value: '2 Sight reading' }),
       copy('setup.chip.a11y', { row: copy('row.key'), value: 'G major' }),
       copy('setup.chip.a11y', { row: copy('row.time'), value: '4/4' }),
       copy('setup.chip.a11y', { row: copy('row.tempo'), value: copy('setup.time.any') }),
@@ -857,7 +858,15 @@ describe('Scales on Practice (PLAN ruling 68)', () => {
     expect(dialog.querySelector('h2')!.textContent).toBe(copy('scales.chooser.title'));
     const chooser = $('[data-testid="scales-chooser"]', dialog);
     const scaleRows = $$('[data-testid="scale-row"]', chooser);
-    expect(scaleRows.map((r) => r.getAttribute('data-scale-id'))).toEqual(['five-note-c', 'five-note-d', 'five-note-bb', 'octave-c', 'octave-bb', 'arpeggio-c', 'octave-a-minor']);
+    // Every scale of the instrument, the simple ones first and then the harder ones (PLAN R91).
+    expect(scaleRows.map((r) => r.getAttribute('data-scale-id'))).toEqual([
+      ...['five-note-c', 'five-note-d', 'five-note-bb', 'octave-c', 'octave-bb', 'arpeggio-c', 'octave-a-minor'],
+      ...['octave-d', 'octave-a', 'pentatonic-c', 'octave-d-minor', 'pentatonic-a-minor', 'mixolydian-c', 'dorian-d', 'blues-a'],
+    ]);
+    expect(scaleRows[14]!.textContent).toContain('Blues scale in A');
+    expect(scaleRows[9]!.textContent).toContain('Pentatonic scale in C major');
+    expect(scaleRows[12]!.textContent).toContain('Mixolydian scale in C');
+    expect(scaleRows[13]!.textContent).toContain('Dorian scale in D');
     expect(scaleRows[2]!.textContent).toContain('Five-note scale in B♭ major');
     expect(scaleRows[2]!.textContent).toContain(copy('scales.row.detail', { pattern: copy('scales.pattern.five-note'), low: 'B♭2', high: 'F3', tempo: '♩ = 68' }));
     expect(chooser.textContent).toContain(copy('scales.chooser.practice'));
@@ -1042,10 +1051,12 @@ describe('Home at difficulty 1 is scales (R89)', () => {
     expect(calls).toEqual([{ id: 'five-note-g', bpm: null, keep: false }]);
   });
 
-  it('an instrument with a set but difficulty 2 or more shows the options again, and Start asks for a piece', () => {
-    const { f, calls } = scaleFixture('voice-tenor', { practice: { level: 2 } });
+  // Was "difficulty 2 or more": since R91 difficulty 2 is harder scales, and pieces start at 3.
+  it('an instrument with a set but difficulty 3 or more shows the options again, and Start asks for a piece', () => {
+    const { f, calls } = scaleFixture('voice-tenor', { practice: { level: 3 } });
     render(f);
-    expect($$('[data-setup-slot]').map((el) => el.dataset['setupSlot'])).toEqual(['difficulty', 'more', 'key', 'time', 'tempo']);
+    // This block runs on the levels of `levels.json`, where level 3 also offers a length.
+    expect($$('[data-setup-slot]').map((el) => el.dataset['setupSlot'])).toEqual(['difficulty', 'more', 'key', 'time', 'tempo', 'length']);
     expect($('[data-setup-slot="difficulty"]').textContent).not.toContain(copy('home.scales.statement'));
     click($('#start-practice'));
     expect(calls).toEqual([]);
@@ -1156,5 +1167,217 @@ describe('More options (R90)', () => {
     expect(more.textContent).not.toContain(copy('row.tempo'));
     click(more);
     expect($('.setup-more-rows').hasAttribute('hidden')).toBe(true);
+  });
+});
+
+// PLAN R91, the owner: "Make the difficulty levels clearly labeled: Difficulty 1 is simple scales, Difficulty 2 is more
+// complicated scales (like jazz scales), Difficulty 3 is sight reading. Add a 'Skip scales' option that goes straight
+// to the next difficulty." These run on the configs the app runs on: the player's ladder of eleven difficulties.
+describe('The ladder on Home (R91)', () => {
+  const ladder = ladderConfigs(cfg);
+  const scalesConfig = loadScales(read('config/scales.json'), ladder);
+  const eligibleOnLadder: HomeServices['countEligible'] = (id, level, meter) => countEligible(manifest, id, level, meter, ladder);
+  const at = (instrumentId: string, level: number, over: Parameters<typeof fixture>[0] = {}) => {
+    const f = fixture({ configs: ladder, eligible: eligibleOnLadder, ...over, practice: { instrumentId, level, ...over.practice } });
+    const calls: { id: string; bpm: number | null; keep: boolean | undefined }[] = [];
+    const asked: [string, number | undefined][] = [];
+    const moved: [string, number][] = [];
+    f.services.scales = scalesConfig;
+    f.services.startScale = (id, bpm, keep) => void calls.push({ id, bpm, keep });
+    f.services.scaleToday = (id, lvl) => (asked.push([id, lvl]), null);
+    f.services.moveUp = (id, to) => void moved.push([id, to]);
+    return { f, calls, asked, moved };
+  };
+  const tenorAt = (level: number): PlayerProfile => {
+    const p = makeProfile();
+    return { ...p, activeInstrumentId: 'voice-tenor', instruments: { 'voice-tenor': { ...p.instruments['flute']!, level, pendingOffer: null } } };
+  };
+  const nameLine = (): string => $('[data-testid="difficulty-name"]', slot('difficulty')).textContent ?? '';
+  const skipButton = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>('[data-testid="skip-scales"]');
+
+  it('difficulty 1 reads "1 Simple scales", of 11, with the scales statement and no key, time signature or tempo', () => {
+    const { f, calls, asked } = at('voice-tenor', 1);
+    render(f);
+    expect(nameLine()).toBe('1 Simple scales');
+    expect($('.ui-stepper-value', slot('difficulty')).textContent).toContain('1');
+    expect(slot('difficulty').textContent).toContain('of 11');
+    expect(slot('difficulty').textContent).toContain(copy('home.scales.statement'));
+    expect($$('[data-setup-slot]').map((el) => el.dataset['setupSlot'])).toEqual(['difficulty']);
+    click($('#start-practice'));
+    expect(asked).toEqual([['voice-tenor', 1]]);
+    expect(calls).toEqual([{ id: 'five-note-f', bpm: null, keep: false }]);
+    expect(f.started).toHaveLength(0);
+  });
+
+  it('difficulty 2 reads "2 Harder scales": its own statement, no key, time signature or tempo, and Start runs a harder scale', () => {
+    const { f, calls, asked } = at('voice-tenor', 2);
+    render(f);
+    expect(nameLine()).toBe('2 Harder scales');
+    expect(slot('difficulty').textContent).toContain(copy('home.scales.statement.2'));
+    expect(slot('difficulty').textContent).not.toContain(copy('home.scales.statement'));
+    expect($$('[data-setup-slot]').map((el) => el.dataset['setupSlot'])).toEqual(['difficulty']);
+    expect(document.querySelector('[data-testid="more-options"], [data-setup-xp]')).toBeNull();
+    click($('#start-practice'));
+    // The first scale of the tenor's harder set: D major, a full octave.
+    expect(asked).toEqual([['voice-tenor', 2]]);
+    expect(calls).toEqual([{ id: 'octave-d', bpm: null, keep: false }]);
+    expect(f.started).toHaveLength(0);
+    expect(f.location.hash).toBe('#/practice/scan');
+  });
+
+  it('difficulty 2 with "Keep my score" ticked: the kept scale counts, and the row is the player\'s own difficulty', () => {
+    const { f, calls } = at('voice-tenor', 2, { profile: tenorAt(2), practice: { mode: 'ranked' } });
+    f.services.scaleToday = () => 'blues-e';
+    render(f);
+    expect($('[data-locked="true"]', slot('difficulty')).textContent).toContain('Difficulty 2 of 11');
+    expect(nameLine()).toBe('2 Harder scales');
+    click($('#start-practice'));
+    expect(calls).toEqual([{ id: 'blues-e', bpm: null, keep: true }]);
+  });
+
+  it('difficulty 3 reads "3 Sight reading": the piece options are back, with the description difficulty 2 had before, and Start asks for a piece', () => {
+    const { f, calls } = at('voice-tenor', 3);
+    render(f);
+    expect(nameLine()).toBe('3 Sight reading');
+    expect($$('[data-setup-slot]').map((el) => el.dataset['setupSlot'])).toEqual(['difficulty', 'more', 'key', 'time', 'tempo']);
+    expect(slot('difficulty').textContent).toContain(cfg.levelByNumber[2]!.description);
+    expect(slot('difficulty').textContent).not.toContain(copy('home.scales.statement.2'));
+    expect(skipButton()).toBeNull();
+    click($('#start-practice'));
+    expect(calls).toEqual([]);
+    expect(f.started.map((s) => s.level)).toEqual([3]);
+  });
+
+  it('every higher difficulty reads its number and "Sight reading", up to 11', () => {
+    for (const level of [4, 7, 11]) {
+      const { f } = at('violin', level);
+      render(f);
+      expect(nameLine(), `difficulty ${level}`).toBe(`${level} Sight reading`);
+      expect(slot('difficulty').textContent).toContain(cfg.levelByNumber[level - 1]!.description);
+      m!.unmount();
+      m = null;
+    }
+  });
+
+  it('"Skip scales" at 1 moves the player to 2 at once: no dialog, nothing to confirm', () => {
+    const { f, moved, calls } = at('voice-tenor', 1, { profile: tenorAt(1), practice: { mode: 'ranked' } });
+    render(f);
+    const skip = skipButton()!;
+    expect(skip.textContent).toBe('Skip scales');
+    expect(slot('difficulty').contains(skip)).toBe(true);
+    click(skip);
+    expect(moved).toEqual([['voice-tenor', 2]]);
+    expect(document.querySelector('[role="dialog"], [role="alertdialog"]')).toBeNull();
+    // It does not start a try.
+    expect(calls).toEqual([]);
+    expect(f.location.hash).toBe('');
+  });
+
+  it('"Skip scales" at 2 goes straight to 3, sight reading', () => {
+    const { f, moved } = at('voice-tenor', 2, { profile: tenorAt(2), practice: { mode: 'ranked' } });
+    render(f);
+    expect(skipButton()!.textContent).toBe('Skip scales');
+    click(skipButton()!);
+    expect(moved).toEqual([['voice-tenor', 3]]);
+  });
+
+  it('"Skip scales" with the box unticked moves the player too, when they are not already higher', () => {
+    const { f, moved } = at('voice-tenor', 1, { profile: tenorAt(1) });
+    render(f);
+    click(skipButton()!);
+    expect(moved).toEqual([['voice-tenor', 2]]);
+  });
+
+  it('a player already higher who steps down to the scales skips forward without their own difficulty moving', () => {
+    const { f, moved } = at('voice-tenor', 1, { profile: tenorAt(5) });
+    render(f);
+    expect(nameLine()).toBe('1 Simple scales');
+    click(skipButton()!);
+    expect(moved).toEqual([]);
+    expect(f.settings.get().practice.level).toBe(2);
+    expect(nameLine()).toBe('2 Harder scales');
+    click(skipButton()!);
+    expect(f.settings.get().practice.level).toBe(3);
+    expect(nameLine()).toBe('3 Sight reading');
+    expect(skipButton()).toBeNull();
+  });
+
+  it('the difficulty control moves back down after a skip: the stepper steps from 3 to 2 to 1', () => {
+    const { f } = at('voice-tenor', 3, { profile: tenorAt(3) });
+    render(f);
+    click(button('Decrease Difficulty', slot('difficulty')));
+    expect(f.settings.get().practice.level).toBe(2);
+    expect(nameLine()).toBe('2 Harder scales');
+    click(button('Decrease Difficulty', slot('difficulty')));
+    expect(f.settings.get().practice.level).toBe(1);
+    expect(nameLine()).toBe('1 Simple scales');
+  });
+
+  it('the scales difficulties always have music: they are never skipped, marked empty or sent to another difficulty', () => {
+    // No piece at all at 1 and 2 for this instrument: the scales are generated, so both rungs still stand.
+    const { f } = at('voice-tenor', 2, { eligible: (_id, level, meter) => (level <= 2 ? 0 : meter === null ? 30 : 12) });
+    render(f);
+    expect(f.settings.get().practice.level).toBe(2);
+    expect(nameLine()).toBe('2 Harder scales');
+    expect(document.querySelector('[data-testid="empty-pool"]')).toBeNull();
+    expect(($('#start-practice') as HTMLButtonElement).disabled).toBe(false);
+    expect(slot('difficulty').textContent).not.toContain('No music yet');
+  });
+
+  it('an instrument without scales reads "Sight reading" at 1 and 2, keeps its piece options, and has no "Skip scales"', () => {
+    for (const level of [1, 2]) {
+      const { f, calls } = at('flute', level);
+      f.services.scales = { ...scalesConfig, sets: scalesConfig.sets.filter((x) => x.instrumentId !== 'flute') };
+      render(f);
+      expect(nameLine(), `difficulty ${level}`).toBe(`${level} Sight reading`);
+      expect($$('[data-setup-slot]').map((el) => el.dataset['setupSlot'])).toEqual(['difficulty', 'more', 'key', 'time', 'tempo']);
+      expect(skipButton()).toBeNull();
+      click($('#start-practice'));
+      expect(calls).toEqual([]);
+      expect(f.started.map((s) => s.level)).toEqual([level]);
+      m!.unmount();
+      m = null;
+    }
+  });
+
+  it('the range card tells the scales\' own range at 1 and 2, and the pieces\' band again from 3', () => {
+    // The tenor sings an octave below the written notes. Simple scales: written C4 to D5. Harder scales: C4 to E5.
+    const lines: string[] = [];
+    for (const level of [1, 2, 3]) {
+      const { f } = at('voice-tenor', level);
+      render(f);
+      lines.push($('.home-inst').textContent?.match(/At difficulty \d+: [A-G][♭♯]?\d to [A-G][♭♯]?\d/)?.[0] ?? '');
+      m!.unmount();
+      m = null;
+    }
+    expect(lines).toEqual(['At difficulty 1: C3 to D4', 'At difficulty 2: C3 to E4', 'At difficulty 3: D3 to D4']);
+  });
+
+  it('phone: the chip reads "Difficulty 2 Harder scales", with "Skip scales" beside it and the statement under', () => {
+    narrow = true;
+    const { f, moved } = at('voice-tenor', 2, { profile: tenorAt(2), practice: { mode: 'ranked' } });
+    render(f);
+    const chip = $('[data-chip="difficulty"]');
+    expect(chip.getAttribute('aria-label')).toBe(copy('setup.chip.a11y', { row: 'Difficulty', value: '2 Harder scales' }));
+    expect($('.home-chip-value', chip).textContent).toBe('2 Harder scales');
+    expect($$('[data-chip]').map((c) => c.dataset['chip'])).toEqual(['difficulty']);
+    expect($('[data-testid="scales-statement"]').textContent).toBe(copy('home.scales.statement.2'));
+    click(skipButton()!);
+    expect(moved).toEqual([['voice-tenor', 3]]);
+  });
+
+  it('phone at difficulty 1: "1 Simple scales" and "Skip scales"; at 3 the chips are back and the control is gone', () => {
+    narrow = true;
+    const one = at('voice-tenor', 1);
+    render(one.f);
+    expect($('[data-chip="difficulty"] .home-chip-value').textContent).toBe('1 Simple scales');
+    expect(skipButton()!.textContent).toBe('Skip scales');
+    m!.unmount();
+    m = null;
+    const three = at('voice-tenor', 3);
+    render(three.f);
+    expect($('[data-chip="difficulty"] .home-chip-value').textContent).toBe('3 Sight reading');
+    expect($$('[data-chip]').map((c) => c.dataset['chip'])).toEqual(['difficulty', 'key', 'time', 'tempo', 'length']);
+    expect(skipButton()).toBeNull();
   });
 });

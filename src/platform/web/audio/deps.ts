@@ -4,6 +4,7 @@
  * folder that reads `AudioContext`, `AudioWorkletNode`, `navigator.*`, `document` or `performance`.
  */
 import type { ClickBuffer, ClickSource } from '../../shared/audio/metronome.ts';
+import type { MediaDeviceInfoLike } from '../../shared/audio/input-devices.ts';
 import type { TrackSettingsLike } from '../../shared/audio/route.ts';
 
 export interface EventTargetLike {
@@ -68,6 +69,8 @@ export interface MediaStreamLike {
 
 export interface MediaDevicesLike extends EventTargetLike {
   getUserMedia(c: { audio: Record<string, unknown> }): Promise<MediaStreamLike>;
+  /** Absent in a browser without it; the input list is then empty. */
+  enumerateDevices?(): Promise<MediaDeviceInfoLike[]>;
 }
 
 export interface DocumentLike extends EventTargetLike {

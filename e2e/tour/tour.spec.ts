@@ -217,9 +217,10 @@ test('screen tour: onboarding, home, scan, take with a wrong and a late note, re
   await expect(play).toHaveAttribute('data-state', 'performing', { timeout: LOOP_T0_SEC * 1000 + 10_000 });
   const wrongNote = play.locator(`[data-expected-idx="${wrongIdx}"]`).first();
   await expect(wrongNote).toHaveClass(/n-error/, { timeout: (plan.endSec + 5) * 1000 });
-  // PLAN ruling 61 (01-ux §14): at difficulties 1 to 3 no ghost is drawn live; the ghosts wait for the results.
+  // PLAN ruling 61 (01-ux §14): at the calm difficulties no ghost is drawn live; the ghosts wait for the results. They
+  // were 1 to 3; on the ladder of R91 they are 1 to 4 (the same rules, one number higher from sight reading on).
   const served = await page.evaluate(() => (window as unknown as { __sr: { session: { prepared: { levelServed: number } | null } } }).__sr.session.prepared?.levelServed);
-  expect(served).toBeLessThanOrEqual(3);
+  expect(served).toBeLessThanOrEqual(4);
   // Ruling 71: the heard note of a wrong-pitch note is always drawn; nothing else is.
   await expect(play.locator('.sr-ghost:not([data-kind="wrong-pitch"])')).toHaveCount(0);
   await shot('performing-wrong-note', false);

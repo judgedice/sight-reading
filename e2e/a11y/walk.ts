@@ -51,8 +51,13 @@ export async function walkScreens(page: Page, wav: string, phone: boolean, visit
   await go(page, '#/');
   await chooseOutput(page, 'Wired headphones');
   await chooseMode(page, 'practice');
-  // Difficulty 1 is scales (R89), which have no cover: step to 2 for the cover and the piece.
+  // Difficulty 2 is harder scales (R91): its Home, with its name, its statement and "Skip scales".
   await setDifficulty(page, 2);
+  await expect(page.getByTestId('screen-home').getByRole('button', { name: 'Skip scales' })).toBeVisible();
+  await visit('home-difficulty-2');
+  // Difficulties 1 and 2 are scales (R89, R91), which have no cover: step to 3 for the cover and the piece.
+  await setDifficulty(page, 3);
+  await visit('home-difficulty-3');
   await page.getByRole('button', { name: START_NAME }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await visit('scan-cover');

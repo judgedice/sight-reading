@@ -5,6 +5,8 @@ export function summarizeAttempt(a: AttemptRecord): AttemptSummary {
   const credit = a.credit;
   return {
     id: a.id,
+    // The numbering of `levelServed` (PLAN R91), so a reader knows whether the row is already on the ladder.
+    ...(a.ladder !== undefined ? { ladder: a.ladder } : {}),
     createdAt: a.createdAt,
     excerptId: a.excerptId,
     instrumentId: a.instrumentId,

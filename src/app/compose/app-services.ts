@@ -8,7 +8,8 @@ import type { AudioBackend, KeyValue, PlatformCapabilities, PlatformServices, Wo
 import type { AppSettings, AttemptRecord, AttributionsFile, Calibration, Configs, CorpusManifest, PlayerProfile, PracticeSettings, PreparedExcerpt, Rng, ScalesConfig } from '../../core/types.ts';
 import { MatchNoteService, PracticeSession, type PracticeSessionOptions, type RankedAvailability, type SoundPrefs } from '../../session/index.ts';
 import { metronomeSoundOf } from '../../core/click-sounds.ts';
-import { countEligible, countUnseenRanked, nextScaleId, prefetchNeighbours, scaleSetFor } from '../../corpus/index.ts';
+import { countEligible, countUnseenRanked, nextScaleId, prefetchNeighbours, scaleSetFor, scaleSetLevel, scaleSetOf, scaleSetsFor } from '../../corpus/index.ts';
+import { rulesLevelOf } from '../../rules/index.ts';
 import { createProfile, postRevealSkipAllowed, respondToLevelOffer, setInstrumentLevel, startPlacement } from '../../grade/index.ts';
 import { ghostPitch } from '../../follow/index.ts';
 import { bindNotation, type FrameNotation } from '../../ui/score-frame/index.ts';
@@ -36,6 +37,7 @@ import type { SaveOutcome } from '../../core/save-file.ts';
 import type { NativeCalibration } from '../../platform/native/calibration.ts';
 import { adoptingLegacyCalibrations, createCalibrationServices, type CalibrationBackendExtras } from './calibration-services.ts';
 import { calibrationStatus as computeCalStatus, KV_CAL_LAST_FAILURE, type CalFailure, type CalStatus } from './calibration-status.ts';
+import { createInputPicker } from './input-picker.ts';
 import { countTries, reachedBarOne } from './tries.ts';
 import { readBeatLineOffset } from '../../store/settings-read.ts';
 import { createChartStore, memoryPages, type PageBlobs } from '../../store/charts.ts';
@@ -82,7 +84,6 @@ export interface AppRuntime {
   timers: { setTimeout(fn: () => void, ms: number): unknown; clearTimeout(h: unknown): void; setInterval(fn: () => void, ms: number): unknown; clearInterval(h: unknown): void };
   idle(run: () => void): void;
   micBrowser: MicBrowser;
-  inputDevices(): Promise<{ id: string; label: string }[]>;
   storageUsed?(): Promise<number | null>;
   /** Saves a file (the save seam, `core/save-file.ts`). A rejection means it was not saved; `cancelled` means the player closed the save dialog. */
   download(name: string, text: string): void | Promise<SaveOutcome | void>;
@@ -138,6 +139,9 @@ const PRACTICE_PATHS = /^\/practice\//;
 /** Every new player starts here (round 3, R75). */
 const START_LEVEL = 1;
 
+/** The status route while the microphone was changed and the new route is not known yet: no calibration is stored under it. */
+const PENDING_INPUT_ROUTE = 'input-changed';
+
 export function composeApp(rt: AppRuntime): ComposedApp {
   const { configs: cfg, manifest } = rt;
   const repos = rt.platform.repos;
@@ -168,13 +172,14 @@ export function composeApp(rt: AppRuntime): ComposedApp {
   const sessionAttempts: AttemptRecord[] = [];
   const latestScale = new Map<string, { scaleId: string; score: number | null }>();
   /**
-   * The scale Start runs at difficulty 1 (R89): the set's first scale, then the next one in the set (wrapping, as "Next
-   * scale" does) once the last try at a scale passed (a C or better, `grading.passGrade`), else that scale again.
+   * The scale Start runs at a scales difficulty (R89; R91: 1 simple scales, 2 harder scales): the set's first scale,
+   * then the next one in the set (wrapping, as "Next scale" does) once the last try at a scale of that set passed (a C
+   * or better, `grading.passGrade`), else that scale again. `latestScale` holds the newest scale try per set.
    */
-  const scaleToday = (instrumentId: string): string | null => {
-    const set = scaleSetFor(scales, instrumentId);
-    if (!set) return null;
-    const last = latestScale.get(instrumentId);
+  const scaleToday = (instrumentId: string, level?: number): string | null => {
+    const set = scaleSetFor(scales, instrumentId, level);
+    if (!set || !scales) return null;
+    const last = latestScale.get(`${instrumentId}|${scaleSetLevel(scales, set)}`);
     if (!last || !set.scales.some((x) => x.id === last.scaleId)) return set.scales[0]?.id ?? null;
     const pass = cfg.grading.grades.scale.find((g) => g.grade === cfg.grading.grades.passGrade)?.minScore ?? 70;
     return last.score !== null && last.score >= pass ? nextScaleId(set, last.scaleId) : last.scaleId;
@@ -216,7 +221,10 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     // The newest scale try per instrument, for the scale Start runs at difficulty 1 (R89).
     latestScale.clear();
     for (const a of [...recent].sort((x, y) => y.createdAt.localeCompare(x.createdAt))) {
-      if (a.kind === 'scale' && a.scale && !latestScale.has(a.instrumentId)) latestScale.set(a.instrumentId, { scaleId: a.scale.id, score: a.score?.score ?? null });
+      if (a.kind !== 'scale' || !a.scale || !scales) continue;
+      const set = scaleSetOf(scales, a.instrumentId, a.scale.id);
+      const slot = set ? `${a.instrumentId}|${scaleSetLevel(scales, set)}` : null;
+      if (slot && !latestScale.has(slot)) latestScale.set(slot, { scaleId: a.scale.id, score: a.score?.score ?? null });
     }
     // The newest try that reached bar 1 (newest first by time, whatever order the store answers in).
     const newest = [...recent].filter(reachedBarOne).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
@@ -301,6 +309,8 @@ export function composeApp(rt: AppRuntime): ComposedApp {
         console.error(`Session error (${e.code}): ${e.detail ?? ''}`, session.lastError ?? undefined, session.lastError?.cause ?? undefined);
       } else if (e.type === 'state') {
         currentRouteKey.set(session.routeKey);
+        const pending = inputPending.get();
+        if (pending && session.routeKey !== pending.from) inputPending.set(null);
         rt.onSessionState?.(e.state);
         // A take ends with a route known and perhaps a calibration marked stale (05 W7, R31).
         if (e.state === 'results' || e.state === 'covered' || e.state === 'scanning') void refreshAvailability().catch(() => undefined);
@@ -329,12 +339,32 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     const own = (session.currentProfile ?? profile.get())?.instruments[s.instrumentId];
     return own && !own.placement && own.level !== s.level ? { ...s, level: own.level } : s;
   };
-  /** Prepare the next excerpt for the current settings; the scan screen follows the session's state. */
+  /** Starts a scale try: straight to the read-through, with audio opened in the same gesture (see `home.startScale`). */
+  const startScaleTry = (scaleId: string, bpm: number | null, keep: boolean): void => {
+    session.stopSounds();
+    session.prepareScale(scaleId, settings.get().practice, bpm ?? undefined, { keep }).catch(() => undefined);
+    // The click is the gesture that shows the music (no cover), so audio opens here, as "Show the music" opens it for
+    // an excerpt (05 W1). The scale is already on screen: prepareScale is synchronous up to the scan.
+    session.ensureAudio().catch(() => undefined);
+  };
+  /**
+   * Prepare the next try for the current settings; the scan screen follows the session's state. At a scales difficulty
+   * (PLAN R91: 1 simple scales, 2 harder scales, for an instrument with a set there) the next try is that
+   * difficulty's scale, wherever it was asked from: setup's "Start my first scale", "Next" after a piece, a finished
+   * placement. Placement's own pieces are always pieces.
+   */
   const prepareNext = (requested: PracticeSettings = settings.get().practice): void => {
     const s = servedSettings(requested);
-    session.prepare(s).catch(() => undefined);
     const level = typeof s.level === 'number' ? s.level : null;
-    if (level !== null) rt.idle(() => void prefetchNeighbours(manifest, level, platform.assets, rt.idle));
+    const placing = (session.currentProfile ?? profile.get())?.instruments[s.instrumentId]?.placement;
+    const scaleId = level !== null && !placing && scaleSetFor(scales, s.instrumentId, level) ? scaleToday(s.instrumentId, level) : null;
+    if (scaleId !== null) {
+      startScaleTry(scaleId, null, s.mode === 'ranked');
+      return;
+    }
+    session.prepare(s).catch(() => undefined);
+    // The corpus is tagged with the levels of `levels.json`: fetch the chunks of the level this difficulty uses.
+    if (level !== null) rt.idle(() => void prefetchNeighbours(manifest, rulesLevelOf(cfg, level), platform.assets, rt.idle));
   };
   const reducedMotion = (): boolean => {
     const m = settings.get().accessibility.reduceMotion;
@@ -343,6 +373,22 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     return document.documentElement.getAttribute('data-motion') === 'reduced' || (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   };
   const highContrast = (): boolean => settings.get().accessibility.highContrast;
+
+  // ---- the microphone the player chose (Calibration and Settings pick it; the choice is kept in `kv`) ------------
+  // A changed microphone is a changed route, so timing reads as not calibrated for it until it is. With the engine open
+  // the new route is known at once (the session saw it); with nothing open it is not, and until a route is known again
+  // or a calibration is stored the status must not claim the old microphone's calibration for the new one.
+  const inputPending = createValue<{ from: string | null } | null>(null);
+  const micPicker = createInputPicker({
+    audio: platform.audio,
+    kv,
+    afterChoose(route) {
+      if (route) {
+        inputPending.set(null);
+        currentRouteKey.set(session.routeKey);
+      } else inputPending.set({ from: session.routeKey });
+    },
+  });
 
   // ---- calibration ---------------------------------------------------------------------------------
   const calibrationBase: CalibrationServices = createCalibrationServices({
@@ -356,11 +402,12 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     saveSettings: (s) => settings.set(s),
     async saveCalibration(c: Calibration) {
       await repos.calibrations.put(c);
+      inputPending.set(null);
       await refreshCalibrations();
     },
     clockWall: () => platform.clockWall(),
     timers: rt.timers,
-    inputDevices: () => rt.inputDevices(),
+    inputs: micPicker,
     download: (n, t) => rt.download(n, t),
     appBuild: rt.versions.build,
   });
@@ -369,9 +416,6 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     // A failed run writes `cal:lastFailure`; the status reads it again once a run ends.
     runLoopback: (o) => calibrationBase.runLoopback(o).finally(() => void refreshCalibrations().catch(() => undefined)),
     runPlayAlong: (o) => calibrationBase.runPlayAlong(o).finally(() => void refreshCalibrations().catch(() => undefined)),
-    // "Hear the click" (designer's note 12): one bar of the chosen sound; the screen hides it while listening.
-    hearClick: () => session.previewSound(soundPrefs().sound),
-    stopSounds: () => session.stopSounds(),
   };
 
   // ---- shared sound services (05 §9) -------------------------------------------------------------
@@ -396,11 +440,12 @@ export function composeApp(rt: AppRuntime): ComposedApp {
   // One status for Practice, the read-through, Results and Settings: the session's open route when known, else the
   // declared output mode (01-ux §4); it agrees with `rankedAvailability` for the same route and mode.
   const calibrationStatus: Readable<CalStatus> = derived(
-    [calibrations, calFailure, settings, currentRouteKey],
+    [calibrations, calFailure, settings, currentRouteKey, inputPending],
     (): CalStatus =>
       computeCalStatus({
         calibrations: calibrations.get(),
-        routeKey: currentRouteKey.get() === null ? null : routeKeyNow(),
+        // A microphone was chosen while no route was known: no stored calibration is for it yet.
+        routeKey: inputPending.get() !== null ? PENDING_INPUT_ROUTE : currentRouteKey.get() === null ? null : routeKeyNow(),
         maxRtlMs: cfg.grading.ranked.maxRtlMs,
         outputMode: settings.get().practice.outputMode,
         lastFailure: calFailure.get(),
@@ -499,14 +544,8 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     pickerSound,
     openMatch,
     scales,
-    scaleToday: (instrumentId) => scaleToday(instrumentId),
-    startScale(scaleId, bpm, keep) {
-      session.stopSounds();
-      session.prepareScale(scaleId, settings.get().practice, bpm ?? undefined, { keep: keep === true }).catch(() => undefined);
-      // The chooser's click is the gesture that shows the music (no cover), so audio opens here, as "Show the music"
-      // opens it for an excerpt (05 W1). The scale is already on screen: prepareScale is synchronous up to the scan.
-      session.ensureAudio().catch(() => undefined);
-    },
+    scaleToday: (instrumentId, level) => scaleToday(instrumentId, level),
+    startScale: (scaleId, bpm, keep) => startScaleTry(scaleId, bpm, keep === true),
     turnOnMic() {
       // Inside the click: the permission request must start in the gesture (05 W1).
       const p = requestMic();
@@ -556,6 +595,8 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     },
     placement: { excerpts: cfg.progression.placement.excerpts, minutes: Math.max(1, Math.round(cfg.progression.placement.excerpts * 1.5)) },
     levelCount: cfg.levels.levels.length,
+    // PLAN R91: the first try after setup is a difficulty 1 scale for an instrument with a scale set there.
+    startsWithScale: (instrumentId) => scaleSetFor(scales, instrumentId, START_LEVEL) !== null,
     countEligible: (instrumentId, level, meter) => countEligible(manifest, instrumentId, level, meter, cfg),
     levelDescription: (level) => cfg.levelByNumber[level]?.description ?? '',
     micBrowser: rt.micBrowser,
@@ -628,6 +669,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
   const results: ResultsServices & ResultsSetupServices = {
     configs: cfg,
     unseenRanked: (instrumentId, level) => home.unseenRanked?.(instrumentId, level) ?? 1,
+    scaleLevels: (id) => (scales ? scaleSetsFor(scales, id).map((s) => scaleSetLevel(scales, s)) : []),
     session: session.view,
     profile,
     settings,
@@ -659,6 +701,16 @@ export function composeApp(rt: AppRuntime): ComposedApp {
       },
       // "Next scale" (PLAN ruling 68): the next scale in the set, at the same tempo.
       nextScale() {
+        // A kept scale follows the player (PLAN R91): once they have moved off the scale's difficulty (an accepted
+        // offer to move up), the next try is the new difficulty's own, a harder scale or a piece.
+        const cur = session.scale;
+        const s = settings.get().practice;
+        const set = cur && scales ? scaleSetOf(scales, s.instrumentId, cur.scaleId) : null;
+        const own = (session.currentProfile ?? profile.get())?.instruments[s.instrumentId]?.level;
+        if (cur?.kept && set && scales && own !== undefined && own !== scaleSetLevel(scales, set)) {
+          prepareNext();
+          return false;
+        }
         session.nextScale().catch(() => undefined);
         return false;
       },
@@ -754,7 +806,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
       await rt.acknowledgeStorageLoss();
       await Promise.all([refreshToday(), refreshCalibrations()]);
     },
-    listInputDevices: () => rt.inputDevices(),
+    inputs: micPicker,
     ...(rt.storageUsed ? { storageUsed: rt.storageUsed } : {}),
     runPlacement() {
       const s = settings.get();
@@ -826,7 +878,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     ...practiceFlowScreenOverrides(flow),
     ...resultsScreenOverrides(results),
     ...tipsScreenOverrides(tips),
-    ...progressScreenOverrides({ configs: cfg, profile, playNote, stopSounds }),
+    ...progressScreenOverrides({ configs: cfg, profile, playNote, stopSounds, scaleLevels: (id) => (scales ? scaleSetsFor(scales, id).map((s) => scaleSetLevel(scales, s)) : []) }),
     ...historyScreenOverrides(history),
     ...matchScreenOverrides(matchServices),
     ...chordsScreenOverrides(chordsServices),

@@ -1,7 +1,7 @@
 {
   "$schema": "../schemas/scales.schema.json",
-  "configVersion": "scales-1.0.0",
-  "_source": "PLAN ruling 68 (scales are generated drill material, never excerpts); 02 §1.4 (tiers); 02 §2.3 (difficulty 1: quarters and halves, 4/4); R89 (difficulty 1 is scales: every launch instrument has a set, and the default tempo 68 is the middle of difficulty 1's 60 to 76, so a kept try counts towards the level window)",
+  "configVersion": "scales-1.1.0",
+  "_source": "PLAN ruling 68 (scales are generated drill material, never excerpts); 02 §1.4 (tiers); 02 §2.3 (difficulty 1: quarters and halves, 4/4); R89 (difficulty 1 is scales: every launch instrument has a set, and the default tempo 68 is the middle of difficulty 1's 60 to 76, so a kept try counts towards the level window); R91 (difficulty 2 is harder scales: a second set per launch instrument with \"level\": 2, quarter notes like difficulty 1, at 72, the middle of difficulty 2's 60 to 84)",
   "level": 1,
   "rhythm": {
     "_source": "02 §2.3 difficulty 1 cells: quarter notes, the last note held (a half or a whole) so the scale lands",
@@ -28,6 +28,34 @@
       "_source": "do mi sol do sol mi do",
       "id": "arpeggio",
       "degrees": [1, 3, 5, 8, 5, 3, 1]
+    },
+    {
+      "_source": "R91 harder scales. Major pentatonic: the major scale without its fourth and seventh, up an octave and back",
+      "id": "pentatonic-major",
+      "degrees": [1, 2, 3, 5, 6, 8, 6, 5, 3, 2, 1]
+    },
+    {
+      "_source": "R91 harder scales. Minor pentatonic: natural minor without its second and sixth, up an octave and back",
+      "id": "pentatonic-minor",
+      "degrees": [1, 3, 4, 5, 7, 8, 7, 5, 4, 3, 1]
+    },
+    {
+      "_source": "R91 harder scales. Blues scale: the minor pentatonic with the blue note between the fourth and fifth, written as a raised fourth on the way up and a lowered fifth on the way down (use with mode minor)",
+      "id": "blues",
+      "degrees": [1, 3, 4, 4, 5, 7, 8, 7, 5, 5, 4, 3, 1],
+      "alters": [0, 0, 0, 1, 0, 0, 0, 0, 0, -1, 0, 0, 0]
+    },
+    {
+      "_source": "R91 harder scales. Dorian: natural minor with a raised sixth, written in the tonic's minor key with the sixth marked (use with mode minor)",
+      "id": "dorian",
+      "degrees": [1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1],
+      "alters": [0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0]
+    },
+    {
+      "_source": "R91 harder scales. Mixolydian: major with a lowered seventh, written in the tonic's major key with the seventh marked (use with mode major)",
+      "id": "mixolydian",
+      "degrees": [1, 2, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 1],
+      "alters": [0, 0, 0, 0, 0, 0, -1, 0, -1, 0, 0, 0, 0, 0, 0]
     }
   ],
   "sets": [
@@ -164,6 +192,214 @@
         { "id": "five-note-c", "pattern": "five-note", "tonic": "C4", "mode": "major", "bpm": 68 },
         { "id": "octave-c", "pattern": "octave", "tonic": "C4", "mode": "major", "bpm": 68 },
         { "id": "five-note-f", "pattern": "five-note", "tonic": "F4", "mode": "major", "bpm": 68 }
+      ]
+    },
+    {
+      "_source": "R91 harder scales (difficulty 2): a full-octave major scale in two more keys, major and minor pentatonic, natural minor, mixolydian, dorian and the blues scale, each one octave up and back. Written range is the instrument's tier C (02 §1.4), one tier wider than the simple scales, so an octave fits in several keys; still inside the full range. Default tempo 72 is the middle of difficulty 2's 60 to 84, so a kept try counts towards the level window. Keys go past difficulty 2's one-accidental limit for pieces on purpose: the owner asked for more keys.",
+      "instrumentId": "voice-soprano",
+      "level": 2,
+      "span": ["C4", "F5"],
+      "scales": [
+        { "id": "octave-d", "pattern": "octave", "tonic": "D4", "mode": "major", "bpm": 72 },
+        { "id": "octave-eb", "pattern": "octave", "tonic": "Eb4", "mode": "major", "bpm": 72 },
+        { "id": "pentatonic-c", "pattern": "pentatonic-major", "tonic": "C4", "mode": "major", "bpm": 72 },
+        { "id": "octave-d-minor", "pattern": "octave", "tonic": "D4", "mode": "minor", "bpm": 72 },
+        { "id": "pentatonic-e-minor", "pattern": "pentatonic-minor", "tonic": "E4", "mode": "minor", "bpm": 72 },
+        { "id": "mixolydian-d", "pattern": "mixolydian", "tonic": "D4", "mode": "major", "bpm": 72 },
+        { "id": "dorian-d", "pattern": "dorian", "tonic": "D4", "mode": "minor", "bpm": 72 },
+        { "id": "blues-e", "pattern": "blues", "tonic": "E4", "mode": "minor", "bpm": 72 }
+      ]
+    },
+    {
+      "_source": "R91 harder scales (difficulty 2): a full-octave major scale in two more keys, major and minor pentatonic, natural minor, mixolydian, dorian and the blues scale, each one octave up and back. Written range is the instrument's tier C (02 §1.4), one tier wider than the simple scales, so an octave fits in several keys; still inside the full range. Default tempo 72 is the middle of difficulty 2's 60 to 84, so a kept try counts towards the level window. Keys go past difficulty 2's one-accidental limit for pieces on purpose: the owner asked for more keys.",
+      "instrumentId": "voice-mezzo",
+      "level": 2,
+      "span": ["A3", "F5"],
+      "scales": [
+        { "id": "octave-d", "pattern": "octave", "tonic": "D4", "mode": "major", "bpm": 72 },
+        { "id": "octave-bb", "pattern": "octave", "tonic": "Bb3", "mode": "major", "bpm": 72 },
+        { "id": "pentatonic-c", "pattern": "pentatonic-major", "tonic": "C4", "mode": "major", "bpm": 72 },
+        { "id": "octave-a-minor", "pattern": "octave", "tonic": "A3", "mode": "minor", "bpm": 72 },
+        { "id": "pentatonic-d-minor", "pattern": "pentatonic-minor", "tonic": "D4", "mode": "minor", "bpm": 72 },
+        { "id": "mixolydian-c", "pattern": "mixolydian", "tonic": "C4", "mode": "major", "bpm": 72 },
+        { "id": "dorian-d", "pattern": "dorian", "tonic": "D4", "mode": "minor", "bpm": 72 },
+        { "id": "blues-a", "pattern": "blues", "tonic": "A3", "mode": "minor", "bpm": 72 }
+      ]
+    },
+    {
+      "_source": "R91 harder scales (difficulty 2): a full-octave major scale in two more keys, major and minor pentatonic, natural minor, mixolydian, dorian and the blues scale, each one octave up and back. Written range is the instrument's tier C (02 §1.4), one tier wider than the simple scales, so an octave fits in several keys; still inside the full range. Default tempo 72 is the middle of difficulty 2's 60 to 84, so a kept try counts towards the level window. Keys go past difficulty 2's one-accidental limit for pieces on purpose: the owner asked for more keys.",
+      "instrumentId": "voice-alto",
+      "level": 2,
+      "span": ["F3", "D5"],
+      "scales": [
+        { "id": "octave-bb", "pattern": "octave", "tonic": "Bb3", "mode": "major", "bpm": 72 },
+        { "id": "octave-a", "pattern": "octave", "tonic": "A3", "mode": "major", "bpm": 72 },
+        { "id": "pentatonic-g", "pattern": "pentatonic-major", "tonic": "G3", "mode": "major", "bpm": 72 },
+        { "id": "octave-a-minor", "pattern": "octave", "tonic": "A3", "mode": "minor", "bpm": 72 },
+        { "id": "pentatonic-a-minor", "pattern": "pentatonic-minor", "tonic": "A3", "mode": "minor", "bpm": 72 },
+        { "id": "mixolydian-g", "pattern": "mixolydian", "tonic": "G3", "mode": "major", "bpm": 72 },
+        { "id": "dorian-a", "pattern": "dorian", "tonic": "A3", "mode": "minor", "bpm": 72 },
+        { "id": "blues-a", "pattern": "blues", "tonic": "A3", "mode": "minor", "bpm": 72 }
+      ]
+    },
+    {
+      "_source": "R91 harder scales (difficulty 2): a full-octave major scale in two more keys, major and minor pentatonic, natural minor, mixolydian, dorian and the blues scale, each one octave up and back. Written range is the instrument's tier C (02 §1.4), one tier wider than the simple scales, so an octave fits in several keys; still inside the full range. Default tempo 72 is the middle of difficulty 2's 60 to 84, so a kept try counts towards the level window. Keys go past difficulty 2's one-accidental limit for pieces on purpose: the owner asked for more keys.",
+      "instrumentId": "voice-tenor",
+      "level": 2,
+      "span": ["C4", "F5"],
+      "scales": [
+        { "id": "octave-d", "pattern": "octave", "tonic": "D4", "mode": "major", "bpm": 72 },
+        { "id": "octave-eb", "pattern": "octave", "tonic": "Eb4", "mode": "major", "bpm": 72 },
+        { "id": "pentatonic-c", "pattern": "pentatonic-major", "tonic": "C4", "mode": "major", "bpm": 72 },
+        { "id": "octave-d-minor", "pattern": "octave", "tonic": "D4", "mode": "minor", "bpm": 72 },
+        { "id": "pentatonic-e-minor", "pattern": "pentatonic-minor", "tonic": "E4", "mode": "minor", "bpm": 72 },
+        { "id": "mixolydian-d", "pattern": "mixolydian", "tonic": "D4", "mode": "major", "bpm": 72 },
+        { "id": "dorian-d", "pattern": "dorian", "tonic": "D4", "mode": "minor", "bpm": 72 },
+        { "id": "blues-e", "pattern": "blues", "tonic": "E4", "mode": "minor", "bpm": 72 }
+      ]
+    },
+    {
+      "_source": "R91 harder scales (difficulty 2): a full-octave major scale in two more keys, major and minor pentatonic, natural minor, mixolydian, dorian and the blues scale, each one octave up and back. Written range is the instrument's tier C (02 §1.4), one tier wider than the simple scales, so an octave fits in several keys; still inside the full range. Default tempo 72 is the middle of difficulty 2's 60 to 84, so a kept try counts towards the level window. Keys go past difficulty 2's one-accidental limit for pieces on purpose: the owner asked for more keys.",
+      "instrumentId": "voice-baritone",
+      "level": 2,
+      "span": ["G2", "E4"],
+      "scales": [
+        { "id": "octave-d", "pattern": "octave", "tonic": "D3", "mode": "major", "bpm": 72 },
+        { "id": "octave-a", "pattern": "octave", "tonic": "A2", "mode": "major", "bpm": 72 },
+        { "id": "pentatonic-c", "pattern": "pentatonic-major", "tonic": "C3", "mode": "major", "bpm": 72 },
+        { "id": "octave-d-minor", "pattern": "octave", "tonic": "D3", "mode": "minor", "bpm": 72 },
+        { "id": "pentatonic-a-minor", "pattern": "pentatonic-minor", "tonic": "A2", "mode": "minor", "bpm": 72 },
+        { "id": "mixolydian-c", "pattern": "mixolydian", "tonic": "C3", "mode": "major", "bpm": 72 },
+        { "id": "dorian-d", "pattern": "dorian", "tonic": "D3", "mode": "minor", "bpm": 72 },
+        { "id": "blues-a", "pattern": "blues", "tonic": "A2", "mode": "minor", "bpm": 72 }
+      ]
+    },
+    {
+      "_source": "R91 harder scales (difficulty 2): a full-octave major scale in two more keys, major and minor pentatonic, natural minor, mixolydian, dorian and the blues scale, each one octave up and back. Written range is the instrument's tier C (02 §1.4), one tier wider than the simple scales, so an octave fits in several keys; still inside the full range. Default tempo 72 is the middle of difficulty 2's 60 to 84, so a kept try counts towards the level window. Keys go past difficulty 2's one-accidental limit for pieces on purpose: the owner asked for more keys.",
+      "instrumentId": "voice-bass",
+      "level": 2,
+      "span": ["F2", "D4"],
+      "scales": [
+        { "id": "octave-bb", "pattern": "octave", "tonic": "Bb2", "mode": "major", "bpm": 72 },
+        { "id": "octave-a", "pattern": "octave", "tonic": "A2", "mode": "major", "bpm": 72 },
+        { "id": "pentatonic-g", "pattern": "pentatonic-major", "tonic": "G2", "mode": "major", "bpm": 72 },
+        { "id": "octave-a-minor", "pattern": "octave", "tonic": "A2", "mode": "minor", "bpm": 72 },
+        { "id": "pentatonic-a-minor", "pattern": "pentatonic-minor", "tonic": "A2", "mode": "minor", "bpm": 72 },
+        { "id": "mixolydian-g", "pattern": "mixolydian", "tonic": "G2", "mode": "major", "bpm": 72 },
+        { "id": "dorian-a", "pattern": "dorian", "tonic": "A2", "mode": "minor", "bpm": 72 },
+        { "id": "blues-a", "pattern": "blues", "tonic": "A2", "mode": "minor", "bpm": 72 }
+      ]
+    },
+    {
+      "_source": "R91 harder scales (difficulty 2): a full-octave major scale in two more keys, major and minor pentatonic, natural minor, mixolydian, dorian and the blues scale, each one octave up and back. Written range is the instrument's tier C (02 §1.4), one tier wider than the simple scales, so an octave fits in several keys; still inside the full range. Default tempo 72 is the middle of difficulty 2's 60 to 84, so a kept try counts towards the level window. Keys go past difficulty 2's one-accidental limit for pieces on purpose: the owner asked for more keys.",
+      "instrumentId": "flute",
+      "level": 2,
+      "span": ["C4", "C6"],
+      "scales": [
+        { "id": "octave-d", "pattern": "octave", "tonic": "D4", "mode": "major", "bpm": 72 },
+        { "id": "octave-bb", "pattern": "octave", "tonic": "Bb4", "mode": "major", "bpm": 72 },
+        { "id": "pentatonic-g", "pattern": "pentatonic-major", "tonic": "G4", "mode": "major", "bpm": 72 },
+        { "id": "octave-d-minor", "pattern": "octave", "tonic": "D4", "mode": "minor", "bpm": 72 },
+        { "id": "pentatonic-e-minor", "pattern": "pentatonic-minor", "tonic": "E4", "mode": "minor", "bpm": 72 },
+        { "id": "mixolydian-g", "pattern": "mixolydian", "tonic": "G4", "mode": "major", "bpm": 72 },
+        { "id": "dorian-d", "pattern": "dorian", "tonic": "D4", "mode": "minor", "bpm": 72 },
+        { "id": "blues-e", "pattern": "blues", "tonic": "E4", "mode": "minor", "bpm": 72 }
+      ]
+    },
+    {
+      "_source": "R91 harder scales (difficulty 2): a full-octave major scale in two more keys, major and minor pentatonic, natural minor, mixolydian, dorian and the blues scale, each one octave up and back. Written range is the instrument's tier C (02 §1.4), one tier wider than the simple scales, so an octave fits in several keys; still inside the full range. Default tempo 72 is the middle of difficulty 2's 60 to 84, so a kept try counts towards the level window. Keys go past difficulty 2's one-accidental limit for pieces on purpose: the owner asked for more keys.",
+      "instrumentId": "clarinet-bb",
+      "level": 2,
+      "span": ["E3", "G5"],
+      "scales": [
+        { "id": "octave-d", "pattern": "octave", "tonic": "D4", "mode": "major", "bpm": 72 },
+        { "id": "octave-bb", "pattern": "octave", "tonic": "Bb3", "mode": "major", "bpm": 72 },
+        { "id": "pentatonic-g", "pattern": "pentatonic-major", "tonic": "G3", "mode": "major", "bpm": 72 },
+        { "id": "octave-a-minor", "pattern": "octave", "tonic": "A3", "mode": "minor", "bpm": 72 },
+        { "id": "pentatonic-a-minor", "pattern": "pentatonic-minor", "tonic": "A3", "mode": "minor", "bpm": 72 },
+        { "id": "mixolydian-g", "pattern": "mixolydian", "tonic": "G3", "mode": "major", "bpm": 72 },
+        { "id": "dorian-d", "pattern": "dorian", "tonic": "D4", "mode": "minor", "bpm": 72 },
+        { "id": "blues-a", "pattern": "blues", "tonic": "A3", "mode": "minor", "bpm": 72 }
+      ]
+    },
+    {
+      "_source": "R91 harder scales (difficulty 2): a full-octave major scale in two more keys, major and minor pentatonic, natural minor, mixolydian, dorian and the blues scale, each one octave up and back. Written range is the instrument's tier C (02 §1.4), one tier wider than the simple scales, so an octave fits in several keys; still inside the full range. Default tempo 72 is the middle of difficulty 2's 60 to 84, so a kept try counts towards the level window. Keys go past difficulty 2's one-accidental limit for pieces on purpose: the owner asked for more keys.",
+      "instrumentId": "sax-alto",
+      "level": 2,
+      "span": ["Bb3", "C6"],
+      "scales": [
+        { "id": "octave-d", "pattern": "octave", "tonic": "D4", "mode": "major", "bpm": 72 },
+        { "id": "octave-eb", "pattern": "octave", "tonic": "Eb4", "mode": "major", "bpm": 72 },
+        { "id": "pentatonic-g", "pattern": "pentatonic-major", "tonic": "G4", "mode": "major", "bpm": 72 },
+        { "id": "octave-d-minor", "pattern": "octave", "tonic": "D4", "mode": "minor", "bpm": 72 },
+        { "id": "pentatonic-e-minor", "pattern": "pentatonic-minor", "tonic": "E4", "mode": "minor", "bpm": 72 },
+        { "id": "mixolydian-g", "pattern": "mixolydian", "tonic": "G4", "mode": "major", "bpm": 72 },
+        { "id": "dorian-d", "pattern": "dorian", "tonic": "D4", "mode": "minor", "bpm": 72 },
+        { "id": "blues-e", "pattern": "blues", "tonic": "E4", "mode": "minor", "bpm": 72 }
+      ]
+    },
+    {
+      "_source": "R91 harder scales (difficulty 2): a full-octave major scale in two more keys, major and minor pentatonic, natural minor, mixolydian, dorian and the blues scale, each one octave up and back. Written range is the instrument's tier C (02 §1.4), one tier wider than the simple scales, so an octave fits in several keys; still inside the full range. Default tempo 72 is the middle of difficulty 2's 60 to 84, so a kept try counts towards the level window. Keys go past difficulty 2's one-accidental limit for pieces on purpose: the owner asked for more keys.",
+      "instrumentId": "trumpet-bb",
+      "level": 2,
+      "span": ["G3", "G5"],
+      "scales": [
+        { "id": "octave-d", "pattern": "octave", "tonic": "D4", "mode": "major", "bpm": 72 },
+        { "id": "octave-bb", "pattern": "octave", "tonic": "Bb3", "mode": "major", "bpm": 72 },
+        { "id": "pentatonic-c", "pattern": "pentatonic-major", "tonic": "C4", "mode": "major", "bpm": 72 },
+        { "id": "octave-d-minor", "pattern": "octave", "tonic": "D4", "mode": "minor", "bpm": 72 },
+        { "id": "pentatonic-a-minor", "pattern": "pentatonic-minor", "tonic": "A3", "mode": "minor", "bpm": 72 },
+        { "id": "mixolydian-c", "pattern": "mixolydian", "tonic": "C4", "mode": "major", "bpm": 72 },
+        { "id": "dorian-d", "pattern": "dorian", "tonic": "D4", "mode": "minor", "bpm": 72 },
+        { "id": "blues-a", "pattern": "blues", "tonic": "A3", "mode": "minor", "bpm": 72 }
+      ]
+    },
+    {
+      "_source": "R91 harder scales (difficulty 2): a full-octave major scale in two more keys, major and minor pentatonic, natural minor, mixolydian, dorian and the blues scale, each one octave up and back. Written range is the instrument's tier C (02 §1.4), one tier wider than the simple scales, so an octave fits in several keys; still inside the full range. Default tempo 72 is the middle of difficulty 2's 60 to 84, so a kept try counts towards the level window. Keys go past difficulty 2's one-accidental limit for pieces on purpose: the owner asked for more keys.",
+      "instrumentId": "violin",
+      "level": 2,
+      "span": ["G3", "D6"],
+      "scales": [
+        { "id": "octave-d", "pattern": "octave", "tonic": "D4", "mode": "major", "bpm": 72 },
+        { "id": "octave-a", "pattern": "octave", "tonic": "A4", "mode": "major", "bpm": 72 },
+        { "id": "pentatonic-g", "pattern": "pentatonic-major", "tonic": "G4", "mode": "major", "bpm": 72 },
+        { "id": "octave-e-minor", "pattern": "octave", "tonic": "E4", "mode": "minor", "bpm": 72 },
+        { "id": "pentatonic-a-minor", "pattern": "pentatonic-minor", "tonic": "A4", "mode": "minor", "bpm": 72 },
+        { "id": "mixolydian-d", "pattern": "mixolydian", "tonic": "D4", "mode": "major", "bpm": 72 },
+        { "id": "dorian-a", "pattern": "dorian", "tonic": "A4", "mode": "minor", "bpm": 72 },
+        { "id": "blues-e", "pattern": "blues", "tonic": "E4", "mode": "minor", "bpm": 72 }
+      ]
+    },
+    {
+      "_source": "R91 harder scales (difficulty 2): a full-octave major scale in two more keys, major and minor pentatonic, natural minor, mixolydian, dorian and the blues scale, each one octave up and back. Written range is the instrument's tier C (02 §1.4), one tier wider than the simple scales, so an octave fits in several keys; still inside the full range. Default tempo 72 is the middle of difficulty 2's 60 to 84, so a kept try counts towards the level window. Keys go past difficulty 2's one-accidental limit for pieces on purpose: the owner asked for more keys.",
+      "instrumentId": "cello",
+      "level": 2,
+      "span": ["E2", "A4"],
+      "scales": [
+        { "id": "octave-d", "pattern": "octave", "tonic": "D3", "mode": "major", "bpm": 72 },
+        { "id": "octave-bb", "pattern": "octave", "tonic": "Bb2", "mode": "major", "bpm": 72 },
+        { "id": "pentatonic-g", "pattern": "pentatonic-major", "tonic": "G2", "mode": "major", "bpm": 72 },
+        { "id": "octave-a-minor", "pattern": "octave", "tonic": "A2", "mode": "minor", "bpm": 72 },
+        { "id": "pentatonic-d-minor", "pattern": "pentatonic-minor", "tonic": "D3", "mode": "minor", "bpm": 72 },
+        { "id": "mixolydian-g", "pattern": "mixolydian", "tonic": "G2", "mode": "major", "bpm": 72 },
+        { "id": "dorian-d", "pattern": "dorian", "tonic": "D3", "mode": "minor", "bpm": 72 },
+        { "id": "blues-a", "pattern": "blues", "tonic": "A2", "mode": "minor", "bpm": 72 }
+      ]
+    },
+    {
+      "_source": "R91 harder scales (difficulty 2): a full-octave major scale in two more keys, major and minor pentatonic, natural minor, mixolydian, dorian and the blues scale, each one octave up and back. Written range is the instrument's tier C (02 §1.4), one tier wider than the simple scales, so an octave fits in several keys; still inside the full range. Default tempo 72 is the middle of difficulty 2's 60 to 84, so a kept try counts towards the level window. Keys go past difficulty 2's one-accidental limit for pieces on purpose: the owner asked for more keys.",
+      "instrumentId": "piano-rh",
+      "level": 2,
+      "span": ["G3", "G5"],
+      "scales": [
+        { "id": "octave-d", "pattern": "octave", "tonic": "D4", "mode": "major", "bpm": 72 },
+        { "id": "octave-bb", "pattern": "octave", "tonic": "Bb3", "mode": "major", "bpm": 72 },
+        { "id": "pentatonic-g", "pattern": "pentatonic-major", "tonic": "G3", "mode": "major", "bpm": 72 },
+        { "id": "octave-a-minor", "pattern": "octave", "tonic": "A3", "mode": "minor", "bpm": 72 },
+        { "id": "pentatonic-d-minor", "pattern": "pentatonic-minor", "tonic": "D4", "mode": "minor", "bpm": 72 },
+        { "id": "mixolydian-g", "pattern": "mixolydian", "tonic": "G3", "mode": "major", "bpm": 72 },
+        { "id": "dorian-d", "pattern": "dorian", "tonic": "D4", "mode": "minor", "bpm": 72 },
+        { "id": "blues-a", "pattern": "blues", "tonic": "A3", "mode": "minor", "bpm": 72 }
       ]
     }
   ]

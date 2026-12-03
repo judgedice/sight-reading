@@ -13,6 +13,7 @@ import type {
   VerdictCounts,
 } from '../../../core/types.ts';
 import { copy } from '../../../ui/copy/copy.ts';
+import { difficultyFull } from '../../../ui/copy/difficulty-names.ts';
 import { scaleRhythm } from '../../../session/index.ts';
 import { beatUnit } from '../setup/model.ts';
 import { keyName } from '../setup/key-names.ts';
@@ -493,7 +494,7 @@ export function hearSpans(bars: readonly number[], max = 3): HearSpan[] {
 // ---- the header summary, from the stored record (01-ux 16.3) ----------------------------------------------
 
 /**
- * "Difficulty 1 · F major · 4/4 · ♩ = 60 · 8 bars" from the stored try, so it reads the same after a reload. The meter
+ * "Difficulty 3 · Sight reading · F major · 4/4 · ♩ = 60 · 8 bars" from the stored try, so it reads the same after a reload. The meter
  * and the bar count come from what was asked when that was a number, else from the prepared excerpt when it is the
  * same piece; a part that cannot be told is left out, never "random".
  */
@@ -503,8 +504,9 @@ export function recordSummary(record: AttemptRecord, prepared?: { meter: { beats
   // A scale's length is its own, whatever length the setup asked for (PLAN ruling 68).
   const bars = record.scale ? scaleRhythm(record.scale.degrees.length, record.scale).bars : typeof asked === 'number' ? asked : prepared ? prepared.measures.filter((m) => !m.isPickup).length : null;
   const parts = [
-    // A scale try names itself a scale, never a difficulty (PLAN ruling 68).
-    record.kind === 'scale' ? copy('scales.label') : copy('progress.instrumentLevel', { level: record.levelServed }),
+    // A scale try names itself a scale, never a difficulty (PLAN ruling 68); a piece carries its difficulty's number
+    // and plain name (PLAN R91).
+    record.kind === 'scale' ? copy('scales.label') : difficultyFull(record.levelServed, 'pieces'),
     keyName(record.writtenKey),
     ...(meter ? [meter] : []),
     copy('tempo.marking', { unit: beatUnit(meter ?? '4/4'), bpm: record.bpm }),

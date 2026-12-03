@@ -9,6 +9,7 @@
 import { createContext, useContext } from 'react';
 import type { PlatformCapabilities } from '../../../core/platform.ts';
 import type { AudioRouteInfo, Calibration, ClickTimbre, OutputMode } from '../../../core/types.ts';
+import type { InputPicker } from '../../input-picker.tsx';
 
 /**
  * `CalibrationStageId` plus the two native-only phases: the audible stages, in the order they can play. `quick` is the
@@ -76,7 +77,6 @@ export interface SelfTestOutcome {
 
 export interface AudioPrefs {
   outputMode: OutputMode;
-  inputDeviceId: string | null;
 }
 
 export interface CalibrationServices {
@@ -89,14 +89,11 @@ export interface CalibrationServices {
   clickSound(): ClickTimbre;
   prefs(): AudioPrefs;
   setPrefs(p: Partial<AudioPrefs>): Promise<void>;
-  /** Input devices to list; may be empty before the microphone is allowed. */
-  inputDevices(): Promise<{ id: string; label: string }[]>;
   /**
-   * The name of the microphone the app listens with, when the platform reports one (a browser after the microphone was
-   * allowed); null when it does not. Read-only: nothing applies a chosen input device (`AudioPrefs.inputDeviceId` is
-   * stored but no backend reads it), so the calibration screen shows the name and offers no choice.
+   * The microphone picker: a select when two or more microphones are listed, the name when there is one, the fallback
+   * text before the platform can say. Absent: the card shows the fallback text only.
    */
-  inputName?(): Promise<string | null>;
+  inputs?: InputPicker;
   /** Call synchronously from the Start click (01 section 7.1, 05 W1). Resolves with the route after the permission prompt. */
   unlock(): Promise<AudioRouteInfo>;
   /** Speakers: timing clicks, template clicks, tone, then the audio check's one-bar count-in. */
@@ -106,14 +103,6 @@ export interface CalibrationServices {
   save(c: Calibration): Promise<void>;
   /** Offers the diagnostics text as a download. */
   exportDiagnostics(json: string): void;
-  /**
-   * "Hear the click" (05 §8.4, designer's note 12): one bar of the chosen metronome sound at ♩ = 90. Offered on the
-   * result only, beside the question it helps to answer; never on the first screen and never while measuring. Call from
-   * the click.
-   */
-  hearClick?(): Promise<void>;
-  /** Stops the click preview at once (Start, leaving the screen). */
-  stopSounds?(): void;
 }
 
 const Ctx = createContext<CalibrationServices | null>(null);

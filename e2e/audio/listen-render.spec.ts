@@ -34,8 +34,10 @@ const CASES: Plans.CaseSpec[] = [
   { name: 'trumpet in B-flat, 72 bpm', instrumentId: 'trumpet-bb', excerptId: 'arne-lc8871933-voice-m37-44', meter: '3/4', bpm: 72 },
   // A bowed instrument with a slow attack, and a pickup.
   { name: 'cello, pickup, 72 bpm', instrumentId: 'cello', bpm: 72 },
-  { name: 'soprano, difficulty 3, 96 bpm', instrumentId: 'voice-soprano', level: 3, bpm: 96, seed: 4 },
-  { name: 'flute, difficulty 2, 88 bpm', instrumentId: 'flute', level: 2, bpm: 88, seed: 2 },
+  // On the player's ladder (R91) these are the pieces difficulties 3 and 2 served before: every sight-reading
+  // difficulty is one higher.
+  { name: 'soprano, difficulty 4, 96 bpm', instrumentId: 'voice-soprano', level: 4, bpm: 96, seed: 4 },
+  { name: 'flute, difficulty 3, 88 bpm', instrumentId: 'flute', level: 3, bpm: 88, seed: 2 },
 ];
 
 /** Page side: the sampler, the Listen bus gain and the analysis, bundled from src. */

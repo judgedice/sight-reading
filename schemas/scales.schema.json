@@ -60,6 +60,13 @@
             "type": "number"
           },
           "description": "Scale degrees in order, 1 the tonic and 8 the tonic an octave up (do re mi fa sol fa mi re do is 1 2 3 4 5 4 3 2 1)."
+        },
+        "alters": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "description": "Semitones to move each degree from the mode's own note, one per degree: 1 raises, -1 lowers (PLAN R91). The blues scale is the minor pentatonic with a raised fourth on the way up and a lowered fifth on the way down; dorian is natural minor with a raised sixth; mixolydian is major with a lowered seventh. Absent: no note is altered."
         }
       },
       "required": [
@@ -78,6 +85,10 @@
         "instrumentId": {
           "type": "string",
           "description": "An id from `config/instruments.json`."
+        },
+        "level": {
+          "type": "number",
+          "description": "The difficulty whose Start runs this set (PLAN R91): 1 is simple scales, 2 harder scales. Absent: `ScalesConfig.level`. An instrument has at most one set per difficulty, and a scale id is unique across its sets."
         },
         "span": {
           "type": "array",
@@ -118,7 +129,7 @@
         },
         "level": {
           "type": "number",
-          "description": "The difficulty a scale try is graded at (tolerances, count-in). A scale try never changes the player's difficulty; its XP, rank and streak change only for a score kept at difficulty 1 on Home (R90)."
+          "description": "The difficulty of a set that names none: the first scales rung. A scale try is graded at its set's difficulty (tolerances, count-in). Its XP, rank, streak and level window change only for a score kept on Home at that difficulty (R90, R91); a Warm up scale never changes them."
         },
         "rhythm": {
           "type": "object",

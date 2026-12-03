@@ -111,7 +111,11 @@ export {
   scaleRange,
   scaleRefOf,
   scaleRhythm,
+  scaleLevels,
   scaleSetFor,
+  scaleSetLevel,
+  scaleSetOf,
+  scaleSetsFor,
   ScalesConfigError,
 } from '../corpus/index.ts';
 

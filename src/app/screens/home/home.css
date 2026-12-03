@@ -694,6 +694,28 @@
   font-weight: 600;
 }
 
+/* "Skip scales" (PLAN R91): a quiet control under the scales statement. */
+.home-skip {
+  display: flex;
+  margin-top: var(--space-2);
+}
+
+/* Phones: beside the Difficulty chip, so the scales Home is no taller than before and still fits without scrolling. */
+.home-chips-main:has(> .home-skip) {
+  display: flex;
+  align-items: stretch;
+}
+
+.home-chips-main:has(> .home-skip) .home-chip {
+  flex: 1 1 auto;
+}
+
+.home-chips-main > .home-skip {
+  flex: none;
+  align-items: center;
+  margin: 0;
+}
+
 .home-statement {
   margin: 0;
   padding: var(--space-2) var(--space-2) var(--space-3);

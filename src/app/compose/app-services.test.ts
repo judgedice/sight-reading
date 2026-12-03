@@ -10,11 +10,12 @@ import { createRng } from '../../core/rng.ts';
 import { createEmitter } from '../../core/events.ts';
 import { loadManifest } from '../../corpus/index.ts';
 import { defaultAppSettings } from '../../store/defaults.ts';
-import { MemoryKv, memoryRepos } from '../../store/test-data.ts';
+import { KV_AUDIO_INPUT } from '../../store/keys.ts';
+import { MemoryKv, makeCalibration, memoryRepos } from '../../store/test-data.ts';
 import { FakeAudioBackend } from '../../testkit/fake-backend.ts';
 import { PlaceholderScreen } from '../screens/Placeholder.tsx';
 import { composeApp, type AppRuntime } from './app-services.ts';
-import { appConfigs } from './configs.ts';
+import { appConfigs, appScales } from './configs.ts';
 import { createValue, derived } from './values.ts';
 
 const FIXTURES = join(process.cwd(), 'fixtures', 'corpus');
@@ -60,7 +61,6 @@ async function runtime(over: Partial<AppRuntime> = {}): Promise<AppRuntime & { r
     timers: { setTimeout, clearTimeout: (h) => clearTimeout(h as number), setInterval, clearInterval: (h) => clearInterval(h as number) },
     idle: () => undefined,
     micBrowser: 'chrome',
-    inputDevices: async () => [],
     download: () => undefined,
     keepAwake: { enterResults: () => undefined, leaveResults: () => undefined, leavePractice: () => undefined, touch: () => undefined },
     versions: { app: 'test', build: 'test', core: 'test' },
@@ -70,6 +70,78 @@ async function runtime(over: Partial<AppRuntime> = {}): Promise<AppRuntime & { r
     ...over,
   };
 }
+
+describe('the microphone picker in the composed app', () => {
+  const INPUTS = [
+    { id: 'a', label: 'Built-in microphone', isDefault: true },
+    { id: 'b', label: 'USB microphone', isDefault: false },
+  ];
+  const measured = (routeKey: string) => ({ ...makeCalibration(routeKey), method: 'loopback' as const, outputMode: 'speakers' as const, stale: false });
+
+  async function app(): Promise<{ a: ReturnType<typeof composeApp>; audio: FakeAudioBackend; rt: Awaited<ReturnType<typeof runtime>> }> {
+    const base = await runtime();
+    const audio = new FakeAudioBackend({ sampleRate: 48000, route: { routeKey: 'r-a', outputMode: 'speakers' }, inputs: INPUTS });
+    const rt = { ...base, platform: { ...base.platform, audio } };
+    await rt.repos.calibrations.put(measured('r-a'));
+    const a = composeApp(rt);
+    for (let i = 0; i < 5; i++) await flush();
+    return { a, audio, rt };
+  }
+
+  it('a chosen microphone is a new route: not calibrated until calibrated, the first one still calibrated when chosen again, nothing marked stale', async () => {
+    const { a, audio, rt } = await app();
+    const status = a.services.settings.calibrationStatus!;
+    const inputs = a.services.settings.inputs!;
+    await a.session.ensureAudio();
+    expect(status.get().state).toBe('ok');
+
+    await inputs.choose('b');
+    expect(audio.inputChoice()).toEqual({ id: 'b', fellBack: false });
+    expect(a.session.routeKey).toBe('r-a:b');
+    expect(status.get().state).toBe('changed');
+    expect((await rt.repos.calibrations.get('r-a'))!.stale).toBe(false);
+
+    // Calibrated on the second microphone: calibrated there.
+    await a.services.calibration.save(measured('r-a:b'));
+    await flush();
+    expect(status.get().state).toBe('ok');
+
+    // Back to the first: its stored calibration is used, nothing to redo.
+    await inputs.choose(null);
+    expect(a.session.routeKey).toBe('r-a');
+    expect(status.get().state).toBe('ok');
+    expect((await rt.repos.calibrations.get('r-a'))!.stale).toBe(false);
+    expect((await rt.repos.calibrations.get('r-a:b'))!.stale).toBe(false);
+    a.dispose();
+  });
+
+  it('a microphone chosen while nothing is open (no route known) reads as not calibrated at once, until a calibration is stored', async () => {
+    const { a } = await app();
+    const status = a.services.settings.calibrationStatus!;
+    expect(status.get().state).toBe('ok'); // the declared output has a stored calibration, and no route is known yet
+    await a.services.settings.inputs!.choose('b');
+    expect(status.get().state).toBe('changed');
+    await a.services.calibration.save(measured('r-a:b'));
+    await flush();
+    // Stored for the output mode and the microphone now in use; the status asks the route once there is one.
+    expect(status.get().state).toBe('ok');
+    a.dispose();
+  });
+
+  it('the choice is kept in the key-value store as an id only, is device-local, and a later start opens that microphone', async () => {
+    const { a, audio, rt } = await app();
+    await a.services.settings.inputs!.choose('b');
+    expect(await rt.platform.kv.get(KV_AUDIO_INPUT)).toEqual({ id: 'b' });
+    const { restoreInput } = await import('./input-picker.ts');
+    const next = new FakeAudioBackend({ sampleRate: 48000, route: { routeKey: 'r-a' }, inputs: INPUTS });
+    await restoreInput(next, rt.platform.kv);
+    expect((await next.unlock()).routeKey).toBe('r-a:b');
+    expect(audio.inputChoice().id).toBe('b');
+    await a.services.settings.inputs!.choose(null);
+    expect(await rt.platform.kv.get(KV_AUDIO_INPUT)).toBeUndefined();
+    a.dispose();
+  });
+});
 
 describe('values', () => {
   it('createValue keeps one object until set, and persists only on set', () => {
@@ -132,7 +204,84 @@ describe('composeApp', () => {
     app.dispose();
   });
 
-  it('"Start my first piece" opens the cover at difficulty 1 in Practice when timing was skipped; no placement (R75, R79)', async () => {
+  // PLAN R91, the owner: "yes, 'Start my first piece' starts a scale." With the scales the app ships (`appScales`).
+  it('"Start my first scale" opens a difficulty 1 scale on its read-through, in Practice when timing was skipped (R91)', async () => {
+    const rt = await runtime({ scales: appScales() });
+    const app = composeApp(rt);
+    expect(app.services.onboarding.startsWithScale?.('flute')).toBe(true);
+    expect(app.services.onboarding.startsWithScale?.('sax-tenor')).toBe(false);
+    expect(app.services.onboarding.levelCount).toBe(11);
+    const to = await app.services.onboarding.finish({ displayName: 'B', instrumentId: 'flute', showBeta: false, micAllowed: true, calibration: 'skipped', hear: 'skipped', start: 'first-piece' });
+    expect(to).toBe('/practice/scan');
+    // The flute's first simple scale, shown at once (a scale has no cover), not kept: no timing was measured.
+    expect(app.session.scale).toEqual({ scaleId: 'five-note-g', bpm: 68 });
+    expect(app.session.prepared).toMatchObject({ excerptId: 'scale:flute:five-note-g', levelServed: 1 });
+    expect(app.session.state).toBe('scanning');
+    expect(app.session.pending).toMatchObject({ mode: 'practice', revealed: true });
+    const p = await rt.repos.profile.get();
+    expect(p?.instruments['flute']).toMatchObject({ level: 1, placement: null });
+    expect((await rt.repos.settings.get()).practice).toMatchObject({ level: 1, mode: 'practice', listening: true });
+    app.dispose();
+  });
+
+  it('"Skip scales" is a plain move up: 1 to 2 to 3, the profile and Home together, XP untouched; then the next try is that difficulty\'s (R91)', async () => {
+    const rt = await runtime({ scales: appScales() });
+    const app = composeApp(rt);
+    await app.services.onboarding.finish({ displayName: 'S', instrumentId: 'voice-tenor', showBeta: false, micAllowed: true, calibration: 'calibrated', hear: 'heard', start: 'home' });
+    const level = async (): Promise<number | undefined> => (await rt.repos.profile.get())?.instruments['voice-tenor']?.level;
+    const asked: (number | 'random')[] = [];
+    const real = app.session.prepare.bind(app.session);
+    app.session.prepare = (s) => (asked.push(s.level), real(s).catch(() => real(s)));
+    // Home's "Skip scales" calls moveUp with the next difficulty.
+    app.services.home.moveUp('voice-tenor', 2);
+    for (let i = 0; i < 5; i++) await flush();
+    expect(await level()).toBe(2);
+    expect(app.settings.get().practice.level).toBe(2);
+    expect((await rt.repos.profile.get())?.xp).toBe(0);
+    // "Next" at difficulty 2 is a harder scale, never a piece: the tenor's first is D major, a full octave, at 72.
+    app.services.results.actions.next?.();
+    expect(app.session.scale).toMatchObject({ scaleId: 'octave-d', bpm: 72 });
+    expect(app.session.prepared?.levelServed).toBe(2);
+    expect(asked).toEqual([]);
+    app.services.home.moveUp('voice-tenor', 3);
+    for (let i = 0; i < 5; i++) await flush();
+    expect(await level()).toBe(3);
+    expect(app.settings.get().practice.level).toBe(3);
+    // From 3 the next try is a piece, served at 3.
+    app.services.results.actions.next?.();
+    expect(asked).toEqual([3]);
+    expect(app.services.home.scaleToday?.('voice-tenor', 1)).toBe('five-note-f');
+    expect(app.services.home.scaleToday?.('voice-tenor', 2)).toBe('octave-d');
+    expect(app.services.home.scaleToday?.('voice-tenor', 3)).toBeNull();
+    app.dispose();
+  });
+
+  it('"Next scale" after a kept scale follows the player: once they move up to 2 it is a harder scale; otherwise the next of the same set (R91)', async () => {
+    const rt = await runtime({ scales: appScales() });
+    const app = composeApp(rt);
+    await app.services.onboarding.finish({ displayName: 'N', instrumentId: 'voice-tenor', showBeta: false, micAllowed: true, calibration: 'calibrated', hear: 'heard', start: 'home' });
+    app.services.home.startScale?.('five-note-f', null, true);
+    expect(app.session.scale).toMatchObject({ scaleId: 'five-note-f', kept: true });
+    // Still at 1: the next simple scale.
+    app.services.results.actions.nextScale?.();
+    for (let i = 0; i < 5; i++) await flush();
+    expect(app.session.scale).toMatchObject({ scaleId: 'octave-c', kept: true });
+    // The offer to move up is accepted on results: the next scale is difficulty 2's first.
+    app.services.results.actions.moveUp('voice-tenor', 2);
+    for (let i = 0; i < 5; i++) await flush();
+    app.services.results.actions.nextScale?.();
+    for (let i = 0; i < 5; i++) await flush();
+    expect(app.session.scale).toMatchObject({ scaleId: 'octave-d' });
+    expect(app.session.prepared?.levelServed).toBe(2);
+    // A Warm up scale (not kept) never follows the player's difficulty: it stays in its own set.
+    app.services.home.startScale?.('five-note-f', null, false);
+    app.services.results.actions.nextScale?.();
+    for (let i = 0; i < 5; i++) await flush();
+    expect(app.session.scale).toEqual({ scaleId: 'octave-c', bpm: 68 });
+    app.dispose();
+  });
+
+  it('an instrument without scales: "Start my first piece" opens the cover at difficulty 1 in Practice when timing was skipped; no placement (R75, R79)', async () => {
     const rt = await runtime();
     const app = composeApp(rt);
     const to = await app.services.onboarding.finish({ displayName: 'B', instrumentId: 'flute', showBeta: false, micAllowed: true, calibration: 'skipped', hear: 'skipped', start: 'first-piece' });
@@ -186,9 +335,9 @@ describe('composeApp', () => {
     expect(be.log.notePlays.at(-1)!.notes[0]!.durSec).toBe(1);
     await s.settings.previewSound!('woodblock');
     expect(be.log.clickPlays.at(-1)!.sound).toBe('woodblock');
-    await s.calibration.hearClick!();
-    expect(be.log.clickPlays.at(-1)!.sound).toBe('beep');
-    expect(be.log.stopSounds).toBe(4);
+    // The calibration result screen has no click preview (owner, 2026-12-03): the service is not there.
+    expect('hearClick' in s.calibration).toBe(false);
+    expect(be.log.stopSounds).toBe(3);
     s.settings.stopSounds!();
     expect(s.settings.sounds!.getState().playing).toBeNull();
     // A sound change in Settings reaches the next sound without a new session.

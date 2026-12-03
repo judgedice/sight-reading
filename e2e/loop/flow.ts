@@ -24,19 +24,25 @@ export interface WizardWalk {
   instrument?: RegExp;
   /** Called on every step and stage, by name (screenshots, axe). */
   visit?: (name: string) => Promise<void>;
-  /** Ready's main button opens the first piece; the default, "Go to Home", opens Home. */
-  finish?: 'home' | 'first-piece';
   /**
-   * Home's difficulty when the walk ends. Everyone starts at difficulty 1 and difficulty 1 is scales (R89), which have no
-   * cover and no piece, so the loop specs (which read a piece) step Home to 2 in Practice by default. Pass 1 to stay
-   * on the difficulty 1 Home.
+   * Ready's main button opens the first try (R91: a difficulty 1 scale, straight on its read-through, for an instrument
+   * with scales); the default, "Go to Home", opens Home.
+   */
+  finish?: 'home' | 'first-scale';
+  /**
+   * Home's difficulty when the walk ends. Everyone starts at difficulty 1; difficulties 1 and 2 are scales (R89, R91),
+   * which have no cover and no piece, so the loop specs (which read a piece) step Home to 3, the first sight-reading
+   * difficulty, in Practice by default. Pass 1 to stay on the difficulty 1 Home.
    */
   level?: number;
 }
 
+/** The first difficulty that serves pieces for an instrument with scales (R91: 1 simple scales, 2 harder scales, 3 sight reading). */
+export const FIRST_PIECE_DIFFICULTY = 3;
+
 /**
  * The setup wizard (round 3, R74): Welcome, Instrument, Sound check (Microphone, Hear you skipped, Timing skipped:
- * the fake microphone hears no clicks) and Ready. Leaves the app on Home, or on the first piece's cover.
+ * the fake microphone hears no clicks) and Ready. Leaves the app on Home, or on the first scale's read-through.
  */
 export async function walkWizard(page: Page, o: WizardWalk): Promise<void> {
   const visit = async (name: string): Promise<void> => o.visit?.(name);
@@ -70,13 +76,14 @@ export async function walkWizard(page: Page, o: WizardWalk): Promise<void> {
   }
   await expect(page.getByTestId('ob-ready')).toBeVisible();
   await visit('onboarding-ready');
-  if (o.finish === 'first-piece') {
-    await page.getByRole('button', { name: 'Start my first piece' }).click();
-    await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
+  if (o.finish === 'first-scale') {
+    await page.getByRole('button', { name: 'Start my first scale' }).click();
+    // A scale has no cover (R68): the read-through opens at once.
+    await expect(page.getByTestId('screen-practice.scan')).toHaveAttribute('data-state', 'scanning', { timeout: 30_000 });
   } else {
     await page.getByRole('button', { name: 'Go to Home' }).click();
     await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
-    const level = o.level ?? 2;
+    const level = o.level ?? FIRST_PIECE_DIFFICULTY;
     if (level > 1) {
       await chooseMode(page, 'practice');
       await setDifficulty(page, level);
@@ -84,7 +91,7 @@ export async function walkWizard(page: Page, o: WizardWalk): Promise<void> {
   }
 }
 
-/** Setup with the test clock, ending on Home at difficulty 2 in Practice (see `WizardWalk.level`). `mic`: allow it (fake device) or decline with Not now. */
+/** Setup with the test clock, ending on Home at difficulty 3 in Practice (see `WizardWalk.level`). `mic`: allow it (fake device) or decline with Not now. */
 export async function onboard(page: Page, mic: 'allow' | 'decline'): Promise<void> {
   await page.goto(`./?testClock=1&testClockSec=${LOOP_T0_SEC}`);
   await walkWizard(page, { mic });
@@ -113,8 +120,8 @@ export async function chooseMode(page: Page, mode: 'ranked' | 'practice'): Promi
 
 /**
  * Steps Home's difficulty to `level`: the stepper in the form on desktop, in the setup sheet on phones (closed again after).
- * Difficulty 1 is scales (R89), so a spec that needs a piece steps to 2 in Practice (the stepper is read-only while
- * "Keep my score" is ticked).
+ * Difficulties 1 and 2 are scales (R89, R91), so a spec that needs a piece steps to 3 in Practice (the stepper is
+ * read-only while "Keep my score" is ticked).
  */
 export async function setDifficulty(page: Page, level: number): Promise<void> {
   const chip = page.locator('[data-chip="difficulty"]');
@@ -133,13 +140,13 @@ export async function setDifficulty(page: Page, level: number): Promise<void> {
 }
 
 /**
- * Home setup: Practice (unticked), difficulty 2 (difficulty 1 is scales, R89), wired headphones (no count-in recheck on
- * speakers), then Start.
+ * Home setup: Practice (unticked), difficulty 3 (1 and 2 are scales, R89 and R91), wired headphones (no count-in recheck
+ * on speakers), then Start.
  */
 export async function setupAndStart(page: Page): Promise<void> {
   await chooseOutput(page, 'Wired headphones');
   await chooseMode(page, 'practice');
-  await setDifficulty(page, 2);
+  await setDifficulty(page, FIRST_PIECE_DIFFICULTY);
   await page.getByRole('button', { name: START_NAME }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
 }
@@ -184,7 +191,8 @@ export async function storeCalibration(page: Page, roundTripMs = 95, outputMode:
 
 /**
  * Raises the player's difficulty (the profile's level for the chosen instrument and Home's saved difficulty), the way
- * accepting a move-up offer does, then reloads. Difficulty 1 is scales (R89), so the specs that need a piece raise it.
+ * accepting a move-up offer does, then reloads. Difficulties 1 and 2 are scales (R89, R91), so the specs that need a
+ * piece raise it to 3 or more.
  */
 export async function raiseDifficulty(page: Page, level: number): Promise<void> {
   await page.evaluate(async (to) => {

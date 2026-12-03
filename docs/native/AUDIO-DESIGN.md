@@ -129,10 +129,12 @@ Packet, little-endian, 24-byte header then samples (24 is a multiple of 4, so `n
 ### Commands: JS to Rust (`invoke`, JSON unless marked raw)
 
 ```ts
-audio_open(a: { input: boolean; outputMode: OutputMode; events: Channel<AudioEvent> }): OpenInfo
+audio_open(a: { input: boolean; outputMode: OutputMode; events: Channel<AudioEvent>; inputDevice?: string | null }): OpenInfo   // inputDevice: an id of audio_input_devices; absent or null = the system default
 audio_close(): void
 audio_release_input(): void
 audio_set_input(a: { enabled: boolean }): OpenInfo   // closes or reopens the input stream only; the output keeps running
+audio_input_devices(): { id: string; name: string; isDefault: boolean }[]   // lists, opens nothing; needs no open engine
+audio_set_input_device(a: { device: string | null }): OpenInfo   // the input opens on this device from now on (null = default); input open: closed and reopened on it, output keeps running; refused during a capture or loopback run
 audio_permission(a: { request: boolean }): 'granted' | 'denied' | 'prompt' | 'unknown'
 audio_clock_sync(): { engineSec: number; hostMs: number }
 audio_clock_check(a: { durSec: number }): { error: number | null; consistent: boolean; framesPerSec: number; expected: number; inputDriftPpm: number | null }
@@ -177,6 +179,8 @@ type AudioEvent =
   | { type: 'rejected'; ids: number[] }                          // refused for capacity; no sound, no `ended`
   | { type: 'xrun'; stream: 'input' | 'output'; count: number };
 ```
+
+Choosing the microphone (owner request 2026-12-03). A device is told apart by its `id`, never its name: `audio_input_devices` lists `{ id, name, isDefault }`, and the `id` is the same string the open route carries as `route.inputUid` (cpal's device id: the CoreAudio UID, the WASAPI endpoint id, the ALSA name), so `inputUid === id` says which listed device is open and the route key (which hashes `inputUid`) differs per device even when two share a name. `audio_open({ inputDevice })` and `audio_set_input_device` take an id (an id is tried before a name; a name two devices share takes the first listed). A device that is not on the host fails with `audio input device not found: <id>`; at open the TypeScript side then retries on the default and says so (`inputChoice().fellBack`), while a failed `audio_set_input_device` changes nothing. A change closes only the input stream and opens it on the new device (the capture half goes back to the engine and out again, as `audio_set_input` does): the output stream, engine time, buffers and voices go on, the capture data path is untouched, and a capture that starts afterwards counts packets from 0 as any capture does. The fake device lists two microphones (`fake:input:a`, `fake:input:b`) with `SR_E2E_HOOKS=1` and one (`fake:input`) without. Nothing on Linux, macOS, Windows, iOS or Android has been run against real devices: cpal on ALSA lists every PCM name hint that supports capture (many entries on a desktop with a sound server), which the picker shows as is.
 
 Scheduling rules in Rust: start frame `round(t * engineRate)`; a voice whose start is already behind the render head starts at once from its given offset (as a Web Audio source does). `audio_schedule` returns in `late` the voices already behind the head when the call was made; one that falls behind in the few milliseconds before the audio thread takes it arrives in a `late` event. A call is all or nothing (unknown buffer, bad field, full queue). An envelope has at most 8 points (two at one time make a step). With 64 voices sounding a new one is `rejected`, not stolen. Stopping a voice that has not started removes it and sends `ended`. Group `take` is only cancelled by `audio_cancel('take')`, group `sounds` by `stopSounds`. Output is hard-limited to ±1 and clipped frames are counted. JSON commands cost about 1 ms; every sound is scheduled at least 50 ms ahead (takes 500 ms), so that never matters.
 

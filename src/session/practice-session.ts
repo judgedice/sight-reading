@@ -39,6 +39,7 @@ import type {
   MessagePortLike,
   PlatformServices,
   PlayNote,
+  RouteChangeCause,
   SoundSetId,
   WorkerLike,
   WorkerMessage,
@@ -84,7 +85,7 @@ import type {
 import { metronomeSoundOf } from '../core/click-sounds.ts';
 import { createEmitter } from '../core/events.ts';
 import { createRng } from '../core/rng.ts';
-import { CorpusLoadError, buildExpectedNotes, loadExcerpt, nextScaleId, prepareExcerpt, prepareScale, scaleExcerpt, scaleSetFor, selectAndPrepare } from '../corpus/index.ts';
+import { CorpusLoadError, buildExpectedNotes, loadExcerpt, nextScaleId, prepareExcerpt, prepareScale, scaleExcerpt, scaleSetOf, selectAndPrepare } from '../corpus/index.ts';
 import { soundSetFor } from '../instruments/sound-sets.ts';
 import { DspPipeline } from '../dsp/pipeline.ts';
 import { alignFinalWithReference, ignoredNote, liveOutcomeOf, withOwnPlayback } from '../follow/index.ts';
@@ -460,7 +461,7 @@ export class PracticeSession implements PracticeSessionInstance {
     this.sounds = this.player.view;
     this.unsubs.push(detach);
     this.unsubs.push(this.audio.onInterruption((r) => this.voidTake(r === 'device-change' ? 'device-change' : 'interrupted')));
-    this.unsubs.push(this.audio.onRouteChange((r) => this.onRouteChange(r)));
+    this.unsubs.push(this.audio.onRouteChange((r, cause) => this.onRouteChange(r, cause)));
     this.unsubs.push(this.platform.lifecycle.onVisibility((visible) => !visible && this.voidTake('interrupted')));
     if (typeof this.audio.onCaptureFault === 'function') {
       this.unsubs.push(this.audio.onCaptureFault((f) => this.voidTake(f.kind === 'backlog' ? 'backlog' : 'capture-gap')));
@@ -640,7 +641,8 @@ export class PracticeSession implements PracticeSessionInstance {
   /** "Next scale" on results (PLAN ruling 68): the scale after this one in the instrument's set, at the same tempo. */
   nextScale(): Promise<PreparedExcerpt> {
     const c = this.current;
-    const set = c?.scale ? scaleSetFor(this.opts.scales, c.settings.instrumentId) : null;
+    // The set that holds the scale: simple scales and harder scales each have their own (PLAN R91).
+    const set = c?.scale ? scaleSetOf(this.opts.scales, c.settings.instrumentId, c.scale.scaleId) : null;
     if (!c?.scale || !set) return Promise.reject(new SessionError('unknown', 'nextScale without a scale on screen'));
     return this.prepareScale(nextScaleId(set, c.scale.scaleId), c.settings, c.scale.bpm, { keep: c.scale.kept === true });
   }
@@ -1779,18 +1781,22 @@ export class PracticeSession implements PracticeSessionInstance {
     return this.endTake(t, { reason: 'void', voidReason: reason }, this.audio.now() as number);
   }
 
-  private onRouteChange(r: AudioRouteInfo): void {
+  private onRouteChange(r: AudioRouteInfo, cause?: RouteChangeCause): void {
     const old = this.route;
     this.route = r;
     if (old && old.routeKey !== r.routeKey) {
-      // 05 W7: a device change marks the old route's calibration stale and voids a running take.
-      void this.platform.repos.calibrations
-        .get(old.routeKey)
-        .then((c) => {
-          const stale = staleOnRouteChange(c, old.routeKey, r.routeKey);
-          return stale ? this.platform.repos.calibrations.put(stale) : undefined;
-        })
-        .catch(() => undefined);
+      // 05 W7: a device change marks the old route's calibration stale and voids a running take. A microphone the
+      // player chose in the app is not a surprise: the old route's calibration is still right for that microphone
+      // (switching back finds it), and the picker is refused while a take captures, so there is no take to void.
+      if (cause !== 'chosen') {
+        void this.platform.repos.calibrations
+          .get(old.routeKey)
+          .then((c) => {
+            const stale = staleOnRouteChange(c, old.routeKey, r.routeKey);
+            return stale ? this.platform.repos.calibrations.put(stale) : undefined;
+          })
+          .catch(() => undefined);
+      }
       this.voidTake('device-change');
     }
   }
@@ -2050,6 +2056,8 @@ export class PracticeSession implements PracticeSessionInstance {
       const follow = t.follow;
       const trace = buildTryTrace({
         record,
+        // The trace names the level of levels.json the try was graded with, so a replay resolves the same rules (R91).
+        rulesLevel: this.cfg.levelByNumber[record.levelServed]?.rulesLevel ?? record.levelServed,
         startedAt: t.startedAt,
         route: t.route,
         used: t.listening ? t.used : null,

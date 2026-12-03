@@ -53,7 +53,6 @@ describe('bootNative', () => {
     expect(ipc.openCalls[0]?.outputMode).toBe('wired');
     expect(boot.capabilities.platform).toBe('desktop');
     expect(boot.configs.budget.calibration.loopback.minRtlMs).toBe(3);
-    expect(await boot.inputDevices()).toEqual([]);
   });
 
   it('trust A turns reported latency on in the same object', async () => {

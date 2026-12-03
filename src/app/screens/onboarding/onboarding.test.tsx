@@ -356,6 +356,38 @@ describe('OnboardingScreen', () => {
     expect(nav).toHaveBeenCalledWith('/', true);
   });
 
+  // PLAN R91, the owner: "yes, 'Start my first piece' starts a scale."
+  it('an instrument with scales: Ready says "1 Simple scales" and the button reads "Start my first scale"', async () => {
+    const { svc, finished } = services();
+    svc.startsWithScale = (id) => id === 'flute';
+    svc.levelCount = 11;
+    render(svc);
+    await press('Get started');
+    pick('flute');
+    await press('Next: sound check');
+    await press('Not now');
+    expect($('[data-row="difficulty"]').textContent).toContain('1 Simple scales');
+    expect($('[data-row="difficulty"]').textContent).not.toContain('the simplest');
+    expect(names()).not.toContain('Start my first piece');
+    expect([...$('[data-testid="wizard-footer"]').querySelectorAll('button')].at(-1)?.textContent).toBe('Start my first scale');
+    await press('Start my first scale');
+    expect(finished[0]).toMatchObject({ instrumentId: 'flute', start: 'first-piece' });
+  });
+
+  it('an instrument without scales keeps "Start my first piece" and reads "1 of 11, the simplest"', async () => {
+    const { svc } = services();
+    svc.startsWithScale = () => false;
+    svc.levelCount = 11;
+    render(svc);
+    await press('Get started');
+    pick('flute');
+    await press('Next: sound check');
+    await press('Not now');
+    expect($('[data-row="difficulty"]').textContent).toContain('1 of 11, the simplest');
+    expect(names()).toContain('Start my first piece');
+    expect(names()).not.toContain('Start my first scale');
+  });
+
   it('"Not now" opens Ready: microphone off, Hear you and Timing need it, tries are practice', async () => {
     const { svc, finished, engine } = services();
     render(svc);

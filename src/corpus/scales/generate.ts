@@ -42,12 +42,16 @@ export function parsePitchName(name: string): SpelledPitch {
   return { step: m[1] as Step, alter: alter as SpelledPitch['alter'], octave: Number(m[3]) };
 }
 
-/** The interval from the tonic to a scale degree (1-based; 8 is the octave, 9 the ninth). */
-export function degreeInterval(degree: number, mode: ScaleMode): Interval {
+/**
+ * The interval from the tonic to a scale degree (1-based; 8 is the octave, 9 the ninth). `alter` moves the note by
+ * semitones and keeps its letter (PLAN R91): the fourth of A minor raised by one is D sharp, the fifth lowered is E flat.
+ */
+export function degreeInterval(degree: number, mode: ScaleMode, alter = 0): Interval {
   if (!Number.isInteger(degree) || degree < 1) throw new RangeError(`scale degree must be a whole number from 1, got ${degree}`);
+  if (!Number.isInteger(alter) || Math.abs(alter) > 1) throw new RangeError(`a scale degree moves by one semitone at most, got ${alter}`);
   const i = degree - 1;
   const octave = Math.floor(i / 7);
-  return { diatonic: i, chromatic: (MODE_STEPS[mode][i % 7] as number) + 12 * octave };
+  return { diatonic: i, chromatic: (MODE_STEPS[mode][i % 7] as number) + 12 * octave + alter };
 }
 
 /** The scale's key signature: the tonic's own major or minor key. */
@@ -58,12 +62,13 @@ export function scaleKey(ref: Pick<ScaleRef, 'tonic' | 'mode'>): KeySig {
 }
 
 /** The written pitches of the scale, in order. */
-export function scalePitches(ref: Pick<ScaleRef, 'tonic' | 'mode' | 'degrees'>): SpelledPitch[] {
-  return ref.degrees.map((d) => transposePitch(ref.tonic, degreeInterval(d, ref.mode)));
+export function scalePitches(ref: Pick<ScaleRef, 'tonic' | 'mode' | 'degrees' | 'alters'>): SpelledPitch[] {
+  if (ref.alters && ref.alters.length !== ref.degrees.length) throw new RangeError('a scale needs one alteration per degree, or none');
+  return ref.degrees.map((d, i) => transposePitch(ref.tonic, degreeInterval(d, ref.mode, ref.alters?.[i] ?? 0)));
 }
 
 /** The lowest and highest written MIDI note of the scale. */
-export function scaleRange(ref: Pick<ScaleRef, 'tonic' | 'mode' | 'degrees'>): [number, number] {
+export function scaleRange(ref: Pick<ScaleRef, 'tonic' | 'mode' | 'degrees' | 'alters'>): [number, number] {
   const midis = scalePitches(ref).map(toMidi);
   return [Math.min(...midis), Math.max(...midis)];
 }
@@ -78,15 +83,42 @@ export function scaleRefOf(config: ScalesConfig, def: ScaleDef): ScaleRef {
     degrees: [...pattern.degrees],
     tonic: parsePitchName(def.tonic),
     mode: def.mode,
+    ...(pattern.alters && pattern.alters.some((a) => a !== 0) ? { alters: [...pattern.alters] } : {}),
     meter: config.rhythm.meter,
     noteBeats: config.rhythm.noteBeats,
     minLastBeats: config.rhythm.minLastBeats,
   };
 }
 
-/** The scale set of an instrument, or null when it has none (the Practice entry is hidden then). */
-export function scaleSetFor(config: ScalesConfig | null | undefined, instrumentId: string): ScaleSet | null {
-  return config?.sets.find((s) => s.instrumentId === instrumentId && s.scales.length > 0) ?? null;
+/** The difficulty a set is Start's material at (PLAN R91): its own `level`, else the config's. */
+export const scaleSetLevel = (config: ScalesConfig, set: ScaleSet): number => set.level ?? config.level;
+
+/** Every scale set of an instrument, simple scales first (PLAN R91); empty when it has none. */
+export function scaleSetsFor(config: ScalesConfig | null | undefined, instrumentId: string): ScaleSet[] {
+  if (!config) return [];
+  return config.sets.filter((s) => s.instrumentId === instrumentId && s.scales.length > 0).sort((a, b) => scaleSetLevel(config, a) - scaleSetLevel(config, b));
+}
+
+/**
+ * The scale set of an instrument at a difficulty, or null when it has none there. Without a difficulty: its first set,
+ * the simple scales (null when the instrument has no scales at all, and the Warm up entry is hidden).
+ */
+export function scaleSetFor(config: ScalesConfig | null | undefined, instrumentId: string, level?: number): ScaleSet | null {
+  if (!config) return null;
+  const sets = scaleSetsFor(config, instrumentId);
+  if (level === undefined) return sets[0] ?? null;
+  return sets.find((s) => scaleSetLevel(config, s) === level) ?? null;
+}
+
+/** The set of an instrument that holds a scale, or null. */
+export function scaleSetOf(config: ScalesConfig | null | undefined, instrumentId: string, scaleId: string): ScaleSet | null {
+  return scaleSetsFor(config, instrumentId).find((s) => s.scales.some((x) => x.id === scaleId)) ?? null;
+}
+
+/** The difficulties that are scales rungs, in order (PLAN R91: 1 simple scales, 2 harder scales). */
+export function scaleLevels(config: ScalesConfig | null | undefined): number[] {
+  if (!config) return [];
+  return [...new Set(config.sets.filter((s) => s.scales.length > 0).map((s) => scaleSetLevel(config, s)))].sort((a, b) => a - b);
 }
 
 /** The attempt's `excerptId` for a scale: never an id of the corpus (those have no colon). */
@@ -146,7 +178,7 @@ export function scaleRhythm(n: number, ref: Pick<ScaleRef, 'meter' | 'noteBeats'
 const negate = (iv: Interval): Interval => ({ diatonic: -iv.diatonic || 0, chromatic: -iv.chromatic || 0 });
 
 export interface ScaleMusicOptions {
-  /** The difficulty the try is graded at (`ScalesConfig.level`). */
+  /** The difficulty the try is graded at (its set's, `scaleSetLevel`). */
   level: number;
   bpm: number;
   /** The tempo range the player may choose (`ScalesConfig.tempo`). */
@@ -289,10 +321,10 @@ export function scaleBpm(config: ScalesConfig, def: ScaleDef, asked?: number): n
 
 /** A scale of an instrument as a `PreparedExcerpt`, by id, at a tempo (the scale's default when absent). */
 export function prepareScale(config: ScalesConfig, cfg: Configs, instrumentId: string, scaleId: string, bpm?: number): PreparedExcerpt {
-  const set = scaleSetFor(config, instrumentId);
+  const set = scaleSetOf(config, instrumentId, scaleId);
   const def = set?.scales.find((s) => s.id === scaleId);
   if (!set || !def) throw new RangeError(`no scale "${scaleId}" for ${instrumentId}`);
   const inst = cfg.instrumentById[instrumentId];
   if (!inst) throw new RangeError(`unknown instrument ${instrumentId}`);
-  return scaleExcerpt(scaleRefOf(config, def), inst, cfg, { level: config.level, bpm: scaleBpm(config, def, bpm), tempo: config.tempo });
+  return scaleExcerpt(scaleRefOf(config, def), inst, cfg, { level: scaleSetLevel(config, set), bpm: scaleBpm(config, def, bpm), tempo: config.tempo });
 }

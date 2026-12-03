@@ -483,6 +483,11 @@ export interface GradingConfig {
 /** One level of `config/levels.json` (02 §2.3, §2.4). */
 export interface LevelDef extends Sourced {
   level: number;
+  /**
+   * Set only on the player's ladder (PLAN R91, `rules/ladderConfigs`): the level of `config/levels.json` this
+   * difficulty takes its rules from. Absent in the file itself, where a level's rules are its own.
+   */
+  rulesLevel?: number;
   /** Meters allowed at this level, as "beats/beatType" strings, cumulative. */
   meters: string[];
   /** Rhythm cell ids allowed at this level, cumulative (02 §2.2). */
@@ -642,6 +647,13 @@ export interface ProgressionConfig {
   };
   /** Post-reveal skip limit: one per this many ranked attempts (5) (02 §5.3; R33). */
   skip: Sourced & { postRevealPerRanked: number };
+  /**
+   * The player's ladder of difficulties (PLAN R91). `rulesOf[d - 1]` is the level of `config/levels.json` whose rules
+   * difficulty d uses: it starts at 1, never goes down, steps by at most one and ends at the last level. A level
+   * listed twice gives two difficulties with the same rules (the scales rung and the first sight-reading rung).
+   * Every other number in `config/` stays in the numbering of `levels.json`; `rules/ladderConfigs` renumbers them.
+   */
+  ladder: Sourced & { rulesOf: number[] };
 }
 
 /** Dimension of a tip pattern (02 §6.1). `none` is E30 (clean read). */
@@ -1453,6 +1465,11 @@ export interface ScaleRef {
   /** The written tonic the scale starts on. */
   tonic: SpelledPitch;
   mode: ScaleMode;
+  /**
+   * Semitones each degree is moved from the mode's own note, one per entry of `degrees` (pattern `alters`, PLAN R91):
+   * the blue note, the raised sixth of dorian, the lowered seventh of mixolydian. Absent: no note is altered.
+   */
+  alters?: number[];
   /** "beats/beatType", for example "4/4". */
   meter: string;
   /** Beats of every note but the last. */
@@ -1468,6 +1485,12 @@ export interface ScalePattern {
   id: string;
   /** Scale degrees in order, 1 the tonic and 8 the tonic an octave up (do re mi fa sol fa mi re do is 1 2 3 4 5 4 3 2 1). */
   degrees: number[];
+  /**
+   * Semitones to move each degree from the mode's own note, one per degree: 1 raises, -1 lowers (PLAN R91). The blues
+   * scale is the minor pentatonic with a raised fourth on the way up and a lowered fifth on the way down; dorian is
+   * natural minor with a raised sixth; mixolydian is major with a lowered seventh. Absent: no note is altered.
+   */
+  alters?: number[];
 }
 
 /** One scale an instrument offers. */
@@ -1489,6 +1512,11 @@ export interface ScaleSet {
   /** An id from `config/instruments.json`. */
   instrumentId: string;
   /**
+   * The difficulty whose Start runs this set (PLAN R91): 1 is simple scales, 2 harder scales. Absent: `ScalesConfig.level`.
+   * An instrument has at most one set per difficulty, and a scale id is unique across its sets.
+   */
+  level?: number;
+  /**
    * The lowest and highest written note any scale in the set may use ("A2", "D4"): a comfortable span inside the
    * instrument's full range.
    */
@@ -1502,8 +1530,9 @@ export interface ScalesConfig {
   configVersion: string;
   _source: string;
   /**
-   * The difficulty a scale try is graded at (tolerances, count-in). A scale try never changes the player's
-   * difficulty; its XP, rank and streak change only for a score kept at difficulty 1 on Home (R90).
+   * The difficulty of a set that names none: the first scales rung. A scale try is graded at its set's difficulty
+   * (tolerances, count-in). Its XP, rank, streak and level window change only for a score kept on Home at that
+   * difficulty (R90, R91); a Warm up scale never changes them.
    */
   level: number;
   rhythm: {
@@ -2125,6 +2154,11 @@ export interface ExcerptCreditSnapshot {
 /** One attempt; about 5 KB; never audio (01 §6.5, R9). */
 export interface AttemptRecord {
   schemaVersion: 1;
+  /**
+   * The numbering of every difficulty in this record (PLAN R91): 2 is the ladder with the two scales rungs. Absent on
+   * a record stored before it, whose difficulties read as `store/migrateDifficulty` maps them (2 and up move up by one).
+   */
+  ladder?: 2;
   /** UUID. */
   id: string;
   profileId: string;
@@ -2202,6 +2236,8 @@ export interface AttemptQuery {
 /** A history row (04 history; 01 §5.9). */
 export interface AttemptSummary {
   id: string;
+  /** As `AttemptRecord.ladder`. */
+  ladder?: 2;
   createdAt: string;
   excerptId: string;
   instrumentId: string;
@@ -2260,6 +2296,8 @@ export interface InstrumentProgress {
 /** One local player (R5; 02 §5.7). */
 export interface PlayerProfile {
   schemaVersion: 1;
+  /** As `AttemptRecord.ladder`: the numbering of every difficulty in the profile (PLAN R91). */
+  ladder?: 2;
   /** UUID. */
   id: string;
   displayName: string;
@@ -2444,6 +2482,8 @@ export interface TipSelectionInput {
 /** App settings (04 §5.11; last practice settings kept, 04 §5.2). */
 export interface AppSettings {
   schemaVersion: 1;
+  /** As `AttemptRecord.ladder`: the numbering of `practice.level` (PLAN R91). */
+  ladder?: 2;
   practice: PracticeSettings;
   audio: {
     inputDeviceId: string | null;
@@ -2498,10 +2538,14 @@ export interface AppSettings {
 /** JSON value (for kv documents and predicates). */
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
-/** Versioned, platform-neutral export file (01 §11, 05 §5.3 item 6). */
+/**
+ * Versioned, platform-neutral export file (01 §11, 05 §5.3 item 6). Version 2 (PLAN R91): every difficulty is in the
+ * ladder's numbering and every record says so (`ladder: 2`). The type keeps its first name; `migrateExport` reads
+ * versions 0 and 1.
+ */
 export interface ExportFileV1 {
   format: 'sightread-export';
-  version: 1;
+  version: 2;
   /** ISO 8601 UTC. */
   exportedAt: string;
   appVersion: string;

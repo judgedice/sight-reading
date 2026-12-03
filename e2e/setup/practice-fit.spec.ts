@@ -83,7 +83,7 @@ async function expectNoScroll(page: Page, what: string): Promise<void> {
   expect(m.inner, `${what}: inner scroll areas`).toEqual([]);
 }
 
-test('no scrolling at 1440 x 900 (difficulties 1, 5, 10) and 390 x 844 (difficulty 1)', async ({ page }) => {
+test('no scrolling at 1440 x 900 (difficulties 1, 2, 5, 11) and 390 x 844 (difficulties 1 and 2)', async ({ page }) => {
   const errors = watchErrors(page);
   await toPractice(page);
   if (isPhone(page)) {
@@ -91,9 +91,14 @@ test('no scrolling at 1440 x 900 (difficulties 1, 5, 10) and 390 x 844 (difficul
     await setDifficulty(page, 1);
     expect(await difficulty(page)).toBe(1);
     await expectNoScroll(page, 'phone difficulty 1');
+    // Difficulty 2, harder scales (R91): its name, its statement and "Skip scales" fit too.
+    await setDifficulty(page, 2);
+    expect(await difficulty(page)).toBe(2);
+    await expectNoScroll(page, 'phone difficulty 2');
   } else {
     await page.setViewportSize({ width: 1440, height: 900 });
-    for (const level of [1, 5, 10]) {
+    // 11 is the top of the ladder since R91.
+    for (const level of [1, 2, 5, 11]) {
       await setDifficulty(page, level);
       await expectNoScroll(page, `desktop difficulty ${level}`);
     }
@@ -101,17 +106,24 @@ test('no scrolling at 1440 x 900 (difficulties 1, 5, 10) and 390 x 844 (difficul
   expect(errors).toEqual([]);
 });
 
-test('difficulty 1 is scales with no key row; difficulty 2 says which keys it uses behind More options; never "More keys from"', async ({ page }) => {
+test('difficulties 1 and 2 are scales with no key row; difficulty 3 says which keys it uses behind More options; never "More keys from"', async ({ page }) => {
   await toPractice(page);
   // R89: difficulty 1 is scales: one statement and no piece options.
   await expect(page.getByTestId('screen-home').getByText('Scales: the simplest place to start')).toBeVisible();
   await expect(page.locator('[data-setup-slot="key"], [data-chip="key"]').filter({ visible: true })).toHaveCount(0);
+  // R91: difficulty 2 is harder scales: its own statement, still no piece options, and "Skip scales".
   await setDifficulty(page, 2);
+  await expect(page.getByTestId('screen-home').getByText('More keys, minor, pentatonic and blues')).toBeVisible();
+  await expect(page.locator('[data-setup-slot="key"], [data-chip="key"]').filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByTestId('screen-home').getByRole('button', { name: 'Skip scales' })).toBeVisible();
+  await setDifficulty(page, 3);
+  await expect(page.getByTestId('screen-home').getByRole('button', { name: 'Skip scales' })).toHaveCount(0);
   // R90: Key, Time signature, Tempo and Length are behind "More options".
   await page.getByTestId('more-options').click();
   if (isPhone(page)) await page.locator('[data-chip="key"]').click();
   const key = page.locator('[data-setup-slot="key"]');
-  await expect(key).toContainText('Difficulty 2 uses major and minor keys with up to 1 sharp or flat.');
+  // The first sight-reading difficulty has the keys difficulty 2 had before R91.
+  await expect(key).toContainText('Difficulty 3 uses major and minor keys with up to 1 sharp or flat.');
   await expect(page.getByText('More keys from', { exact: false })).toHaveCount(0);
   // The row label is "Time signature" (owner point 8).
   await expect(page.locator('[data-setup-slot="time"] .su-label')).toHaveText('Time signature');
@@ -133,7 +145,7 @@ test('phone at 360 px: the closed "More options" summary wraps and is never clip
   test.skip(!isPhone(page), 'phone only');
   await toPractice(page);
   await page.setViewportSize({ width: 360, height: 740 });
-  await setDifficulty(page, 2);
+  await setDifficulty(page, 3);
   const summary = page.locator('[data-testid="more-options"] .setup-more-summary');
   await expect(summary).toBeVisible();
   await expect(summary).toContainText('Length');
@@ -152,8 +164,8 @@ test('phone at 360 px: the closed "More options" summary wraps and is never clip
 test('phone: chip labels never meet their chevrons; "Time signature" is never shortened', async ({ page }) => {
   test.skip(!isPhone(page), 'phone only');
   await toPractice(page);
-  // Difficulty 1 is scales (R89) with the Difficulty chip only; the other four are behind "More options" above it.
-  await setDifficulty(page, 2);
+  // Difficulties 1 and 2 are scales (R89, R91) with the Difficulty chip only; the other four are behind "More options" from 3.
+  await setDifficulty(page, 3);
   await page.getByTestId('more-options').click();
   const chips = page.locator('[data-chip]');
   await expect(chips).toHaveCount(5);

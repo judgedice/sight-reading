@@ -4,6 +4,7 @@
  */
 import type { AttemptRecord, AttemptSummary } from '../../../core/types.ts';
 import { copy } from '../../../ui/copy/copy.ts';
+import { difficultyFull } from '../../../ui/copy/difficulty-names.ts';
 import { keyName } from '../setup/key-names.ts';
 import { beatUnit } from '../setup/model.ts';
 
@@ -170,10 +171,11 @@ export function rowDetail(record: AttemptRecord, prepared?: { meter: { beats: nu
   };
 }
 
-/** The pieces of "Baritone voice · Difficulty 2 · C major · 4/4 · ♩ = 71", in order; a meter that is not known is left out. */
+/** The pieces of "Baritone voice · Difficulty 3 · Sight reading · C major · 4/4 · ♩ = 71", in order; a meter that is not known is left out. */
 export function metaParts(instrument: string, levelServed: number, detail: RowDetail, scale = false): string[] {
-  // A scale try is named a scale, never a difficulty (PLAN ruling 68).
-  const level = scale ? copy('scales.label') : copy('progress.instrumentLevel', { level: levelServed });
+  // A scale try is named a scale, never a difficulty (PLAN ruling 68). A piece carries its difficulty's number and
+  // plain name (PLAN R91): a piece is sight reading at whatever difficulty it was read.
+  const level = scale ? copy('scales.label') : difficultyFull(levelServed, 'pieces');
   return [instrument, level, detail.writtenKey, ...(detail.meter ? [detail.meter] : []), detail.tempo];
 }
 

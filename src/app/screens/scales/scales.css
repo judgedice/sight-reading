@@ -112,3 +112,9 @@
   flex: none;
   margin-top: 0.125rem;
 }
+
+/* The dialog holds every scale of the instrument (simple and harder, PLAN R91): it never grows past the window. The
+   layer's one row is given a definite height, so the dialog's own max-height applies and its list scrolls inside. */
+.ui-modal-layer:has(> .scl-modal) {
+  grid-template-rows: minmax(0, 1fr);
+}

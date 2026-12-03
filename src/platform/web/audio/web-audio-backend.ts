@@ -23,6 +23,7 @@
  */
 import type {
   AudioBackend,
+  AudioInputDevice,
   AudioRouteInfo,
   CaptureBlock,
   ClickSpec,
@@ -34,6 +35,7 @@ import type {
   PlayNote,
   PlayNotesOptions,
   PlatformCapabilities,
+  RouteChangeCause,
   SoundSetId,
   TakeSchedule,
   WorkerMessage,
@@ -47,6 +49,7 @@ import { isSamplerContext, midiOfHz, playSampledNotes, Sampler, SAMPLE_GAIN, typ
 import { CALIBRATION_ACCENT_DB, Metronome } from '../../shared/audio/metronome.ts';
 import { fitClockWindow, median, type ClockFit, type ClockSample } from '../../shared/audio/clock-fit.ts';
 import { CAPTURE_PROCESSOR_NAME, FRAMES_PER_BLOCK, type FromWorklet, type ToWorklet } from '../../shared/audio/protocol.ts';
+import { webInputs } from '../../shared/audio/input-devices.ts';
 import { appliedProcessingOf, inputKindOf, normalizeInputLabel, routeKeyAliasesOf, routeKeyOf } from '../../shared/audio/route.ts';
 
 export type InterruptionReason = 'interrupted' | 'hidden' | 'track-ended' | 'device-change';
@@ -244,12 +247,16 @@ export class WebAudioBackend implements AudioBackend {
   private clockId = 0;
   private readonly clockWaiters = new Map<number, (r: Extract<FromWorklet, { type: 'clock' }>) => void>();
 
-  private readonly routeCbs = new Set<(r: AudioRouteInfo) => void>();
+  private readonly routeCbs = new Set<(r: AudioRouteInfo, cause?: RouteChangeCause) => void>();
   private readonly interruptCbs = new Set<(r: InterruptionReason) => void>();
   private readonly faultCbs = new Set<(f: CaptureFault) => void>();
   private readonly cleanups: (() => void)[] = [];
   private globalListeners = false;
   private inputEnabled = true;
+  /** The microphone chosen in the app (`deviceId`), or null for the browser's default. Kept when it is not there any more. */
+  private inputId: string | null = null;
+  /** The last open asked for `inputId`, the browser had no such device, and the default opened instead. */
+  private inputFellBack = false;
   private readonly moduleLoaded = new WeakSet<AudioContextLike>();
 
   constructor(opts: WebAudioBackendOptions) {
@@ -319,11 +326,7 @@ export class WebAudioBackend implements AudioBackend {
 
   private async completeUnlock(ctx: AudioContextLike): Promise<AudioRouteInfo> {
     if (this.inputEnabled && !this.trackLive()) {
-      const md = this.deps.mediaDevices;
-      if (!md) throw new Error('getUserMedia is not available');
-      const stream = await md.getUserMedia({ audio: { ...GUM_CONSTRAINTS.audio } });
-      const track = stream.getAudioTracks()[0];
-      if (!track) throw new Error('getUserMedia returned no audio track');
+      const { stream, track } = await this.openInput(this.inputId, true);
       this.setStream(stream, track);
       // A new stream needs a new source node.
       this.teardownGraph();
@@ -341,6 +344,87 @@ export class WebAudioBackend implements AudioBackend {
     }
     this.route = this.computeRoute();
     return this.route;
+  }
+
+  /**
+   * Opens a microphone with all processing off, mono. `id` asks for that device exactly (`deviceId: { exact }`); null
+   * is the browser's default. With `fallBack`, a device the browser no longer has (OverconstrainedError, NotFoundError)
+   * is replaced by the default and `inputFellBack` says so; without it the error is thrown and nothing has changed.
+   */
+  private async openInput(id: string | null, fallBack: boolean): Promise<{ stream: MediaStreamLike; track: TrackLike }> {
+    const md = this.deps.mediaDevices;
+    if (!md) throw new Error('getUserMedia is not available');
+    let stream: MediaStreamLike;
+    try {
+      stream = await md.getUserMedia({ audio: id === null ? { ...GUM_CONSTRAINTS.audio } : { ...GUM_CONSTRAINTS.audio, deviceId: { exact: id } } });
+      if (fallBack) this.inputFellBack = false;
+    } catch (e) {
+      const name = (e as { name?: string } | null)?.name;
+      if (!fallBack || id === null || (name !== 'OverconstrainedError' && name !== 'NotFoundError')) throw e;
+      this.inputFellBack = true;
+      stream = await md.getUserMedia({ audio: { ...GUM_CONSTRAINTS.audio } });
+    }
+    const track = stream.getAudioTracks()[0];
+    if (!track) throw new Error('getUserMedia returned no audio track');
+    return { stream, track };
+  }
+
+  /** The inputs the browser lists now. Labels are blank until the microphone has been allowed; a browser without `enumerateDevices` lists none. */
+  async listInputs(): Promise<AudioInputDevice[]> {
+    const md = this.deps.mediaDevices;
+    if (!md?.enumerateDevices) return [];
+    return webInputs(await md.enumerateDevices());
+  }
+
+  chooseInput(id: string | null): Promise<AudioRouteInfo | null> {
+    if (this.cap) return Promise.reject(new Error('WebAudioBackend: the microphone cannot change while a take is capturing'));
+    const ctx = this.ctx;
+    // Nothing open: the choice is used at the next unlock.
+    if (!ctx || !this.inputEnabled || !this.trackLive()) {
+      this.inputId = id;
+      this.inputFellBack = false;
+      return Promise.resolve(null);
+    }
+    return this.switchInput(ctx, id);
+  }
+
+  /**
+   * The new microphone is opened before the old one is let go, so a device that does not open leaves the old one
+   * running and the choice unchanged. Then the track is swapped and the capture graph rebuilt on the same context.
+   */
+  private async switchInput(ctx: AudioContextLike, id: string | null): Promise<AudioRouteInfo> {
+    const next = await this.openInput(id, false);
+    if (this.cap) {
+      next.track.stop();
+      throw new Error('WebAudioBackend: the microphone cannot change while a take is capturing');
+    }
+    const before = this.route?.routeKey;
+    const old = this.track;
+    this.track = null;
+    old?.stop();
+    for (const t of this.stream?.getAudioTracks() ?? []) if (t !== old) t.stop();
+    this.stream = null;
+    this.teardownGraph();
+    this.inputId = id;
+    this.inputFellBack = false;
+    this.setStream(next.stream, next.track);
+    const route = await this.completeUnlock(ctx);
+    if (route.routeKey !== before) this.routeCbs.forEach((cb) => cb(route, 'chosen'));
+    return route;
+  }
+
+  inputChoice(): { id: string | null; fellBack: boolean } {
+    return { id: this.inputId, fellBack: this.inputFellBack };
+  }
+
+  inputBusy(): boolean {
+    return this.cap !== null;
+  }
+
+  onInputsChange(cb: () => void): () => void {
+    const md = this.deps.mediaDevices;
+    md?.addEventListener('devicechange', cb);
+    return () => md?.removeEventListener('devicechange', cb);
   }
 
   /**
@@ -1130,7 +1214,7 @@ export class WebAudioBackend implements AudioBackend {
 
   // ---- events and teardown -----------------------------------------------------------------------
 
-  onRouteChange(cb: (r: AudioRouteInfo) => void): () => void {
+  onRouteChange(cb: (r: AudioRouteInfo, cause?: RouteChangeCause) => void): () => void {
     this.routeCbs.add(cb);
     return () => void this.routeCbs.delete(cb);
   }

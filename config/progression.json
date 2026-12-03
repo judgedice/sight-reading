@@ -125,5 +125,21 @@
   "skip": {
     "_source": "02 §5.3 (R33)",
     "postRevealPerRanked": 5
+  },
+  "ladder": {
+    "_source": "PLAN R91 (owner: difficulty 1 is simple scales, 2 is harder scales, 3 is sight reading). Difficulty 1 uses the rules of level 1; difficulty 2 (harder scales) and difficulty 3 (the first sight-reading rung) both use the rules of level 2; every later difficulty uses the level one below its number, so the ladder has 11 difficulties. Every other number in config/ stays in the numbering of levels.json.",
+    "rulesOf": [
+      1,
+      2,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ]
   }
 }

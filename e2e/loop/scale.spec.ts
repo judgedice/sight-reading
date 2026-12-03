@@ -48,7 +48,8 @@ test('scale try: Practice > Scales > five-note scale in C, sung through the fake
   await entry.click();
   const chooser = page.getByRole('dialog', { name: 'Scales' });
   await expect(chooser).toBeVisible();
-  await expect(chooser.getByTestId('scale-row')).toHaveCount(7);
+  // The baritone's seven simple scales and, since R91, its eight harder ones.
+  await expect(chooser.getByTestId('scale-row')).toHaveCount(15);
   await expect(chooser.getByText('A scale gets a score and a grade. It is always practice')).toBeVisible();
   await chooser.getByRole('button', { name: /^Five-note scale in C major, C3 to G3/ }).click();
 
@@ -155,6 +156,68 @@ test('difficulty 1 Home: Keep my score ticked and Start sing the first scale, an
   expect(record!.score!.xp.total).toBeGreaterThan(0);
   const after = await page.evaluate(() => (window as unknown as { __sr: { session: { currentProfile: { xp: number; instruments: Record<string, { window: unknown[] }> } | null } } }).__sr.session.currentProfile);
   expect(after!.xp).toBe(record!.score!.xp.total);
+  expect(after!.instruments['voice-baritone']!.window).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
+
+// PLAN R91, the owner: "Difficulty 2 is more complicated scales (like jazz scales) ... Add a 'Skip scales' option that
+// goes straight to the next difficulty."
+test('"Skip scales" at 1 goes to difficulty 2; Start sings the first harder scale, kept, and it counts at 2 (R91)', async ({ page }, info) => {
+  test.setTimeout(240_000);
+  const h = await loadLoopHelpers();
+  const wav = process.env['E2E_LOOP_WAV']!;
+  const errors = watchErrors(page);
+  await onboardBaritoneAtOne(page);
+  await chooseOutput(page, 'Wired headphones');
+  const home = page.getByTestId('screen-home');
+  await storeCalibration(page, 95, 'wired');
+  await expect(home.getByTestId('timing-ok')).toBeVisible({ timeout: 20_000 });
+  await chooseMode(page, 'ranked');
+  await expect(home.getByTestId('difficulty-name')).toHaveText('1 Simple scales');
+
+  // One press, no dialog: the player's own difficulty is 2 at once, and stays 2 after a reload.
+  await home.getByRole('button', { name: 'Skip scales' }).click();
+  await expect(home.getByTestId('difficulty-name')).toHaveText('2 Harder scales');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(home.getByText('More keys, minor, pentatonic and blues')).toBeVisible();
+  await expect(home.locator('[data-setup-slot="key"], [data-setup-slot="time"], [data-setup-slot="tempo"]')).toHaveCount(0);
+  // The stored profile (the session has not loaded one yet: no try has been prepared).
+  const stored = (): Promise<{ level: number | undefined; xp: number | undefined }> =>
+    page.evaluate(async () => {
+      const p = await (window as unknown as { __sr: { repos: { profile: { get(): Promise<{ xp: number; instruments: Record<string, { level: number }> } | undefined> } } } }).__sr.repos.profile.get();
+      return { level: p?.instruments['voice-baritone']?.level, xp: p?.xp };
+    });
+  // No penalty: the difficulty moved and nothing was taken away.
+  await expect.poll(stored).toEqual({ level: 2, xp: 0 });
+
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  const scan = page.getByTestId('screen-practice.scan');
+  await expect(scan).toHaveAttribute('data-state', 'scanning', { timeout: 30_000 });
+  await expect(page.getByTestId('scan-cover')).toHaveCount(0);
+  // The baritone's first harder scale: D major, a full octave.
+  await expect(scan.getByTestId('scan-scale-chip')).toHaveText('Scale: D major scale');
+  await expect(scan.getByTestId('mode-chip')).toContainText('Score kept');
+  await expect(scan.locator('[data-expected-idx]').first()).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => page.evaluate(() => document.fonts.check('30pt Bravura')), { timeout: 15_000 }).toBe(true);
+  const plan = await pagePlan(page);
+  expect(plan.bpm).toBe(72);
+  expect(plan.expected).toHaveLength(15);
+  h.writeSungWav(wav, plan, LOOP_T0_SEC);
+  info.annotations.push({ type: 'take', description: `bpm ${plan.bpm}, ${plan.expected.length} notes, ends ${plan.endSec.toFixed(1)} s` });
+  await page.getByRole('button', { name: 'Start playing' }).click();
+  await expect(page.getByTestId('screen-practice.play')).toBeVisible({ timeout: 15_000 });
+
+  const results = page.getByTestId('results-panel');
+  await expect(results).toBeVisible({ timeout: (plan.endSec + 30) * 1000 });
+  await expect(results).toHaveAttribute('data-state', 'graded');
+  await expect(page.getByTestId('results-mode')).toHaveAttribute('data-mode', 'ranked');
+  const record = await pageRecord(page);
+  expect(record).toMatchObject({ kind: 'scale', scale: { id: 'octave-d' }, levelServed: 2 });
+  expect(record!.score!.ranked).toBe(true);
+  expect(record!.score!.xp.total).toBeGreaterThan(0);
+  const after = await page.evaluate(() => (window as unknown as { __sr: { session: { currentProfile: { xp: number; instruments: Record<string, { level: number; window: unknown[] }> } | null } } }).__sr.session.currentProfile);
+  // The kept harder scale is in the window of difficulty 2: the same rule that offers the move up to 3.
+  expect(after!.instruments['voice-baritone']).toMatchObject({ level: 2 });
   expect(after!.instruments['voice-baritone']!.window).toHaveLength(1);
   expect(errors).toEqual([]);
 });

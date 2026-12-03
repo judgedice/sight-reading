@@ -39,6 +39,8 @@ for (const look of LOOKS) {
           await expect(page.getByText('When you sing or play, can you still hear the click?')).toBeVisible();
           await expect(page.getByRole('button', { name: 'Yes, I can hear it' })).toBeVisible();
           await expect(page.getByRole('button', { name: 'No, it gets drowned out' })).toBeVisible();
+          // The click preview is gone from the result too (owner, 2026-12-03).
+          await expect(page.getByRole('button', { name: /hear the click/i })).toHaveCount(0);
         } else {
           await expect(page.locator('.cal-stage-row[aria-current="step"]')).toHaveAttribute('data-stage', scene);
           await expect(page.getByTestId('cal-now')).toContainText(' · ');
@@ -49,6 +51,21 @@ for (const look of LOOKS) {
         expect(overflow, 'no horizontal scroll').toBeLessThanOrEqual(0);
       });
     }
+
+    test('idle with two microphones: a select in the "Sound comes in from" row', async ({ page }) => {
+      await open(page, 'idle', `&mics=${encodeURIComponent('MacBook Pro Microphone|USB Audio Interface')}`);
+      const select = page.getByTestId('cal-mic').getByRole('combobox', { name: 'Sound comes in from' });
+      await expect(select).toBeVisible();
+      expect(await select.locator('option').allInnerTexts()).toEqual(['Your default microphone', 'MacBook Pro Microphone', 'USB Audio Interface']);
+      expect((await select.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(40);
+      await page.screenshot({ path: join(OUT, `idle-two-microphones-${look.name}-light.png`), fullPage: true });
+    });
+
+    test('idle when the microphone chosen earlier is not connected: one plain line, the default is shown', async ({ page }) => {
+      await open(page, 'idle', `&mics=${encodeURIComponent('MacBook Pro Microphone|USB Audio Interface')}&micGone=1`);
+      await expect(page.getByTestId('mic-picker-note')).toHaveText("The microphone you chose isn't connected. Using your default microphone for now.");
+      await page.screenshot({ path: join(OUT, `idle-microphone-gone-${look.name}-light.png`), fullPage: true });
+    });
 
     test('play along on headphones', async ({ page }) => {
       await page.goto(`${PAGE}?scene=play-along`);

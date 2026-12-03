@@ -332,6 +332,16 @@ impl DeviceIo for SessionIo {
         Ok(current)
     }
 
+    fn set_input_device(&mut self, device: Option<String>) -> Result<OpenInfo, DeviceError> {
+        let base = self.inner.set_input_device(device)?;
+        let current = self.patched(&base);
+        if let Some(l) = lock(&self.live).as_mut() {
+            l.base = base;
+            l.current = current.clone();
+        }
+        Ok(current)
+    }
+
     fn capture_requested(&mut self) {
         self.inner.capture_requested();
     }

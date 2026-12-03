@@ -13,8 +13,8 @@ import { applySetupChange, effectiveLevel, type FallbackNote, type FallbackRow, 
 import './setup.css';
 
 /** The range picture's data for an instrument at a difficulty (05 section 7, decision 10). */
-export function rangeDataFor(cfg: Configs, inst: Instrument, level: number): RangeData {
-  const model = rangeModel(cfg, inst, level);
+export function rangeDataFor(cfg: Configs, inst: Instrument, level: number, served?: readonly [number, number]): RangeData {
+  const model = rangeModel(cfg, inst, level, served);
   return { model, staff: staffPlan(inst, pictureNotes(model)), keyboard: keyboardSpan(model, inst) };
 }
 

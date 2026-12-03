@@ -237,7 +237,8 @@ export function rowValueText(row: SetupRowId, value: PracticeSettings, ctx: Setu
   const model = setupModel(value, ctx);
   switch (row) {
     case 'difficulty':
-      return String(model.level);
+      // "1 Simple scales", "3 Sight reading" (PLAN R91): the number never stands without its name.
+      return model.difficulty.name;
     case 'key': {
       if (value.writtenKey === 'random') return copy('setup.time.any');
       const k = value.writtenKey;

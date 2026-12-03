@@ -3,7 +3,8 @@
  * server. It renders the real `CalibrationCard` on scripted fake services and freezes the run at one moment, for the
  * screenshots in docs/screenshots/calibrate-plain/ (e2e/calibrate-plain-shots.spec.ts).
  * Query: scene=idle|quick|timing|template|pitch|count-in|confirm|result|play-along|play-along-result, native=1 adds the
- * native steps, theme=dark, mic=<name> (the reported microphone name; absent: none reported).
+ * native steps, theme=dark, mic=<name> (the one microphone listed; absent: none reported), mics=<a>|<b> (two microphones:
+ * the select), micGone=1 (the microphone chosen earlier is not there).
  * Its literals are dev labels, not product copy.
  */
 import { StrictMode, useEffect } from 'react';
@@ -16,6 +17,7 @@ import { copy } from '../../../../ui/copy/copy.ts';
 import { withNativePhases } from '../../../compose/calibration-services.ts';
 import { CalibrationCard } from '../CalibrationCard.tsx';
 import type { CalStageId } from '../services.ts';
+import { fakePicker } from '../../../input-picker-fake.ts';
 import { fakeServices, headphonePlan, loopbackOk, playAlongOk, speakerPlan } from '../test-services.ts';
 import '../calibration.css';
 import './story.css';
@@ -31,7 +33,11 @@ const COUNTS: Record<string, number> = { quick: 8, timing: 10, template: 6, pitc
 
 const svc = fakeServices({ output: scene.startsWith('play-along') ? 'wired' : 'speakers' });
 svc.plan = (mode) => (mode === 'speakers' ? (native ? withNativePhases(speakerPlan(), 'speakers', true) : speakerPlan()) : headphonePlan());
-svc.inputName = async () => mic;
+const mics = (params.get('mics') ?? '').split('|').filter((x) => x !== '');
+svc.inputs = fakePicker({
+  devices: mics.length >= 2 ? mics.map((label, i) => ({ id: `mic${i + 1}`, label })) : mic ? [{ id: 'mic1', label: mic }] : [],
+  gone: params.get('micGone') === '1',
+});
 svc.runLoopback = (x) =>
   new Promise((resolve) => {
     // Everything before the frozen step has played; the frozen step is mid-way, its first sounds lit.

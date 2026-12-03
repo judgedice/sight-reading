@@ -1,5 +1,6 @@
-// Home screenshots and control counts (docs/screenshots/home-simple/): difficulty 1 and difficulty 3, timing calibrated
-// and not, at 1440 x 900 and 390 x 844, light theme (R89, R90). Not part of the default run:
+// Home screenshots and control counts (docs/screenshots/home-simple/): difficulty 1 (simple scales), 2 (harder scales)
+// and 3 (sight reading), "Skip scales" pressed at 1 and at 2, timing calibrated and not, at 1440 x 900 and 390 x 844,
+// light theme (R89, R90, R91). Not part of the default run:
 //   E2E_HOME_SHOTS=1 pnpm exec playwright test e2e/home-shots.spec.ts --project=chromium --trace off
 // Set E2E_SHOTS_OUT to write elsewhere (the before-and-after counts used it).
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -92,6 +93,18 @@ for (const look of LOOKS) {
     await page.getByRole('button', { name: 'Go to Home' }).click();
     await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
     await shot('difficulty-1-not-calibrated');
+    // R91: "Skip scales" goes straight to the next difficulty, with nothing to confirm. From 1 to 2 (harder scales)...
+    const home = page.getByTestId('screen-home');
+    await expect(home.getByTestId('difficulty-name').or(home.locator('[data-chip="difficulty"] .home-chip-value'))).toHaveText('1 Simple scales');
+    await home.getByRole('button', { name: 'Skip scales' }).click();
+    await expect(home.getByTestId('difficulty-name').or(home.locator('[data-chip="difficulty"] .home-chip-value'))).toHaveText('2 Harder scales');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await shot('difficulty-2-after-skip-scales');
+    // ...and from 2 to 3 (sight reading), where the control is gone.
+    await home.getByRole('button', { name: 'Skip scales' }).click();
+    await expect(home.getByTestId('difficulty-name').or(home.locator('[data-chip="difficulty"] .home-chip-value'))).toHaveText('3 Sight reading');
+    await expect(home.getByRole('button', { name: 'Skip scales' })).toHaveCount(0);
+    await shot('difficulty-3-after-skip-scales');
     // Difficulty 3 with every option shown: Practice (before R90) or "Keep my score" unticked (after).
     const untick = async (): Promise<void> => {
       const keep = page.getByTestId('screen-home').getByRole('checkbox', { name: /Keep my score/ });
@@ -109,6 +122,11 @@ for (const look of LOOKS) {
     await expect(page.getByTestId('timing-ok').or(page.getByTestId('cal-status'))).toBeVisible({ timeout: 20_000 });
     await untick();
     await shot('difficulty-3-calibrated');
+    // Difficulty 2, harder scales (R91), timing calibrated and the score kept.
+    await raiseDifficulty(page, 2);
+    await expect(page.getByTestId('timing-ok').or(page.getByTestId('cal-status'))).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId('screen-home').getByRole('checkbox', { name: /Keep my score/ }).check();
+    await shot('difficulty-2-calibrated');
     await raiseDifficulty(page, 1);
     await expect(page.getByTestId('timing-ok').or(page.getByTestId('cal-status'))).toBeVisible({ timeout: 20_000 });
     // The owner's flow at difficulty 1: timing calibrated, the score kept (a tick; before R90 the Ranked segment).
@@ -117,7 +135,7 @@ for (const look of LOOKS) {
     else await page.getByTestId('screen-home').locator('[data-setup-row="mode"]').getByRole('radio', { name: 'Ranked' }).click();
     await shot('difficulty-1-calibrated');
     writeFileSync(join(OUT, `counts-${look.name}.json`), JSON.stringify(counts, null, 2));
-    expect(results.length).toBe(4);
+    expect(results.length).toBe(7);
     await page.context().close();
   });
 }

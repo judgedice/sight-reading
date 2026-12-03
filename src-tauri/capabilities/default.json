@@ -9,6 +9,8 @@
     "core:default",
     "allow-app-info",
     "allow-audio-open",
+    "allow-audio-input-devices",
+    "allow-audio-set-input-device",
     "allow-audio-close",
     "allow-audio-release-input",
     "allow-audio-set-input",

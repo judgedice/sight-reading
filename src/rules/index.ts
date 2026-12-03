@@ -25,6 +25,7 @@ export {
 } from './resolve-tolerances.ts';
 export { VoiceDriftReference } from './voice-drift.ts';
 export { resolveOneNote } from './one-note.ts';
+export { isLadder, ladderConfigs, ladderOf, ladderProblems, makeLadder, rulesLevelOf, type Ladder } from './ladder.ts';
 export {
   intonationCredit,
   intonationVerdict,

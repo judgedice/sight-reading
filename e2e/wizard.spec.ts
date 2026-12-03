@@ -45,7 +45,7 @@ async function stepperSays(page: Page, n: number, name: string): Promise<void> {
   await expect(page.getByText(`Step ${n} of 3`, { exact: true })).toBeVisible();
 }
 
-test('the wizard: three named steps, a fixed footer, Hear you hears a voice, skips, and the first piece is practice at difficulty 1', async ({ page }) => {
+test('the wizard: three named steps, a fixed footer, Hear you hears a voice, skips, and "Start my first scale" opens a difficulty 1 scale in practice', async ({ page }) => {
   test.setTimeout(120_000);
   const errors = watchErrors(page);
   await page.goto(`./?testClock=1&testClockSec=${LOOP_T0_SEC}`);
@@ -104,18 +104,25 @@ test('the wizard: three named steps, a fixed footer, Hear you hears a voice, ski
   const ready = page.getByTestId('ob-ready');
   await expect(ready.locator('[data-row="hear"]')).toContainText('We hear you clearly');
   await expect(ready.locator('[data-row="timing"]')).toContainText('Not measured yet');
-  await expect(ready.locator('[data-row="difficulty"]')).toContainText('1 of 10, the simplest');
+  // R91, the owner: difficulty 1 is simple scales, and the first try after setup is a scale.
+  await expect(ready.locator('[data-row="difficulty"]')).toContainText('1 Simple scales');
   await expect(ready.getByTestId('mode-pill')).toHaveAttribute('data-mode', 'practice');
-  await expectPrimaryRightmost(page, 'Start my first piece');
+  await expect(page.getByRole('button', { name: 'Start my first piece' })).toHaveCount(0);
+  await expectPrimaryRightmost(page, 'Start my first scale');
   expect(await axeSeriousViolations(page)).toEqual([]);
-  await page.getByRole('button', { name: 'Start my first piece' }).click();
+  await page.getByRole('button', { name: 'Start my first scale' }).click();
 
-  // The cover at difficulty 1, in Practice, and it says so.
-  const cover = page.getByTestId('scan-cover');
-  await expect(cover).toBeVisible({ timeout: 30_000 });
-  await expect(cover).toContainText('Difficulty 1');
-  await expect(page.getByTestId('mode-chip')).toHaveAttribute('data-mode', 'practice');
-  await expect(page.getByTestId('mode-chip')).toHaveText('Practice · no time limit');
+  // A difficulty 1 scale, straight on its read-through (a scale has no cover), in Practice: the baritone's first scale.
+  const scan = page.getByTestId('screen-practice.scan');
+  await expect(scan).toHaveAttribute('data-state', 'scanning', { timeout: 30_000 });
+  await expect(page.getByTestId('scan-cover')).toHaveCount(0);
+  await expect(page.getByTestId('scan-scale-chip')).toHaveText('Scale: Five-note scale in C major');
+  await expect(scan).toHaveAttribute('data-mode', 'practice');
+  const first = await page.evaluate(() => {
+    const s = (window as unknown as { __sr: { session: { prepared: { excerptId: string; levelServed: number } | null } } }).__sr.session;
+    return s.prepared && { excerptId: s.prepared.excerptId, levelServed: s.prepared.levelServed };
+  });
+  expect(first).toEqual({ excerptId: 'scale:voice-baritone:five-note-c', levelServed: 1 });
   expect(errors).toEqual([]);
 });
 
@@ -171,8 +178,14 @@ test('Home: the tab is Home, headphones without calibration never keep the score
   await expect(page.getByTestId('screen-practice.scan')).toHaveAttribute('data-mode', 'practice');
   await page.evaluate(() => (location.hash = '#/'));
   await expect(home).toBeVisible({ timeout: 15_000 });
-  // Above difficulty 1 the options are back, and Start opens the cover (a piece).
+  // Difficulty 2 is harder scales (R91): named, no piece options; "Skip scales" goes straight on to 3.
   await setDifficulty(page, 2);
+  await expect(home.getByTestId('difficulty-name')).toHaveText('2 Harder scales');
+  await expect(home.locator('[data-setup-slot="key"], [data-setup-slot="time"], [data-setup-slot="tempo"]')).toHaveCount(0);
+  await home.getByRole('button', { name: 'Skip scales' }).click();
+  await expect(home.getByTestId('difficulty-name')).toHaveText('3 Sight reading');
+  await expect(home.getByRole('button', { name: 'Skip scales' })).toHaveCount(0);
+  // From difficulty 3 the options are back, and Start opens the cover (a piece).
   await expect(home.getByTestId('more-options')).toBeVisible();
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });

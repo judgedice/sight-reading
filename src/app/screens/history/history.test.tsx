@@ -203,16 +203,16 @@ describe('history row format', () => {
     await renderAt('#/history', services);
     const lines = [...document.querySelectorAll('[data-testid="history-row"] [data-testid="meta-line"]')].map((e) => e.textContent);
     expect(lines).toHaveLength(3);
-    expect(lines).toContain('Baritone voice · Difficulty 2 · C major · 4/4 · ♩ = 71');
-    expect(lines).toContain('Flute · Difficulty 2 · C major · 3/4 · ♩ = 71');
-    expect(lines).toContain('Violin · Difficulty 2 · C major · 6/8 · ♩. = 71');
+    expect(lines).toContain('Baritone voice · Difficulty 2 · Sight reading · C major · 4/4 · ♩ = 71');
+    expect(lines).toContain('Flute · Difficulty 2 · Sight reading · C major · 3/4 · ♩ = 71');
+    expect(lines).toContain('Violin · Difficulty 2 · Sight reading · C major · 6/8 · ♩. = 71');
     expect(lines.join('')).not.toContain('random');
   });
 
   it('leaves the meter out rather than print random when the excerpt cannot be read', async () => {
     const repos = await seed(1, () => ({ instrumentId: 'flute', levelServed: 1, bpm: 71, settingsResolved: { ...makeAttempt(0).settingsResolved, meter: 'random' } }));
     await renderAt('#/history', { configs: cfg, repos, localDay: () => '2026-02-01' });
-    expect(document.querySelector('[data-testid="meta-line"]')?.textContent).toBe('Flute · Difficulty 1 · C major · ♩ = 71');
+    expect(document.querySelector('[data-testid="meta-line"]')?.textContent).toBe('Flute · Difficulty 1 · Sight reading · C major · ♩ = 71');
   });
 
   it('shows the error line when the takes cannot be read', async () => {
@@ -268,7 +268,7 @@ describe('attempt detail: title, score and Listen', () => {
     expect(title.textContent).toBe('Work 0');
     expect(title.closest('a')).toBeNull();
     expect(title.querySelector('a')).toBeNull();
-    expect(document.querySelector('.hist-attempt-meta')?.textContent).toBe('Baritone voice · Difficulty 1 · C major · 4/4 · ♩ = 71');
+    expect(document.querySelector('.hist-attempt-meta')?.textContent).toBe('Baritone voice · Difficulty 1 · Sight reading · C major · 4/4 · ♩ = 71');
   });
 
   it('puts Listen and Slower in the score toolbar and starts the take from bar 1', async () => {
@@ -519,7 +519,8 @@ describe('scale tries in History (PLAN ruling 68)', () => {
     for (const r of scaleRows) {
       expect(r.querySelector('.hist-title')?.textContent).toBe('A minor scale (natural)');
       expect(r.querySelector('[data-testid="meta-line"]')?.textContent).toContain(`${copy('scales.label')} · A minor · 4/4`);
-      expect(r.textContent).not.toContain(copy('progress.instrumentLevel', { level: 1 }));
+      // A scale row never reads as a difficulty (R68); a piece row reads "Difficulty 3 · Sight reading" (R91).
+      expect(r.textContent).not.toContain('Difficulty 1');
     }
     const kind = document.querySelectorAll<HTMLSelectElement>('select')[1]!;
     expect(kind.getAttribute('aria-label')).toBe(copy('history.filter.kind'));

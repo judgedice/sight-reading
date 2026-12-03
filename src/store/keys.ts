@@ -12,7 +12,13 @@ export const KV_PERSIST_REQUESTED = 'persistRequested';
 /** Set once the player has read the notice that Guitar chords clips play from the video site (src/app/screens/chords): device-local. */
 export const KV_CHORD_VIDEO_NOTICE = 'chordVideoNotice';
 
-export const RESERVED_KV_KEYS: readonly string[] = [KV_SETTINGS, KV_INSTALL, KV_PERSIST_REQUESTED, KV_CHORD_VIDEO_NOTICE];
+/**
+ * The microphone the player chose, `{ id }` (src/app/compose/input-picker.ts). Device-local: the id belongs to this
+ * browser profile or this computer, so it is never exported and import keeps it. Only the id is kept, never the name.
+ */
+export const KV_AUDIO_INPUT = 'audioInput';
+
+export const RESERVED_KV_KEYS: readonly string[] = [KV_SETTINGS, KV_INSTALL, KV_PERSIST_REQUESTED, KV_CHORD_VIDEO_NOTICE, KV_AUDIO_INPUT];
 /** Per-try diagnostics traces and their setting (src/session/diagnostics.ts): device-local, never in a backup. */
 export const KV_DIAGNOSTICS_PREFIX = 'diag:';
 

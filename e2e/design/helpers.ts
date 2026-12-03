@@ -32,7 +32,7 @@ export async function axeSeriousViolations(page: Page): Promise<AxeViolation[]> 
   return raw.filter((v) => v.impact === 'serious' || v.impact === 'critical');
 }
 
-/** The setup wizard (Hear you and Timing skipped) and Home: leaves the app on Home in Practice at difficulty 2 (difficulty 1 is scales, R89). */
+/** The setup wizard (Hear you and Timing skipped) and Home: leaves the app on Home in Practice at difficulty 3 (1 and 2 are scales, R89 and R91). */
 export async function onboard(page: Page, visit?: (name: string) => Promise<void>): Promise<void> {
   await page.goto('./');
   await walkWizard(page, { mic: 'allow', ...(visit ? { visit } : {}) });

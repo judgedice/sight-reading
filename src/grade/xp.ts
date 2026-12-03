@@ -7,7 +7,8 @@ export function computeXp(input: GradeInput, score: number, status: 'ok' | 'inco
   const { level, bpm, xp: ctx, ranking } = input;
   const def = input.cfg.levelByNumber[level];
   if (!def) throw new Error(`grade: unknown level ${level}`);
-  const base = x.basePerLevel * level + x.baseOffset;
+  // On the player's ladder (PLAN R91) a difficulty earns the base of the level whose rules it uses, so no try's XP moved.
+  const base = x.basePerLevel * (def.rulesLevel ?? level) + x.baseOffset;
   // The mid tempo is in the take's beat unit: compound meters on the dotted-beat levels use the dotted range (02 §2.4).
   const range = levelTempo(input.cfg, def, input.meter);
   const mid = (range.minBpm + range.maxBpm) / 2;

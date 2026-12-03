@@ -574,6 +574,22 @@ describe('void paths (01 §7.9, 05 W4, W7, R32, R33)', () => {
     expect((await h.repos.calibrations.get(ROUTE))!.stale).toBe(true);
   }, 30_000);
 
+  it('a microphone chosen in the app leaves the old route calibration as it was; a device change by the system does not', async () => {
+    const h = await harness();
+    await h.session.prepare(settings());
+    await h.session.ensureAudio();
+    h.be.chooseRoute({ routeKey: 'second-microphone' });
+    await flush();
+    expect((await h.repos.calibrations.get(ROUTE))!.stale).toBe(false);
+    // Back on the first microphone, the same calibration still applies.
+    h.be.chooseRoute({ routeKey: ROUTE });
+    await flush();
+    expect((await h.repos.calibrations.get(ROUTE))!.stale).toBe(false);
+    expect(h.session.routeKey).toBe(ROUTE);
+    expect(await h.session.rankedAvailability({ routeKey: ROUTE, listening: true, outputMode: 'wired' })).toEqual({ available: true, block: null });
+    expect(await h.session.rankedAvailability({ routeKey: 'second-microphone', listening: true, outputMode: 'wired' })).toEqual({ available: false, block: 'calibration' });
+  }, 30_000);
+
   it('capture backlog fault: void backlog', async () => {
     const h = await harness();
     await startRanked(h);

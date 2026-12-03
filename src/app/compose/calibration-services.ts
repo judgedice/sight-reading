@@ -22,9 +22,9 @@ import {
   type SelfTestResult,
 } from '../../calibration/index.ts';
 import type { NativeCalibration, NativePhaseProgress, PendingLatency } from '../../platform/native/calibration.ts';
-import { normalizeInputLabel } from '../../platform/shared/audio/route.ts';
 import type { CalibrationServices, CalPlan, SelfTestItemId, SelfTestOutcome } from '../screens/calibration/services.ts';
 import type { Readable } from '../screens/home/services.ts';
+import type { InputPicker } from '../input-picker.tsx';
 import { KV_CAL_LAST_FAILURE, type CalFailure } from './calibration-status.ts';
 
 /** Backend members beyond the frozen seam that calibration uses when present (WebAudioBackend has them). */
@@ -45,7 +45,8 @@ export interface CalibrationServicesDeps {
   saveCalibration(c: Calibration): Promise<void>;
   clockWall(): string;
   timers: { setTimeout(fn: () => void, ms: number): unknown };
-  inputDevices(): Promise<{ id: string; label: string }[]>;
+  /** The microphone picker the calibration screen shows. Absent: a name-less row. */
+  inputs?: InputPicker;
   download(name: string, text: string): void;
   appBuild: string;
   /** Where `cal:lastFailure` is kept (write on a failed run, clear on a stored one). Absent: nothing is recorded. */
@@ -120,8 +121,8 @@ export function adoptingLegacyCalibrations<A extends AudioBackend>(audio: A, rep
   };
   const unlock: AudioBackend['unlock'] = () => audio.unlock().then(async (r) => (await adopt(r), r));
   const onRouteChange: AudioBackend['onRouteChange'] = (cb) =>
-    audio.onRouteChange((r) => {
-      cb(r);
+    audio.onRouteChange((r, cause) => {
+      cb(r, cause);
       void adopt(r);
     });
   return new Proxy(audio, {
@@ -255,28 +256,14 @@ export function createCalibrationServices(d: CalibrationServicesDeps): Calibrati
     maxRtlMs: d.configs.grading.ranked.maxRtlMs,
     plan: (mode) => withNativePhases(calibrationPlan(budget, mode), mode, Boolean(d.native)),
     clickSound: () => d.settings.get().practice.clickTimbre,
-    prefs: () => ({ outputMode: d.settings.get().practice.outputMode, inputDeviceId: d.settings.get().audio.inputDeviceId }),
+    prefs: () => ({ outputMode: d.settings.get().practice.outputMode }),
     async setPrefs(p) {
       const s = d.settings.get();
-      const next: AppSettings = {
-        ...s,
-        practice: p.outputMode !== undefined ? { ...s.practice, outputMode: p.outputMode } : s.practice,
-        audio: p.inputDeviceId !== undefined ? { ...s.audio, inputDeviceId: p.inputDeviceId } : s.audio,
-      };
+      const next: AppSettings = { ...s, practice: p.outputMode !== undefined ? { ...s.practice, outputMode: p.outputMode } : s.practice };
       if (p.outputMode !== undefined) d.audio.setOutputMode?.(p.outputMode);
       d.saveSettings(next);
     },
-    inputDevices: () => d.inputDevices(),
-    async inputName() {
-      try {
-        const all = await d.inputDevices();
-        const device = all.find((x) => x.id === 'default') ?? all[0];
-        // A browser that has not been allowed the microphone gives no label, and the list falls back to the id.
-        return device && device.label !== '' && device.label !== device.id ? normalizeInputLabel(device.label) : null;
-      } catch {
-        return null;
-      }
-    },
+    ...(d.inputs ? { inputs: d.inputs } : {}),
     unlock() {
       d.audio.setOutputMode?.(d.settings.get().practice.outputMode);
       d.audio.setInputEnabled?.(true);

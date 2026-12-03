@@ -2,6 +2,7 @@ import type { RefObject } from 'react';
 import type { Instrument } from '../../../core/types.ts';
 import { ModePill } from '../../../ui/components/setup/index.ts';
 import { copy } from '../../../ui/copy/copy.ts';
+import { difficultyLabel } from '../../../ui/copy/difficulty-names.ts';
 import { instrumentName } from '../../../ui/copy/instrument-names.ts';
 import { Glyph } from '../../../ui/primitives/index.ts';
 import type { OnboardingState } from './flow.ts';
@@ -14,6 +15,10 @@ export interface ReadyStepProps {
   /** The served range at difficulty 1, low and high names. */
   served: readonly [string, string] | null;
   saving: 'first-piece' | 'home' | null;
+  /** Difficulty 1 is scales for this instrument (PLAN R91): the first try is a scale. */
+  scale: boolean;
+  /** How many difficulties there are. */
+  levelCount: number;
   onChangeInstrument: () => void;
   onRunTiming: () => void;
   onBack: () => void;
@@ -44,9 +49,10 @@ function Row({ id, ok, label, value, detail, action }: { id: string; ok: boolean
 
 /**
  * Step 3, Ready (round 3, 01-ux-review §3.4): one row per item with a fix where one exists, the mode the first tries
- * will use, then "Start my first piece" (the cover at difficulty 1) or "Go to Home".
+ * will use, then "Start my first scale" (PLAN R91, the owner: the first try is a difficulty 1 scale; an instrument
+ * without scales reads "Start my first piece" and opens a piece's cover) or "Go to Home".
  */
-export function ReadyStep({ headingRef, state, instrument, served, saving, onChangeInstrument, onRunTiming, onBack, onFinish }: ReadyStepProps) {
+export function ReadyStep({ headingRef, state, instrument, served, saving, scale, levelCount, onChangeInstrument, onRunTiming, onBack, onFinish }: ReadyStepProps) {
   const micOn = state.mic === 'granted';
   const timing = state.timing;
   const measured = timing === 'calibrated';
@@ -87,7 +93,13 @@ export function ReadyStep({ headingRef, state, instrument, served, saving, onCha
               detail={measured ? null : micOn ? copy('onboarding.ready.timing.none.detail') : null}
               action={micOn && !measured ? { label: copy('action.calibrate'), onClick: onRunTiming } : null}
             />
-            <Row id="difficulty" ok label={copy('row.level')} value={copy('onboarding.ready.difficulty')} detail={copy('onboarding.ready.difficulty.detail')} />
+            <Row
+              id="difficulty"
+              ok
+              label={copy('row.level')}
+              value={scale ? difficultyLabel(1, 'scales') : copy('onboarding.ready.difficulty', { level: 1, max: levelCount })}
+              detail={copy('onboarding.ready.difficulty.detail')}
+            />
           </ul>
           <p className="ob-ready-mode" data-testid="ob-ready-mode">
             <Glyph id="info" size={16} />
@@ -99,7 +111,7 @@ export function ReadyStep({ headingRef, state, instrument, served, saving, onCha
       <WizardFooter
         onBack={onBack}
         skip={{ label: copy('onboarding.ready.home'), onClick: () => onFinish('home'), disabled: saving !== null, testId: 'ready-home' }}
-        primary={{ label: copy('onboarding.ready.start'), onClick: () => onFinish('first-piece'), loading: saving === 'first-piece', testId: 'ready-start' }}
+        primary={{ label: copy(scale ? 'onboarding.ready.startScale' : 'onboarding.ready.start'), onClick: () => onFinish('first-piece'), loading: saving === 'first-piece', testId: 'ready-start' }}
       />
     </>
   );

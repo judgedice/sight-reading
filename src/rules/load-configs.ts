@@ -27,6 +27,7 @@ import levelsSchema from '../../schemas/levels.schema.json';
 import budgetSchema from '../../schemas/measurement-budget.schema.json';
 import progressionSchema from '../../schemas/progression.schema.json';
 import tipsSchema from '../../schemas/tips.schema.json';
+import { ladderProblems } from './ladder.ts';
 import valvesSchema from '../../schemas/trumpet-valves.schema.json';
 
 // ---- schema validation -----------------------------------------------------------------
@@ -254,6 +255,8 @@ function crossCheck(c: {
     if (r.rank !== i + 1) problems.push(`progression.ranks.table[${i}].rank must be ${i + 1}`);
     if (prev && (r.xp <= prev.xp || r.minLevel < prev.minLevel)) problems.push(`progression.ranks.table[${i}]: xp and minLevel must ascend`);
   });
+  // progression: the player's ladder covers every level in order (PLAN R91)
+  problems.push(...ladderProblems(c.progression.ladder.rulesOf, c.levels.levels.length));
 
   // trumpet valve table: strictly ascending written MIDI
   c.trumpetValves.entries.forEach((e, i) => {

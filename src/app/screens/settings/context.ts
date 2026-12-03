@@ -2,15 +2,11 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 import type { KeyValue, StoreRepos } from '../../../core/platform.ts';
 import type { AppSettings, Configs, PlayerProfile } from '../../../core/types.ts';
+import type { InputPicker } from '../../input-picker.tsx';
 import type { Readable, Writable } from '../home/services.ts';
 import type { SettingsDiagnosticsServices, SettingsSoundServices } from './services.ts';
 
 export type { Readable };
-
-export interface InputDevice {
-  id: string;
-  label: string;
-}
 
 /** About-page facts the composition root knows (05). */
 export interface AboutInfo {
@@ -36,8 +32,8 @@ export interface SettingsServices extends SettingsSoundServices, SettingsDiagnos
    * acknowledgeStorageLoss (store/storage-loss.ts) so the install marker matches the new data.
    */
   onDataReplaced(): void | Promise<void>;
-  /** Input devices for the device select. Omitted: only the system default is offered. */
-  listInputDevices?(): Promise<InputDevice[]>;
+  /** The microphone picker (the same one the calibration screen shows). Omitted: the row shows the fallback text. */
+  inputs?: InputPicker;
   /** Bytes this origin uses, or null when the browser does not say. Omitted: the row is not shown. */
   storageUsed?(): Promise<number | null>;
   /** Opens the placement flow (02 section 5.1). Omitted: the action is not shown. */

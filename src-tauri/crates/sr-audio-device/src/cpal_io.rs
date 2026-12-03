@@ -26,7 +26,7 @@ use sr_audio_core::{CaptureHalf, Engine};
 
 use crate::{
     current_platform, host_clock, stamps, DeviceError, DeviceEvent, DeviceIo, EngineFactory, InterruptionReason, OpenConfig, OpenInfo, RouteFacts,
-    StreamKind,
+    StreamKind, InputDeviceInfo,
 };
 
 /// Samples of conversion scratch (per callback; larger callbacks are rendered in several pieces).
@@ -72,6 +72,36 @@ pub fn convertible(format: SampleFormat) -> bool {
 pub fn input_device_available() -> bool {
     let host = cpal::default_host();
     host.default_input_device().is_some() || host.input_devices().map(|mut d| d.next().is_some()).unwrap_or(false)
+}
+
+/// The host's input devices, with the id each is opened by and told apart by (the same string the route facts carry
+/// as `input_uid` once it is open). Enumerates without opening a stream. On a host with no input devices the list is
+/// empty; a host that cannot enumerate returns the backend's error.
+pub fn list_input_devices() -> Result<Vec<InputDeviceInfo>, DeviceError> {
+    let host = cpal::default_host();
+    let default = host.default_input_device();
+    let default_id = default.as_ref().map(uid_of);
+    let info = |d: &cpal::Device, id: String| {
+        let name = d.description().map(|x| x.name().to_string()).ok().filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
+        InputDeviceInfo { is_default: default_id.as_deref() == Some(id.as_str()), id, name }
+    };
+    let mut out: Vec<InputDeviceInfo> = Vec::new();
+    for d in host.input_devices().map_err(backend)? {
+        let id = uid_of(&d);
+        if id.is_empty() || out.iter().any(|x| x.id == id) {
+            continue;
+        }
+        out.push(info(&d, id));
+    }
+    // The system default can open although the host's enumeration does not list it (ALSA through a sound server: found
+    // in the container's PulseAudio run, where the list is empty and the default works): it is always offered.
+    if let Some(d) = &default {
+        let id = uid_of(d);
+        if !id.is_empty() && !out.iter().any(|x| x.id == id) {
+            out.insert(0, info(d, id));
+        }
+    }
+    Ok(out)
 }
 
 /// Which channel count to prefer.
@@ -176,6 +206,7 @@ struct Owner {
 
 enum Cmd {
     SetInput(bool, Sender<Result<OpenInfo, DeviceError>>),
+    SetInputDevice(Option<String>, Sender<Result<OpenInfo, DeviceError>>),
     Refresh(Sender<OpenInfo>),
     Close,
 }
@@ -231,6 +262,10 @@ impl DeviceIo for CpalIo {
                         match cmd {
                             Cmd::SetInput(on, reply) => {
                                 let r = if on { streams.open_input() } else { streams.close_input() };
+                                let _ = reply.send(r.map(|()| streams.info()));
+                            }
+                            Cmd::SetInputDevice(device, reply) => {
+                                let r = streams.set_input_device(device);
                                 let _ = reply.send(r.map(|()| streams.info()));
                             }
                             Cmd::Refresh(reply) => {
@@ -299,6 +334,15 @@ impl DeviceIo for CpalIo {
         self.info = Some(info.clone());
         Ok(info)
     }
+
+    fn set_input_device(&mut self, device: Option<String>) -> Result<OpenInfo, DeviceError> {
+        let owner = self.owner.as_ref().ok_or_else(|| DeviceError::Backend("the device is not open".into()))?;
+        let (tx, rx) = mpsc::channel();
+        owner.commands.send(Cmd::SetInputDevice(device, tx)).map_err(|_| DeviceError::Backend("the audio thread is gone".into()))?;
+        let info = rx.recv().map_err(|_| DeviceError::Backend("the audio thread is gone".into()))??;
+        self.info = Some(info.clone());
+        Ok(info)
+    }
 }
 
 fn backend(e: cpal::Error) -> DeviceError {
@@ -323,6 +367,25 @@ fn pick_device(host: &cpal::Host, wanted: Option<&str>) -> Result<cpal::Device, 
             }
             Err(DeviceError::DeviceNotFound(name.to_string()))
         }
+    }
+}
+
+/// The input device to open: `None` is the system default; a name is an id first (what [`list_input_devices`] gives),
+/// then a device name, and a name two devices share takes the first one the host lists.
+fn pick_input_device(host: &cpal::Host, wanted: Option<&str>) -> Result<cpal::Device, DeviceError> {
+    let Some(name) = wanted else { return host.default_input_device().ok_or(DeviceError::NoInputDevice) };
+    let mut devices: Vec<cpal::Device> = host.input_devices().map_err(backend)?.collect();
+    let at = devices
+        .iter()
+        .position(|d| uid_of(d) == name)
+        .or_else(|| devices.iter().position(|d| d.description().map(|x| x.name() == name).unwrap_or(false)));
+    if let Some(i) = at {
+        return Ok(devices.swap_remove(i));
+    }
+    // The default may open although the enumeration does not list it (see `list_input_devices`).
+    match host.default_input_device() {
+        Some(d) if uid_of(&d) == name => Ok(d),
+        _ => Err(DeviceError::InputNotFound(name.to_string())),
     }
 }
 
@@ -425,6 +488,8 @@ struct Streams {
     half_back: Receiver<CaptureHalf>,
     half_tx: Sender<CaptureHalf>,
     input: Option<InputState>,
+    /// The input device the next input stream opens on (`None` = the system default).
+    wanted_input: Option<String>,
 }
 
 impl Streams {
@@ -496,6 +561,7 @@ impl Streams {
             half_back,
             half_tx,
             input: None,
+            wanted_input: cfg.input_device.clone(),
         };
         if cfg.input {
             s.open_input()?;
@@ -503,12 +569,15 @@ impl Streams {
         Ok(s)
     }
 
-    /// Opens the input stream on the default input device (a no-op while it is open).
+    /// Opens the input stream on the wanted input device, the default one when none was named (a no-op while it is open).
     fn open_input(&mut self) -> Result<(), DeviceError> {
         if self.input.is_some() {
             return Ok(());
         }
-        let device = self.host.default_input_device().ok_or(DeviceError::NoInputDevice)?;
+        let device = pick_input_device(&self.host, self.wanted_input.as_deref())?;
+        // A new input stream, perhaps on another device: its callback counters (and the one-way fall-back from device
+        // stamps) start again. The core restarts the input clock itself in `set_input_rate`.
+        stamps::INPUT.reset();
         let offers: Vec<Offer> = device
             .supported_input_configs()
             .map_err(backend)?
@@ -561,6 +630,26 @@ impl Streams {
         let frames = settle_buffer_frames(&stream, used, &first_frames);
         self.input = Some(InputState { _stream: stream, frames, rate: choice.rate, uid: uid_of(&device), native: native_id_of(&device), transport: transport_of_device(&device) });
         Ok(())
+    }
+
+    /// Chooses the input device. The new device is looked up first, so a missing one changes nothing. With the input
+    /// stream open it is closed and opened again on the new device; if that fails the old device is opened again
+    /// (best effort) and the error is returned. With the stream closed the choice waits for the next `open_input`.
+    fn set_input_device(&mut self, device: Option<String>) -> Result<(), DeviceError> {
+        pick_input_device(&self.host, device.as_deref())?;
+        let old = std::mem::replace(&mut self.wanted_input, device);
+        if self.input.is_none() {
+            return Ok(());
+        }
+        self.close_input()?;
+        match self.open_input() {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                self.wanted_input = old;
+                let _ = self.open_input();
+                Err(e)
+            }
+        }
     }
 
     /// Drops the input stream and takes the capture half back (a no-op while closed).
@@ -952,5 +1041,28 @@ mod tests {
     #[test]
     fn default_buffer_request_is_the_platforms() {
         assert_eq!(requested_buffer(&OpenConfig { buffer_frames: Some(64), ..OpenConfig::default() }), Some(64));
+    }
+
+    /// What the host lists depends on the machine (a build container may have no sound card), so this pins only the
+    /// shape: every entry has an id and a name, ids are unique, and at most one entry is the default.
+    #[test]
+    fn the_input_list_has_unique_ids_one_default_at_most_and_a_name_for_each() {
+        let Ok(list) = list_input_devices() else { return };
+        for d in &list {
+            assert!(!d.id.is_empty() && !d.name.is_empty());
+        }
+        let mut ids: Vec<&str> = list.iter().map(|d| d.id.as_str()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), list.len());
+        assert!(list.iter().filter(|d| d.is_default).count() <= 1);
+    }
+
+    #[test]
+    fn an_input_device_that_is_not_there_is_named_in_the_error() {
+        let host = cpal::default_host();
+        let err = pick_input_device(&host, Some("no-such-device")).expect_err("not found");
+        assert_eq!(err, DeviceError::InputNotFound("no-such-device".into()));
+        assert_eq!(err.to_string(), "audio input device not found: no-such-device");
     }
 }

@@ -40,10 +40,12 @@ test('a baritone picks a voice, sees the range, sets key and time, hears the pit
   await page.getByRole('button', { name: 'Go to Home' }).click();
   await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
 
-  // Difficulty 1 is scales (R89): raise the difficulty first, so the piece options exist, then open "More options" (R90).
+  // Difficulties 1 and 2 are scales (R89, R91): raise the difficulty first, so the piece options exist, then open "More options" (R90).
   const phone = /^p\d+/.test(test.info().project.name);
   if (phone) await page.getByRole('button', { name: /^Difficulty:/ }).click();
-  // One step: from difficulty 3 up the keys fold behind one Key button, and this walk picks G major from the row.
+  // Two steps, to 3, the first sight-reading difficulty (2 is harder scales, R91). No further: from difficulty 4 up the
+  // keys fold behind one Key button, and this walk picks G major from the row.
+  await page.getByRole('button', { name: /Increase Difficulty/ }).click();
   await page.getByRole('button', { name: /Increase Difficulty/ }).click();
   if (phone) await page.getByRole('button', { name: 'Done' }).click();
   await page.getByTestId('more-options').click();

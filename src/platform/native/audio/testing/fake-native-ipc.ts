@@ -30,6 +30,7 @@ import type {
   LoopbackEstimate,
   NativeIpc,
   OpenInfo,
+  InputDevice,
   PermissionState,
   RouteFacts,
   VoiceGroup,
@@ -76,6 +77,8 @@ export interface FakeNativeIpcOptions {
   /** Decodes a file for `decode` (default: 0.4 s of 0.5 at 44.1 kHz). */
   decoder?: (file: Uint8Array) => { sampleRate: number; samples: Float32Array };
   loopback?: LoopbackEstimate;
+  /** The input devices `inputDevices` lists (default: the one `route.inputUid` names). The first marked `isDefault` is the default. */
+  inputs?: InputDevice[];
 }
 
 const DEFAULT_ROUTE: RouteFacts = {
@@ -120,6 +123,11 @@ export class FakeNativeIpc implements NativeIpc {
   readonly openCalls: { input: boolean; outputMode: OutputMode }[] = [];
   /** The `enabled` flag of every `setInput` call. */
   readonly setInputCalls: boolean[] = [];
+  /** The `inputDevice` of every `open` (null: the default), and the `device` of every `setInputDevice`. */
+  readonly openInputDevices: (string | null)[] = [];
+  readonly setInputDeviceCalls: (string | null)[] = [];
+  /** The device the input opens on (null: the default). */
+  chosenInput: string | null = null;
   readonly loopbackCalls: { clicks: number; timbre: string }[] = [];
   /** What `debugHooks` answers (off by default). */
   debug: DebugHooks = { enabled: false, seed: null };
@@ -152,6 +160,7 @@ export class FakeNativeIpc implements NativeIpc {
   private nextClockEventAt = CLOCK_EVENT_SEC;
   private latency: LatencyReport;
   private route: RouteFacts;
+  private listed: InputDevice[] | null = null;
 
   private capture: { onPacket: (b: ArrayBuffer) => void; packetFrames: number; originFrame: number; seq: number; first: number; droppedBefore: number; lost: number; pending: number[]; packets: number; frames: number; dropped: number } | null = null;
   private skip = 0;
@@ -281,10 +290,40 @@ export class FakeNativeIpc implements NativeIpc {
     return run();
   }
 
-  open(a: { input: boolean; outputMode: OutputMode; onEvent: (e: AudioEvent) => void }): Promise<OpenInfo> {
+  inputDevices(): Promise<InputDevice[]> {
+    return this.call('inputDevices', () => this.inputs().map((d) => ({ ...d })), false);
+  }
+
+  private inputs(): InputDevice[] {
+    return this.listed ?? this.o.inputs ?? [{ id: this.route.inputUid, name: 'Fake input', isDefault: true }];
+  }
+
+  /** Plug or unplug microphones: what `inputDevices` lists from now on. */
+  setInputs(list: InputDevice[]): void {
+    this.listed = list;
+  }
+
+  private requireInput(id: string | null): void {
+    if (id !== null && !this.inputs().some((d) => d.id === id)) throw new Error(`audio input device not found: ${id}`);
+  }
+
+  setInputDevice(a: { device: string | null }): Promise<OpenInfo> {
+    return this.call('setInputDevice', () => {
+      this.setInputDeviceCalls.push(a.device);
+      if (this.capture) throw new Error('a capture or loopback measurement is running: stop it before changing the input device');
+      this.requireInput(a.device);
+      this.chosenInput = a.device;
+      return this.openInfo();
+    });
+  }
+
+  open(a: { input: boolean; outputMode: OutputMode; onEvent: (e: AudioEvent) => void; inputDevice?: string | null }): Promise<OpenInfo> {
     return this.call(
       'open',
       () => {
+        this.requireInput(a.inputDevice ?? null);
+        this.openInputDevices.push(a.inputDevice ?? null);
+        this.chosenInput = a.inputDevice ?? null;
         if (this.opened) this.endAll('closed');
         this.session++;
         this.opened = true;
@@ -309,7 +348,7 @@ export class FakeNativeIpc implements NativeIpc {
       outFrames: this.o.outFrames ?? 128,
       inFrames,
       inputRate: inFrames === null ? null : this.engineRate,
-      route: this.route,
+      route: this.chosenInput === null ? this.route : { ...this.route, inputUid: this.chosenInput },
       latency: this.latency,
       clock: this.anchor(),
       sessionType: null,

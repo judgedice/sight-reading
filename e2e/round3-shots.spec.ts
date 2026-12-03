@@ -103,8 +103,8 @@ for (const look of LOOKS.filter((l) => !process.env['E2E_LOOK'] || l.name === pr
     });
     await page.reload();
     await expect(home).toBeVisible({ timeout: 30_000 });
-    // Difficulty 1 is scales (R89) with no cover: raise the player's difficulty to 2 for the cover and the piece.
-    await raiseDifficulty(page, 2);
+    // Difficulties 1 and 2 are scales (R89, R91) with no cover: raise the player's difficulty to 3 for the cover and the piece.
+    await raiseDifficulty(page, 3);
     const keep = home.getByRole('checkbox', { name: 'Keep my score' });
     await expect(keep).not.toHaveAttribute('aria-disabled', 'true', { timeout: 15_000 });
     await keep.check();

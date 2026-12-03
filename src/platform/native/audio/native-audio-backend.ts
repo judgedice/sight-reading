@@ -22,6 +22,7 @@
  */
 import type {
   AudioBackend,
+  AudioInputDevice,
   AudioRouteInfo,
   ClickSpec,
   ClickTimbre,
@@ -32,6 +33,7 @@ import type {
   PlatformCapabilities,
   PlayNote,
   PlayNotesOptions,
+  RouteChangeCause,
   SoundSetId,
   TakeSchedule,
   WorkerMessage,
@@ -47,6 +49,14 @@ import type { AudioEvent, LatencyReport, LoopbackEstimate, NativeIpc, OpenInfo }
 import { nativeAudioRoute } from './route.ts';
 import { PACKET_HEADER_BYTES } from './wire.ts';
 import { NativeVoiceContext, NativeVoiceHost, type NativeGain, type VoiceHostStats } from './voice-context.ts';
+
+/** How often the page asks the engine for its input devices while a microphone picker is on screen, ms. */
+const INPUT_POLL_MS = 4000;
+
+/** The engine's refusal of an input device it does not have (`DeviceError::InputNotFound`). */
+function isInputNotFound(e: unknown): boolean {
+  return e instanceof Error && e.message.startsWith('audio input device not found');
+}
 
 /** The most packet delays kept (about 3 hours at 512 frames per packet). */
 const MAX_PACKET_DELAYS = 1_000_000;
@@ -149,6 +159,12 @@ export class NativeAudioBackend implements AudioBackend {
   private xruns = 0;
   /** A click of the scheduled take started late (see `onLate` in the constructor). */
   private takeLate = false;
+  /** The microphone chosen in the app (the engine's id of it), or null for the system default. Kept when it is gone. */
+  private inputId: string | null = null;
+  /** The last open asked for `inputId`, the engine did not have it, and the default opened instead. */
+  private inputFellBack = false;
+  /** The engine's own loopback measurement is running (it holds the capture reader). */
+  private measuring = false;
 
   private cap: CaptureState | null = null;
   /** Delivery delay of every capture packet since `resetPacketDelays`, ms (diagnostics; capped). */
@@ -157,7 +173,7 @@ export class NativeAudioBackend implements AudioBackend {
   private ops: Promise<unknown> = Promise.resolve();
   private lastStats: CaptureStats = { postedBlocks: 0, droppedBlocks: 0, maxQueueMs: 0, relay: true };
 
-  private readonly routeCbs = new Set<(r: AudioRouteInfo) => void>();
+  private readonly routeCbs = new Set<(r: AudioRouteInfo, cause?: RouteChangeCause) => void>();
   private readonly latencyCbs = new Set<(r: AudioRouteInfo) => void>();
   private readonly interruptCbs = new Set<(r: InterruptionReason) => void>();
   private readonly faultCbs = new Set<(f: CaptureFault) => void>();
@@ -219,7 +235,7 @@ export class NativeAudioBackend implements AudioBackend {
     this.clock.reset();
     this.takeEndsAt = 0;
     this.opened = false;
-    const info = await this.ipc.open({ input: wantInput, outputMode: this.outputMode, onEvent: (e) => this.onEvent(session, e) });
+    const info = await this.openWithChosenInput(wantInput, session);
     if (session !== this.session) throw new Error('NativeAudioBackend: closed while opening');
     this.host.newGeneration(info.engineRate);
     this.info = info;
@@ -234,11 +250,39 @@ export class NativeAudioBackend implements AudioBackend {
     return this.currentRoute();
   }
 
+  /**
+   * `audio_open` on the chosen microphone. A chosen microphone the engine no longer has opens the default instead
+   * (`inputFellBack`; the choice is kept in case it returns). Any other failure is the open's own.
+   */
+  private async openWithChosenInput(wantInput: boolean, session: number): Promise<OpenInfo> {
+    const open = (inputDevice: string | null): Promise<OpenInfo> => this.ipc.open({ input: wantInput, outputMode: this.outputMode, onEvent: (e) => this.onEvent(session, e), inputDevice });
+    if (this.inputId === null) return open(null);
+    try {
+      const info = await open(this.inputId);
+      this.inputFellBack = false;
+      return info;
+    } catch (e) {
+      if (!isInputNotFound(e)) throw e;
+      this.inputFellBack = true;
+      return open(null);
+    }
+  }
+
   /** The engine is open without its input: `audio_set_input` opens it. Voices, buffers and engine time are untouched. */
   private async enableInput(): Promise<AudioRouteInfo> {
     await this.requireMicPermission();
     const session = this.session;
-    const info = await this.serial(() => this.ipc.setInput({ enabled: true }));
+    const info = await this.serial(async () => {
+      try {
+        return await this.ipc.setInput({ enabled: true });
+      } catch (e) {
+        // The engine still holds a choice that has since gone: take the default, once.
+        if (!isInputNotFound(e) || this.inputId === null) throw e;
+        this.inputFellBack = true;
+        await this.ipc.setInputDevice({ device: null });
+        return this.ipc.setInput({ enabled: true });
+      }
+    });
     if (session !== this.session || !this.opened) throw new Error('NativeAudioBackend: closed while opening the input');
     this.takeInfo(info);
     this.inputOpen = true;
@@ -281,6 +325,71 @@ export class NativeAudioBackend implements AudioBackend {
   /** Practise without listening (R13): with input off, `unlock` opens the output only. Takes effect at the next `unlock`. */
   setInputEnabled(on: boolean): void {
     this.inputEnabled = on;
+  }
+
+  // ---- the microphone the player chose ----------------------------------------------------------------
+
+  async listInputs(): Promise<AudioInputDevice[]> {
+    const all = await this.ipc.inputDevices();
+    return all.map((d) => ({ id: d.id, label: d.name, isDefault: d.isDefault }));
+  }
+
+  /**
+   * Identity is the engine's device id, not the name: two microphones of one make share a name and not an id, and the
+   * route key (which holds the id) tells them apart. With the engine open the input is reopened on the new device
+   * (`audio_set_input_device`; the output, engine time, buffers and voices go on) and the route change is reported as
+   * `chosen`; with it closed the choice goes to the next `audio_open`.
+   */
+  async chooseInput(id: string | null): Promise<AudioRouteInfo | null> {
+    if (this.inputBusy()) throw new Error('NativeAudioBackend: the microphone cannot change while a take or a calibration run is capturing');
+    if (!this.opened) {
+      this.inputId = id;
+      this.inputFellBack = false;
+      return null;
+    }
+    const session = this.session;
+    const info = await this.serial(() => this.ipc.setInputDevice({ device: id }));
+    if (session !== this.session || !this.opened) throw new Error('NativeAudioBackend: closed while changing the microphone');
+    this.inputId = id;
+    this.inputFellBack = false;
+    const before = this.route?.routeKey;
+    this.takeInfo(info);
+    const next = this.currentRoute();
+    if (next.routeKey !== before) {
+      this.routeCbs.forEach((cb) => cb(next, 'chosen'));
+      this.latencyCbs.forEach((cb) => cb(next));
+    }
+    return next;
+  }
+
+  inputChoice(): { id: string | null; fellBack: boolean } {
+    return { id: this.inputId, fellBack: this.inputFellBack };
+  }
+
+  inputBusy(): boolean {
+    return this.cap !== null || this.measuring;
+  }
+
+  /** The engine sends no event when a device is plugged in or out, so the page asks again every few seconds while someone listens. */
+  onInputsChange(cb: () => void): () => void {
+    let last: string | null = null;
+    let busy = false;
+    const timer = setInterval(() => {
+      if (busy || this.inputBusy()) return;
+      busy = true;
+      this.ipc
+        .inputDevices()
+        .then((list) => {
+          const now = JSON.stringify(list);
+          if (last !== null && now !== last) cb();
+          last = now;
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          busy = false;
+        });
+    }, INPUT_POLL_MS);
+    return () => clearInterval(timer);
   }
 
   /** The player's declared output mode changes the route key (W7). */
@@ -387,7 +496,7 @@ export class NativeAudioBackend implements AudioBackend {
     }
   }
 
-  onRouteChange(cb: (r: AudioRouteInfo) => void): () => void {
+  onRouteChange(cb: (r: AudioRouteInfo, cause?: RouteChangeCause) => void): () => void {
     this.routeCbs.add(cb);
     return () => void this.routeCbs.delete(cb);
   }
@@ -665,7 +774,12 @@ export class NativeAudioBackend implements AudioBackend {
   async measureLoopback(): Promise<LoopbackEstimate> {
     this.requireOpen();
     this.requireIdle();
-    return this.ipc.measureLoopback({ clicks: 8, timbre: 'tick' });
+    this.measuring = true;
+    try {
+      return await this.ipc.measureLoopback({ clicks: 8, timbre: 'tick' });
+    } finally {
+      this.measuring = false;
+    }
   }
 
   audioInfo(): { contextSampleRate: number; contextRecreated: boolean; audioSessionType: string | null; clockRateError: number | null } {

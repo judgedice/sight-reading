@@ -117,6 +117,12 @@ try {
          };
          const inInfo = await step('audio_set_input', T.invoke('audio_set_input', { enabled: true }));
          if (!(inInfo.inFrames > 0)) throw new Error('input did not open: ' + JSON.stringify(inInfo));
+         // The input devices: listed without an open engine's help, one fake microphone without the end-to-end hooks, and the
+         // route names the device that is open. Choosing the default again keeps it open.
+         const mics = await step('audio_input_devices', T.invoke('audio_input_devices'));
+         if (!(mics.length === 1 && mics[0].isDefault && mics[0].id === inInfo.route.inputUid)) throw new Error('input devices: ' + JSON.stringify(mics) + ' route ' + inInfo.route.inputUid);
+         const again = await step('audio_set_input_device', T.invoke('audio_set_input_device', { device: null }));
+         if (!(again.inFrames > 0 && again.route.inputUid === mics[0].id)) throw new Error('input device: ' + JSON.stringify(again.route));
          const cs = await step('audio_capture_start', T.invoke('audio_capture_start', { packets: pch, packetFrames: 512 }));
          const pdeadline = Date.now() + 8000;
          while (packets.length < 20 && Date.now() < pdeadline) await new Promise((r) => setTimeout(r, 25));

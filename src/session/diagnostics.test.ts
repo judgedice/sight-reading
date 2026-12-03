@@ -1,11 +1,12 @@
 // Diagnostics per try (round 2 detection): the device-local ring of traces and the audio encoding.
 import { describe, expect, it } from 'vitest';
-import { MemoryKv } from '../store/test-data.ts';
+import { MemoryKv, makeAttempt } from '../store/test-data.ts';
 import { isReservedKvKey } from '../store/index.ts';
 import {
   DIAG_AUDIO_KEEP,
   DIAG_KEEP,
   DiagnosticsStore,
+  buildTryTrace,
   decodePcm16,
   diagnosticsFileName,
   encodePcm16,
@@ -73,5 +74,39 @@ describe('diagnostics file names (round 2, 01-ux.md §15.4)', () => {
     expect(await s.all()).toEqual([]);
     for (const id of ['a', 'b', 'c']) await s.put(trace(id, false));
     expect((await s.all()).map((t) => t.attemptId)).toEqual(['a', 'b', 'c']);
+  });
+});
+
+// PLAN R91: the player's difficulty is one above its level of `levels.json` from sight reading on. A trace is replayed
+// against the files' own numbering (tools/diagnostics/replay.ts), so it names the level its rules came from.
+describe('the level a trace names', () => {
+  const input = (levelServed: number, rulesLevel?: number): Parameters<typeof buildTryTrace>[0] => ({
+    record: makeAttempt(1, { levelServed }),
+    route: { routeKey: 'r', outputMode: 'wired' } as never,
+    used: null,
+    dsp: null,
+    follow: null,
+    t0: 0,
+    reference: [],
+    clicks: [],
+    worker: null,
+    events: [],
+    ignored: () => false,
+    ...(rulesLevel !== undefined ? { rulesLevel } : {}),
+  }) as Parameters<typeof buildTryTrace>[0];
+
+  it('a difficulty 4 piece names level 3, the rules it was graded with, and keeps the difficulty beside it', () => {
+    expect(buildTryTrace(input(4, 3)).excerpt).toMatchObject({ level: 3, difficulty: 4 });
+  });
+
+  it('difficulties 1 and 2 use the rules of levels 1 and 2: the same number, no second field', () => {
+    expect(buildTryTrace(input(1, 1)).excerpt).toMatchObject({ level: 1 });
+    expect('difficulty' in buildTryTrace(input(2, 2)).excerpt).toBe(false);
+  });
+
+  it('without a rules level (a caller off the ladder) the record\'s own number stands, as before', () => {
+    const e = buildTryTrace(input(5)).excerpt;
+    expect(e.level).toBe(5);
+    expect('difficulty' in e).toBe(false);
   });
 });

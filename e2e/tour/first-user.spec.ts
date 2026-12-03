@@ -50,7 +50,7 @@ async function pickDifficulty(page: Page, rnd: () => number): Promise<number> {
     if (!(await up.isEnabled())) break;
     await up.click();
   }
-  const shown = await scope.getByText(/^\d+\s*of 10$|^\d+$/).first().innerText().catch(() => '');
+  const shown = await scope.getByText(/^\d+\s*of 11$|^\d+$/).first().innerText().catch(() => '');
   if (phone) {
     await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
     await expect(page.getByTestId('setup-sheet')).toHaveCount(0);

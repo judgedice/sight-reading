@@ -21,10 +21,20 @@ export interface DifficultyControlProps {
   /** A line under the row (the exhaustion offer, R77). */
   extra?: ReactNode;
   /**
-   * Replaces the difficulty's description, and drops the few-pieces tag and the relation note: difficulty 1 is scales
-   * on Home (R89), where "pieces" and "steps and small leaps" do not apply.
+   * Replaces the difficulty's description, and drops the few-pieces tag and the relation note: difficulties 1 and 2
+   * are scales on Home (R89, R91), where "pieces" and "steps and small leaps" do not apply.
    */
   statement?: string;
+}
+
+/** "1 Simple scales", "3 Sight reading" (PLAN R91): the number with its plain name, on its own line of the row. */
+function NameLine({ row }: { row: DifficultyRowView }) {
+  if (!row.name) return null;
+  return (
+    <p className="su-diff-name" data-testid="difficulty-name">
+      {row.name}
+    </p>
+  );
 }
 
 /** The meter with a brass mark under the player's own difficulty. */
@@ -32,14 +42,14 @@ function Meter({ row }: { row: DifficultyRowView }) {
   const noMusic = row.segments.filter((s) => !s.hasMusic).map((s) => s.level);
   return (
     <span className="su-diff-meter" style={row.yourLevel ? { ['--su-yours' as string]: String(row.yourLevel) } : undefined} data-yours={row.yourLevel ?? undefined}>
-      <DifficultyMeter level={row.value} noMusic={noMusic} />
+      <DifficultyMeter level={row.value} noMusic={noMusic} max={row.max} />
       {row.yourLevel ? <span className="su-diff-yours" aria-hidden="true" /> : null}
     </span>
   );
 }
 
 /**
- * Difficulty (round 3, 01-ux-review §4.2, R76). Practice: the stepper "2 of 10", the meter with a brass mark at the
+ * Difficulty (round 3, 01-ux-review §4.2, R76). Practice: the stepper "2 of 11", the meter with a brass mark at the
  * player's difficulty, the description, how the choice sits against the player's difficulty, and "Find my
  * difficulty". Ranked: a read-only row at the player's difficulty, and why it cannot be changed there.
  */
@@ -63,6 +73,7 @@ export function DifficultyControl({ row, onChange, label = copy('row.level'), fa
             {copy('setup.difficulty.yours')}
           </p>
         </div>
+        <NameLine row={row} />
         {statement ? <p className="su-hint su-hint-strong su-diff-desc">{statement}</p> : null}
         {/* With the scales statement the row is plain: the statement says what Start does, the box says the rest. */}
         {statement ? null : <p className="su-hint">{copy('setup.difficulty.rankedLocked')}</p>}
@@ -77,6 +88,7 @@ export function DifficultyControl({ row, onChange, label = copy('row.level'), fa
         <Stepper value={row.value} min={1} max={row.max} disabledValues={row.skipped} ariaLabel={label} describedBy={`${id}-desc`} valueSuffix={suffix.trim()} onChange={(level) => onChange(level)} />
         <Meter row={row} />
       </div>
+      <NameLine row={row} />
       <p className="su-hint su-hint-strong su-diff-desc" id={`${id}-desc`}>
         <span>{statement ?? row.description}</span>
         {!statement && row.fewTag && row.fewNote ? (

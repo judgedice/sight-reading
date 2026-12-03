@@ -40,6 +40,11 @@ export interface ResultsServices {
   configs: Configs;
   /** Unseen pieces a ranked try at `level` could still serve (round 3, R77). Omitted: never exhausted. */
   unseenRanked?(instrumentId: string, level: number): number;
+  /**
+   * The difficulties that are scales for an instrument (PLAN R91). "Change setup" then names them ("2 Harder scales")
+   * and shows the scales statement in place of Key, Time signature, Tempo and Length. Omitted: none.
+   */
+  scaleLevels?(instrumentId: string): readonly number[];
   session: StoreApi<SessionView>;
   profile: Readable<PlayerProfile | undefined>;
   settings: Writable<AppSettings>;
