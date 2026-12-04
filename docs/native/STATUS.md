@@ -18,6 +18,14 @@ Branch `claude/native-tauri`, started from `claude/modest-hopper-enh3o5` at `4b8
 - Native app: waiting for the owner's first run on a Mac (`docs/native/TRY-ON-MAC.md`).
 - Guitar chords section (PLAN R87): built and verified here; waiting for the owner to try it.
 
+## Verified on 2026-12-03 (commit after `d52e955`, Linux container)
+
+- Batch: difficulty ladder (R91: 1 simple scales, 2 harder scales, 3 and up sight reading, Skip scales, saved data moved once), microphone picker on the calibration screen and in Settings, click preview removed from the result screen, History keeps a try's own music.
+- An independent audio review of the picker found 12 items (2 major); all fixed, each with a test except the cpal close-failure revert, which needs a real device.
+- Static checks, `pnpm test:bare` (75 scenarios byte-identical), 5585 unit tests, `pnpm test:e2e` 112 passed, 186 Rust tests, clippy clean, shell build, smoke, all four shell scenarios, gates 194 of 195.
+- Not run: the tour suite and `round3-shots` (edited for the new ladder, unrun); WebKit; any real microphone.
+- Open for the owner: stepping down after Skip scales while Keep my score is ticked; whether Skip scales at 1 should jump to sight reading; hardness of difficulty 2.
+
 ## State on 2026-12-02
 
 - Chord clips: the shell plays them through a loopback page (`src-tauri/src/video.rs`), because the bundled origin sends no referrer and the embed refuses it. The real player loads in the Linux shell. Playback inside the macOS webview is not yet seen.
