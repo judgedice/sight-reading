@@ -34,6 +34,7 @@
 import type {
   AudioBackend,
   AudioRouteInfo,
+  TakeRecording,
   CaptureBlock,
   ClickSpec,
   MessagePortLike,
@@ -148,6 +149,7 @@ import {
   voiceReferenceTones,
   type TakePlan,
 } from './take-plan.ts';
+import { normalised, RecordingStore, type RecordingBytes, type StoredRecording } from './recordings.ts';
 import { createSessionStore, type PracticeReason, type SessionView } from './view-store.ts';
 import type { StoreApi } from 'zustand/vanilla';
 
@@ -201,7 +203,12 @@ export interface PracticeSessionOptions {
    * The developer's log folder (the native shell started with `SR_DIAG_DIR`): every try's diagnostics file is written
    * through this as soon as the try ends, and every listening try keeps its microphone audio whatever the opt-in says.
    */
-  traceSink?: (fileName: string, text: string) => Promise<void>;
+  traceSink?: (fileName: string, data: string | Uint8Array) => Promise<void>;
+  /**
+   * Where the player's recordings are kept (device-local). With it, and a backend that records, every listening try
+   * keeps its microphone signal and Listen after the try plays it. Without it Listen plays the written music.
+   */
+  recordings?: RecordingBytes;
 }
 
 /** What every "Hear it" sound reads from the player's settings. */
@@ -411,6 +418,7 @@ export class PracticeSession implements PracticeSessionInstance {
   private readonly player: SoundPlayer;
   /** Per-try traces (round 2 detection), device-local. */
   private readonly diagnostics: DiagnosticsStore;
+  private readonly recordings: RecordingStore | null;
   /** The last failure to store a trace (diagnostics only), or null. */
   diagnosticsError: unknown = null;
   /** The "Hear it" store: what is sounding, its caption and bar (05 §8.8, §9.3). */
@@ -465,6 +473,7 @@ export class PracticeSession implements PracticeSessionInstance {
     this.view = store;
     this.player = new SoundPlayer(this.audio, this.timers);
     this.diagnostics = new DiagnosticsStore(deps.platform.kv);
+    this.recordings = options.recordings ? new RecordingStore(deps.platform.kv, options.recordings) : null;
     this.sounds = this.player.view;
     this.unsubs.push(detach);
     this.unsubs.push(this.audio.onInterruption((r) => this.voidTake(r === 'device-change' ? 'device-change' : 'interrupted')));
@@ -1217,7 +1226,10 @@ export class PracticeSession implements PracticeSessionInstance {
       if (!prepared) throw new SessionError('corpus-load', `the excerpt of attempt ${record?.id ?? ''} is not available`);
       const bpm = record ? record.bpm : (c as Current).plan.bpm;
       const plan = planListen(listenSourceOf(prepared, this.cfg), { bpm, a4Hz: prefs.a4Hz, accent: prefs.accent }, o);
-      return this.playPlan('listen', plan, prefs.sound, notesSound, { fromBar: plan.startBar, slower: !!o.slower, attemptId: record?.id ?? null });
+      // After a try (results, history): the player's own recording when the try has one, else the written music.
+      const tried = record ?? (this._state === 'results' && this.lastRecord && this.lastRecordPrepared === prepared ? this.lastRecord : null);
+      const own = tried && this.recordings && this.audio.playRecording ? await this.recordings.get(tried.id).catch(() => null) : null;
+      return this.playPlan('listen', plan, prefs.sound, notesSound, { fromBar: plan.startBar, slower: !!o.slower, attemptId: record?.id ?? null }, own);
     });
   }
 
@@ -1424,7 +1436,7 @@ export class PracticeSession implements PracticeSessionInstance {
     return routeKeyForOutput(this.route?.routeKey ?? null, this.route?.outputMode ?? null, outputMode);
   }
 
-  private playPlan(kind: 'listen' | 'bar', plan: ListenPlan, sound: MetronomeSound, notesSound: SoundSetId | undefined, extra: { fromBar: number; slower: boolean; attemptId: string | null }): Promise<void> {
+  private playPlan(kind: 'listen' | 'bar', plan: ListenPlan, sound: MetronomeSound, notesSound: SoundSetId | undefined, extra: { fromBar: number; slower: boolean; attemptId: string | null }, own: StoredRecording | null = null): Promise<void> {
     const segments: SoundSegment[] = [{ atSec: 0, caption: { kind: 'lead-in', bpm: plan.bpm } }];
     for (const b of plan.bars) segments.push({ atSec: b.startSec, caption: { kind: 'bar', bar: b.bar, of: plan.totalBars }, bar: b.bar });
     return this.player.play({
@@ -1435,6 +1447,14 @@ export class PracticeSession implements PracticeSessionInstance {
       notes: plan.notes.map((n) => ({ idx: n.idx, eventIds: n.eventIds, atSec: n.startSec, untilSec: n.startSec + n.writtenSec })),
       ...extra,
       schedule: async (at) => {
+        if (own && this.audio.playRecording) {
+          // The plan starts one bar before its first bar; so does the recording (the last bar of the count-in), at the
+          // plan's tempo against the take's ("Slower"). A recording that starts later than that begins late instead.
+          const rate = plan.bpm / own.bpm;
+          const offset = own.musicAtSec + (plan.startBar - 2) * plan.beatsPerBar * (60 / own.bpm);
+          await this.audio.playRecording(own, { at: (at + Math.max(0, -offset) / rate) as ClockSeconds, offsetSec: Math.max(0, offset), rate });
+          return;
+        }
         await Promise.all([
           this.playClicksAt(at, plan.clicks, sound),
           plan.notes.length > 0
@@ -1835,6 +1855,7 @@ export class PracticeSession implements PracticeSessionInstance {
     const audio = this.audio;
     if (reason.reason !== 'complete') audio.cancelTake();
     let done: DoneReply | null = null;
+    let taken: TakeRecording | null = null;
     if (t.listening && t.worker) {
       // A Stop or void ends at the last relayed block, so the worker need not wait for audio that never comes.
       const endT = reason.reason !== 'complete' && t.lastBlockEnd !== null ? Math.min(inputT, t.lastBlockEnd) : inputT;
@@ -1845,6 +1866,7 @@ export class PracticeSession implements PracticeSessionInstance {
       });
       done = await Promise.race([t.done, timeout]);
       audio.stopCapture();
+      taken = this.recordings ? (audio.takeRecording?.() ?? null) : null;
       t.worker.onmessage = null;
       t.worker.terminate();
     }
@@ -1852,6 +1874,7 @@ export class PracticeSession implements PracticeSessionInstance {
     this.stopPolling();
     const record = await this.buildAndStore(c, t, reason, done);
     await this.storeTrace(t, record, done);
+    if (taken) await this.storeRecording(t, record, taken);
     this.lastRecord = record;
     this.lastRecordPrepared = c.prepared;
     this.setState('results');
@@ -2091,6 +2114,22 @@ export class PracticeSession implements PracticeSessionInstance {
       await this.diagnostics.put(trace);
     } catch (e) {
       // Storage full or unavailable: the try and its record stand; only its trace is lost.
+      this.diagnosticsError = e;
+    }
+  }
+
+  /** Keeps the try's recording for Listen (and the log folder). A failure here never touches the try or its record. */
+  private async storeRecording(t: Take, record: AttemptRecord, taken: TakeRecording): Promise<void> {
+    try {
+      if (!this.recordings || taken.samples.length === 0) return;
+      const rtlSec = (this.opts.rtlOverrideMs ?? t.used.roundTripMs) / 1000;
+      const meta = { attemptId: record.id, musicAtSec: t.t0 + rtlSec - (taken.startT as number), bpm: record.bpm };
+      const wav = await this.recordings.put(meta, taken.sampleRate, normalised(taken.samples));
+      if (this.opts.traceSink) {
+        const name = diagnosticsFileName({ createdAt: record.createdAt, startedAt: t.startedAt }).replace(/\.json$/, `-${record.id.slice(0, 8)}.wav`);
+        void this.opts.traceSink(name, wav).catch(() => undefined);
+      }
+    } catch (e) {
       this.diagnosticsError = e;
     }
   }

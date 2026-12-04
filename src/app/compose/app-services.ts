@@ -6,7 +6,7 @@
 import { createElement, lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import type { AudioBackend, KeyValue, PlatformCapabilities, PlatformServices, WorkerLike, MessagePortLike } from '../../core/platform.ts';
 import type { AppSettings, AttemptRecord, AttributionsFile, Calibration, Configs, CorpusManifest, PlayerProfile, PracticeSettings, PreparedExcerpt, Rng, ScalesConfig } from '../../core/types.ts';
-import { MatchNoteService, PracticeSession, type PracticeSessionOptions, type RankedAvailability, type SoundPrefs } from '../../session/index.ts';
+import { MatchNoteService, PracticeSession, type PracticeSessionOptions, type RecordingBytes, type RankedAvailability, type SoundPrefs } from '../../session/index.ts';
 import { metronomeSoundOf } from '../../core/click-sounds.ts';
 import { countEligible, countUnseenRanked, nextScaleId, prefetchNeighbours, scaleSetFor, scaleSetLevel, scaleSetOf, scaleSetsFor } from '../../corpus/index.ts';
 import { rulesLevelOf } from '../../rules/index.ts';
@@ -64,7 +64,9 @@ export interface AppRuntime {
   workerFactory: () => WorkerLike;
   createCaptureChannel?: () => { port1: MessagePortLike; port2: unknown };
   /** The shell's log folder (started with `SR_DIAG_DIR`): every try's diagnostics file goes there, with its sound. Absent otherwise. */
-  traceSink?: (fileName: string, text: string) => Promise<void>;
+  traceSink?: (fileName: string, data: string | Uint8Array) => Promise<void>;
+  /** Where the player's recordings of their tries are kept (device-local); absent: Listen plays the written music. */
+  recordings?: RecordingBytes;
   /** The native calibration service (AUDIO-DESIGN section 5); absent on the web, where nothing changes. */
   nativeCalibration?: NativeCalibration | null;
   /** The shell's loopback player page for chord clips (its address; starts the listener on first use). Absent on the web. */
@@ -205,6 +207,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     ...(rt.createCaptureChannel ? { createCaptureChannel: rt.createCaptureChannel } : {}),
     ...(rt.testClock ? { rtlOverrideMs: 0 } : {}),
     ...(rt.traceSink ? { traceSink: rt.traceSink } : {}),
+    ...(rt.recordings ? { recordings: rt.recordings } : {}),
   };
   const session = new PracticeSession({ platform, configs: cfg, manifest, workerFactory: rt.workerFactory }, sessionOptions);
   // Beat line timing (PLAN R70): every visual on the heard clock moves by the player's offset; sounds never do.

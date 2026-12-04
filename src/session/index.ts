@@ -121,3 +121,4 @@ export {
 
 /** Compile-time conformance with the frozen `SessionApi`. */
 export const sessionApi: SessionApi = { PracticeSession };
+export type { RecordingBytes } from './recordings.ts';

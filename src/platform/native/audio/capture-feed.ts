@@ -41,6 +41,9 @@ export interface CaptureFeedOptions {
   onFault(f: CaptureFault): void;
 }
 
+/** The longest recording kept, seconds (a try is far shorter). */
+const RECORDING_MAX_SEC = 600;
+
 /** Zero frames are pushed through the core in pieces of this many. */
 const ZERO_CHUNK = 4096;
 
@@ -62,6 +65,9 @@ export class NativeCaptureFeed {
   private stopped = false;
   private badPackets = 0;
   private zeros: Float32Array | null = null;
+  /** The packets as they came (the player's recording): frame of the first sample, and a copy of the samples. */
+  private kept: { first: number; samples: Float32Array }[] = [];
+  private keptFrames = 0;
 
   constructor(o: CaptureFeedOptions) {
     this.o = o;
@@ -74,6 +80,16 @@ export class NativeCaptureFeed {
   /** Engine frame of the first captured sample, once the first packet arrived. */
   get originFrame(): number | null {
     return this.origin;
+  }
+
+  /** Everything captured so far as one signal (lost frames are silence), or null before the first packet. */
+  recording(): { sampleRate: number; firstFrame: number; samples: Float32Array } | null {
+    const a = this.kept[0];
+    const z = this.kept[this.kept.length - 1];
+    if (!a || !z) return null;
+    const out = new Float32Array(z.first + z.samples.length - a.first);
+    for (const k of this.kept) out.set(k.samples, k.first - a.first);
+    return { sampleRate: this.o.engineRate, firstFrame: a.first, samples: out };
   }
 
   /** The decimated rate of the blocks (exact, for example 16000 or 14700). */
@@ -126,6 +142,10 @@ export class NativeCaptureFeed {
     }
     this.nextSeq = p.seq + 1;
     this.nextFrame = first + samples.length;
+    if (this.keptFrames + samples.length <= this.o.engineRate * RECORDING_MAX_SEC) {
+      this.kept.push({ first, samples: samples.slice() });
+      this.keptFrames += samples.length;
+    }
     this.process(first, samples);
   }
 

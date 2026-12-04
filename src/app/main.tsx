@@ -210,6 +210,15 @@ export async function boot(root: Root): Promise<void> {
       workerFactory: (): WorkerLike => createDspWorker(),
       ...(nat ? { createCaptureChannel: nat.createCaptureChannel, nativeCalibration: nat.calibration, videoHost: nat.files.videoHost } : {}),
       ...(traceSink ? { traceSink } : {}),
+      // The player's recordings share the picture store (one Blob per key, under `rec:`).
+      recordings: {
+        get: async (id) => {
+          const b = await store.pages.get(`rec:${id}`);
+          return b ? new Uint8Array(await b.arrayBuffer()) : undefined;
+        },
+        put: (id, bytes) => store.pages.put(`rec:${id}`, new Blob([bytes as BlobPart], { type: 'audio/wav' })),
+        delete: (id) => store.pages.delete(`rec:${id}`),
+      },
       settings: { ...defaultAppSettings(), ...savedSettings },
       profile,
       storageLost: storage.status === 'lost',

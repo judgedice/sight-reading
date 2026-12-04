@@ -55,11 +55,11 @@ export function createNativeFileSaver(invoke: Invoke): (name: string, data: stri
  * The developer's log folder (src-tauri/src/files.rs `diag_log_*`): when the app was started with `SR_DIAG_DIR`, a writer
  * that puts a named file there without a dialog; null otherwise, and on any failure to ask.
  */
-export async function createNativeTraceSink(invoke: Invoke): Promise<((fileName: string, text: string) => Promise<void>) | null> {
+export async function createNativeTraceSink(invoke: Invoke): Promise<((fileName: string, data: string | Uint8Array) => Promise<void>) | null> {
   const on = await invoke('diag_log_enabled').catch(() => false);
   if (on !== true) return null;
-  return async (fileName, text) => {
-    await invoke('diag_log_write', encodeSaveRequest(fileName, 'application/json', text));
+  return async (fileName, data) => {
+    await invoke('diag_log_write', encodeSaveRequest(fileName, typeof data === 'string' ? 'application/json' : 'audio/wav', data));
   };
 }
 

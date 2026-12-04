@@ -82,6 +82,14 @@ export interface CaptureBlock {
   seq: number;
 }
 
+/** A capture's microphone signal, mono. */
+export interface TakeRecording {
+  sampleRate: number;
+  /** Capture time of the first sample. */
+  startT: ClockSeconds;
+  samples: Float32Array;
+}
+
 /** A scheduled metronome click (01 §5.2, §7.6). */
 export interface ClickSpec {
   /** 0-based beat index from the first count-in beat. */
@@ -388,6 +396,16 @@ export interface AudioBackend {
   playClicks(times: ClockSeconds[], sound: MetronomeSound, accents: boolean[]): Promise<void>;
   /** Cancels everything scheduled by playNotes (samples too), playClicks, playTone and playCalibrationClicks; never a running take. */
   stopSounds(): void;
+  /**
+   * The microphone signal of the capture that is running or ended last, at the input's full band (the player's own
+   * recording, for Listen after a try). Null when nothing was captured. Optional: a backend without it has no recording.
+   */
+  takeRecording?(): TakeRecording | null;
+  /**
+   * Plays a recording on the Listen bus from `offsetSec` (recording seconds) at `at`, at `rate` times its speed.
+   * Cancelled by `stopSounds`.
+   */
+  playRecording?(r: Pick<TakeRecording, 'sampleRate' | 'samples'>, o: { at: ClockSeconds; offsetSec: number; rate: number }): Promise<void>;
   /** Counts worklet input frames against wall time (01 §7.8). */
   measureClockRate(durSec: number): Promise<{ framesPerSec: number; expected: number }>;
   onRouteChange(cb: (r: AudioRouteInfo, cause?: RouteChangeCause) => void): () => void;

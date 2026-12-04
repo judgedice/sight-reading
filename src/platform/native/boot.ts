@@ -74,7 +74,7 @@ export interface NativeBoot {
   debugHooks(): Promise<DebugHooks>;
   files: NativeFiles;
   /** The log folder's writer when the app was started with `SR_DIAG_DIR` (every try's diagnostics, with its sound), else null. */
-  traceSink(): Promise<((fileName: string, text: string) => Promise<void>) | null>;
+  traceSink(): Promise<((fileName: string, data: string | Uint8Array) => Promise<void>) | null>;
 }
 
 export function bootNative(o: NativeBootOptions): NativeBoot {

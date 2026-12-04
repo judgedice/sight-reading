@@ -27,6 +27,7 @@ import type {
   ClickSpec,
   ClickTimbre,
   ClockSeconds,
+  TakeRecording,
   MessagePortLike,
   MetronomeSound,
   OutputMode,
@@ -174,6 +175,8 @@ export class NativeAudioBackend implements AudioBackend {
   private switching: Promise<AudioRouteInfo> | null = null;
 
   private cap: CaptureState | null = null;
+  /** The feed of the capture that ended last (its recording stays until the next capture ends). */
+  private lastFeed: NativeCaptureFeed | null = null;
   /** Delivery delay of every capture packet since `resetPacketDelays`, ms (diagnostics; capped). */
   private packetDelays: number[] = [];
   /** Tail of the serialised capture and input commands (see `serial`). */
@@ -647,6 +650,23 @@ export class NativeAudioBackend implements AudioBackend {
     await this.soundCtx.flush();
   }
 
+  /** The microphone signal of the running capture, else of the one that ended last. */
+  takeRecording(): TakeRecording | null {
+    const r = (this.cap?.feed ?? this.lastFeed)?.recording() ?? null;
+    return r ? { sampleRate: r.sampleRate, startT: (r.firstFrame / r.sampleRate) as ClockSeconds, samples: r.samples } : null;
+  }
+
+  /** The player's recording, at the level it was stored with (not through the Listen bus, which is 12 dB down). */
+  async playRecording(r: Pick<TakeRecording, 'sampleRate' | 'samples'>, o: { at: ClockSeconds; offsetSec: number; rate: number }): Promise<void> {
+    this.requireOpen();
+    this.requireIdle();
+    const src = this.soundCtx.createBufferSource();
+    src.buffer = this.soundCtx.bufferFor(r.samples, r.sampleRate);
+    src.playbackRate.value = o.rate;
+    src.start(o.at, Math.max(0, o.offsetSec));
+    await this.soundCtx.flush();
+  }
+
   /** Starts loading a sample set. Needs the engine open (it decodes there); before that the answer is `fallback`. */
   prepareSound(id: SoundSetId): Promise<'ready' | 'fallback'> {
     return this.sampler.prepare(id);
@@ -757,6 +777,7 @@ export class NativeAudioBackend implements AudioBackend {
     const cap = this.cap;
     if (!cap) return null;
     this.cap = null;
+    this.lastFeed = cap.feed;
     this.lastStats = cap.feed.stop();
     const stats = this.lastStats;
     // After a capture start still in flight and before the next start or input switch: the engine refuses them while a capture runs.
