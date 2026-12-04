@@ -2079,6 +2079,7 @@ export class PracticeSession implements PracticeSessionInstance {
         worker: done?.trace ?? null,
         events: t.traceEvents,
         ignored: (d) => (follow ? ignoredNote(follow, d) : false),
+        ...(this.current ? { countInRestarts: { firstClickMissing: this.current.firstClickRestarts, stopBeforeFirstNote: this.current.stopsBeforeFirstNote } } : {}),
       });
       // The log folder first, so a full store does not cost the file; a failed write is diagnostics only.
       if (this.opts.traceSink) {
