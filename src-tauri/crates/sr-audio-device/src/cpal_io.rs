@@ -78,6 +78,37 @@ pub fn input_device_available() -> bool {
 /// as `input_uid` once it is open). Enumerates without opening a stream. On a host with no input devices the list is
 /// empty; a host that cannot enumerate returns the backend's error.
 pub fn list_input_devices() -> Result<Vec<InputDeviceInfo>, DeviceError> {
+    on_host_thread(list_input_devices_here)
+}
+
+/// Runs `f` on one long-lived thread kept for host queries. On Windows the audio library sets up the platform's
+/// component runtime per thread and tears it down when the thread ends; device objects made on a short-lived caller
+/// thread (a command pool thread, a test thread) can outlive that. A thread that never ends avoids the question.
+fn on_host_thread<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+    use std::sync::{mpsc, Mutex, OnceLock};
+    type Job = Box<dyn FnOnce() + Send>;
+    static TX: OnceLock<Mutex<mpsc::Sender<Job>>> = OnceLock::new();
+    let tx = TX.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<Job>();
+        std::thread::Builder::new()
+            .name("sr-audio-host-query".into())
+            .spawn(move || {
+                for job in rx {
+                    job();
+                }
+            })
+            .expect("spawn the host query thread");
+        Mutex::new(tx)
+    });
+    let (back_tx, back_rx) = mpsc::channel::<R>();
+    let job: Job = Box::new(move || {
+        let _ = back_tx.send(f());
+    });
+    tx.lock().unwrap_or_else(|e| e.into_inner()).send(job).expect("the host query thread runs for the life of the process");
+    back_rx.recv().expect("the host query thread answers")
+}
+
+fn list_input_devices_here() -> Result<Vec<InputDeviceInfo>, DeviceError> {
     let host = cpal::default_host();
     let default = host.default_input_device();
     let default_id = default.as_ref().map(uid_of);
@@ -1098,8 +1129,10 @@ mod tests {
 
     #[test]
     fn an_input_device_that_is_not_there_is_named_in_the_error() {
-        let host = cpal::default_host();
-        let err = pick_input_device(&host, Some("no-such-device")).expect_err("not found");
+        let err = on_host_thread(|| {
+            let host = cpal::default_host();
+            pick_input_device(&host, Some("no-such-device")).map(|_| ()).expect_err("not found")
+        });
         assert_eq!(err, DeviceError::InputNotFound("no-such-device".into()));
         assert_eq!(err.to_string(), "audio input device not found: no-such-device");
     }
@@ -1116,5 +1149,14 @@ mod tests {
         assert!(l.admit(other, t0 + Duration::from_millis(1)), "a different event passes at once");
         assert!(l.admit(ev, t0 + Duration::from_millis(2)), "and the first one passes again after it");
         assert!(l.admit(ev, t0 + Duration::from_millis(300)));
+    }
+
+    #[test]
+    fn host_queries_all_run_on_one_named_thread() {
+        let name = || std::thread::current().name().map(str::to_string);
+        let a = on_host_thread(name);
+        let b = std::thread::spawn(move || on_host_thread(name)).join().unwrap();
+        assert_eq!(a.as_deref(), Some("sr-audio-host-query"));
+        assert_eq!(a, b);
     }
 }
