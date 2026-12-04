@@ -52,6 +52,18 @@ export function createNativeFileSaver(invoke: Invoke): (name: string, data: stri
 }
 
 /**
+ * The developer's log folder (src-tauri/src/files.rs `diag_log_*`): when the app was started with `SR_DIAG_DIR`, a writer
+ * that puts a named file there without a dialog; null otherwise, and on any failure to ask.
+ */
+export async function createNativeTraceSink(invoke: Invoke): Promise<((fileName: string, text: string) => Promise<void>) | null> {
+  const on = await invoke('diag_log_enabled').catch(() => false);
+  if (on !== true) return null;
+  return async (fileName, text) => {
+    await invoke('diag_log_write', encodeSaveRequest(fileName, 'application/json', text));
+  };
+}
+
+/**
  * The player page of chord clips (src-tauri/src/video.rs): `video_host` starts the engine's loopback listener the first time (so
  * nothing listens before the player pressed a video button and read the notice) and answers its address. Anything that is not
  * `http://127.0.0.1:<port>` is refused here as well, so the page can never be told to frame another address.

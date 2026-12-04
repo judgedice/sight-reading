@@ -7,6 +7,10 @@
 //!   save dialog that can be relied on, so it answers `not-available`, which the screens already show as a
 //!   failed export. With both `SR_E2E_HOOKS=1` and `SR_E2E_SAVE_DIR` set (the end-to-end test only) the file goes
 //!   to that directory without a dialog.
+//! * `diag_log_enabled` and `diag_log_write` are the developer's log folder: when the app was started with
+//!   `SR_DIAG_DIR=<folder>`, the page writes every try's diagnostics file there without a dialog, so the tries can be
+//!   read as they are played. Without the variable `diag_log_write` answers `not-available` and writes nothing. The
+//!   folder comes from the environment only; the page names the file, never the folder.
 //! * `open_licence` opens a licence text of the app's own bundle (`LICENSES/*.txt`) in a window of its own.
 //! * `keep_awake` holds a display and idle sleep lock (desktop crate) or the screen flag (mobile plugin).
 //! * `print_page` opens the system print dialog for the page (desktop): `window.print()` does nothing in WKWebView, and
@@ -18,7 +22,7 @@ use serde::Serialize;
 use tauri::ipc::{InvokeBody, Request};
 
 /// Names of the commands of this module, for the build script's ACL manifest and the capability file.
-pub const COMMANDS: &[&str] = &["save_file", "open_licence", "keep_awake", "print_page"];
+pub const COMMANDS: &[&str] = &["save_file", "open_licence", "keep_awake", "print_page", "diag_log_enabled", "diag_log_write"];
 
 /// What `save_file` reports when it did not fail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -92,6 +96,11 @@ pub fn e2e_save_dir(get: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
 }
 
 /// Whether `name` is a licence text of the bundle: `Name.txt` of letters, digits, dots and dashes.
+/// The developer's log folder: `SR_DIAG_DIR`, when it is set to something.
+pub fn diag_log_dir(get: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    get("SR_DIAG_DIR").filter(|d| !d.trim().is_empty()).map(PathBuf::from)
+}
+
 pub fn is_licence_name(name: &str) -> bool {
     let stem = name.strip_suffix(".txt").unwrap_or("");
     !stem.is_empty()
@@ -140,6 +149,21 @@ async fn save_with_dialog(_window: tauri::WebviewWindow, _req: SaveRequest<'_>) 
 }
 
 /// `open_licence({ name })`: the bundle's `LICENSES/<name>` in a small window. Desktop only.
+/// Whether the app was started with a log folder (`SR_DIAG_DIR`).
+#[tauri::command]
+pub fn diag_log_enabled() -> bool {
+    diag_log_dir(|k| std::env::var(k).ok()).is_some()
+}
+
+/// Writes one file (the body of `save_file`) into the log folder. `not-available` without `SR_DIAG_DIR`.
+#[tauri::command]
+pub async fn diag_log_write(request: Request<'_>) -> Result<(), String> {
+    let Some(dir) = diag_log_dir(|k| std::env::var(k).ok()) else { return Err(NOT_AVAILABLE.to_string()) };
+    let req = parse_save_request(raw_body(&request)?)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("diag_log_write: {}: {e}", dir.display()))?;
+    write_file(&dir.join(&req.name), req.bytes)
+}
+
 #[tauri::command]
 pub async fn open_licence(app: tauri::AppHandle, name: String) -> Result<(), String> {
     if !is_licence_name(&name) {
@@ -281,6 +305,13 @@ mod tests {
         assert_eq!(e2e_save_dir(env(&[("SR_E2E_HOOKS", "0"), ("SR_E2E_SAVE_DIR", "/tmp/x")])), None);
         assert_eq!(e2e_save_dir(env(&[("SR_E2E_HOOKS", "1"), ("SR_E2E_SAVE_DIR", " ")])), None);
         assert_eq!(e2e_save_dir(env(&[("SR_E2E_HOOKS", "1"), ("SR_E2E_SAVE_DIR", "/tmp/x")])), Some(PathBuf::from("/tmp/x")));
+    }
+
+    #[test]
+    fn the_log_folder_needs_the_variable() {
+        assert_eq!(diag_log_dir(|_| None), None);
+        assert_eq!(diag_log_dir(|_| Some("  ".to_string())), None);
+        assert_eq!(diag_log_dir(|k| (k == "SR_DIAG_DIR").then(|| "/tmp/logs".to_string())), Some(PathBuf::from("/tmp/logs")));
     }
 
     #[test]

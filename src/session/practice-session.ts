@@ -197,6 +197,11 @@ export interface PracticeSessionOptions {
   soundPrefs?: () => SoundPrefs;
   /** `config/scales.json`, validated (corpus `loadScales`). Without it `prepareScale` refuses (PLAN ruling 68). */
   scales?: ScalesConfig | null;
+  /**
+   * The developer's log folder (the native shell started with `SR_DIAG_DIR`): every try's diagnostics file is written
+   * through this as soon as the try ends, and every listening try keeps its microphone audio whatever the opt-in says.
+   */
+  traceSink?: (fileName: string, text: string) => Promise<void>;
 }
 
 /** What every "Hear it" sound reads from the player's settings. */
@@ -860,7 +865,7 @@ export class PracticeSession implements PracticeSessionInstance {
     const stored = (await this.platform.repos.calibrations.get(route.routeKey)) ?? null;
     // The microphone was changed while this read: the route and calibration held here are the old microphone's.
     if (this.route?.routeKey !== route.routeKey) throw new SessionError('audio-setup', 'the microphone changed before the take began; start again', { kind: 'audio-start' });
-    const diagAudio = listening && (await this.diagnostics.settings().catch(() => ({ includeAudio: false }))).includeAudio;
+    const diagAudio = listening && (this.opts.traceSink !== undefined || (await this.diagnostics.settings().catch(() => ({ includeAudio: false }))).includeAudio);
     const used = stored ?? reportedCalibration(route, audio.capabilities.platform, this.cfg.budget.calibration, this.platform.clockWall(), audio.audioInfo().clockRateError);
     const rtlSec = listening ? (this.opts.rtlOverrideMs ?? used.roundTripMs) / 1000 : 0;
     const tuningCents = takesTuningNote(plan.inst) ? this.tuning.get(plan.inst.id) : undefined;
@@ -2075,6 +2080,13 @@ export class PracticeSession implements PracticeSessionInstance {
         events: t.traceEvents,
         ignored: (d) => (follow ? ignoredNote(follow, d) : false),
       });
+      // The log folder first, so a full store does not cost the file; a failed write is diagnostics only.
+      if (this.opts.traceSink) {
+        const name = diagnosticsFileName(trace).replace(/\.json$/, `-${trace.attemptId.slice(0, 8)}.json`);
+        void this.opts.traceSink(name, JSON.stringify(diagnosticsFile([trace], this.platform.clockWall()))).catch((e: unknown) => {
+          this.diagnosticsError = e;
+        });
+      }
       await this.diagnostics.put(trace);
     } catch (e) {
       // Storage full or unavailable: the try and its record stand; only its trace is lost.

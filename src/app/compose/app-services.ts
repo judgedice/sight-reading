@@ -63,6 +63,8 @@ export interface AppRuntime {
   chartPages?: PageBlobs;
   workerFactory: () => WorkerLike;
   createCaptureChannel?: () => { port1: MessagePortLike; port2: unknown };
+  /** The shell's log folder (started with `SR_DIAG_DIR`): every try's diagnostics file goes there, with its sound. Absent otherwise. */
+  traceSink?: (fileName: string, text: string) => Promise<void>;
   /** The native calibration service (AUDIO-DESIGN section 5); absent on the web, where nothing changes. */
   nativeCalibration?: NativeCalibration | null;
   /** The shell's loopback player page for chord clips (its address; starts the listener on first use). Absent on the web. */
@@ -202,6 +204,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     dev: rt.dev,
     ...(rt.createCaptureChannel ? { createCaptureChannel: rt.createCaptureChannel } : {}),
     ...(rt.testClock ? { rtlOverrideMs: 0 } : {}),
+    ...(rt.traceSink ? { traceSink: rt.traceSink } : {}),
   };
   const session = new PracticeSession({ platform, configs: cfg, manifest, workerFactory: rt.workerFactory }, sessionOptions);
   // Beat line timing (PLAN R70): every visual on the heard clock moves by the player's offset; sounds never do.

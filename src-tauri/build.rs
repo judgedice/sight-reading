@@ -26,6 +26,8 @@ const COMMANDS: &[&str] = &[
     "open_licence",
     "keep_awake",
     "print_page",
+    "diag_log_enabled",
+    "diag_log_write",
     "video_host",
 ];
 

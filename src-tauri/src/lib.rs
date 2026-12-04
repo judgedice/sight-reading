@@ -64,6 +64,8 @@ pub fn run() {
             files::open_licence,
             files::keep_awake,
             files::print_page,
+            files::diag_log_enabled,
+            files::diag_log_write,
             video::video_host,
         ])
         .build(tauri::generate_context!())

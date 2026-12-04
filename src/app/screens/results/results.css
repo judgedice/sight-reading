@@ -102,6 +102,11 @@
   gap: var(--space-1);
 }
 
+/* The S ring hugs its three stars: a stretched ring reads as three of five. */
+.res-grade-side > .dom-stars {
+  align-self: flex-start;
+}
+
 .res-grade-score {
   display: flex;
   align-items: baseline;

@@ -10,7 +10,7 @@ import { NativeAudioBackend } from './audio/native-audio-backend.ts';
 import { TauriNativeIpc, type DebugHooks, type NativeIpc } from './audio/ipc.ts';
 import { nativeCapabilities } from './capabilities.ts';
 import { NativeCalibration } from './calibration.ts';
-import { createNativeFileSaver, createNativePagePrinter, createNativeVideoHost, installLinkHandler, NativeWakeLock, originOf } from './files.ts';
+import { createNativeFileSaver, createNativeTraceSink, createNativePagePrinter, createNativeVideoHost, installLinkHandler, NativeWakeLock, originOf } from './files.ts';
 import { tauriInvoke, type Invoke } from './files-ipc.ts';
 import type { PagePrinter } from '../../core/print-page.ts';
 import type { FileSaver } from '../../core/save-file.ts';
@@ -73,6 +73,8 @@ export interface NativeBoot {
    */
   debugHooks(): Promise<DebugHooks>;
   files: NativeFiles;
+  /** The log folder's writer when the app was started with `SR_DIAG_DIR` (every try's diagnostics, with its sound), else null. */
+  traceSink(): Promise<((fileName: string, text: string) => Promise<void>) | null>;
 }
 
 export function bootNative(o: NativeBootOptions): NativeBoot {
@@ -98,6 +100,7 @@ export function bootNative(o: NativeBootOptions): NativeBoot {
       const c = new MessageChannel();
       return { port1: c.port1 as unknown as MessagePortLike, port2: c.port2 };
     },
+    traceSink: () => createNativeTraceSink(invoke),
     debugHooks: () => ipc.debugHooks().catch((): DebugHooks => ({ enabled: false, seed: null })),
   };
 }

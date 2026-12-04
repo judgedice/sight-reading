@@ -32,6 +32,8 @@
     "allow-open-licence",
     "allow-keep-awake",
     "allow-print-page",
+    "allow-diag-log-enabled",
+    "allow-diag-log-write",
     "allow-video-host",
     {
       "identifier": "opener:allow-open-url",

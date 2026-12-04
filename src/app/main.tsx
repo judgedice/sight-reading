@@ -135,6 +135,7 @@ export async function boot(root: Root): Promise<void> {
       nat.files.attach(document);
     }
     const hooks = nat ? await nat.debugHooks() : null;
+    const traceSink = nat ? await nat.traceSink() : null;
     const webSeed = testClock ? hashQuery('seed') : null;
     const seed = hooks?.enabled ? hooks.seed : webSeed !== null && Number.isFinite(Number(webSeed)) ? Number(webSeed) : null;
     const capabilities = nat?.capabilities ?? browserCaps;
@@ -208,6 +209,7 @@ export async function boot(root: Root): Promise<void> {
       chartPages: store.pages,
       workerFactory: (): WorkerLike => createDspWorker(),
       ...(nat ? { createCaptureChannel: nat.createCaptureChannel, nativeCalibration: nat.calibration, videoHost: nat.files.videoHost } : {}),
+      ...(traceSink ? { traceSink } : {}),
       settings: { ...defaultAppSettings(), ...savedSettings },
       profile,
       storageLost: storage.status === 'lost',
