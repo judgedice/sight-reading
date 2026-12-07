@@ -1,0 +1,165 @@
+# Sightread navigation
+
+Written 2026-12-07 against `docs/product/ROADMAP.md`. This is a recommendation, not a ruling. Three things here change existing rulings and need new ones before they are built: the rename of **Guitar chords** (R87), the tab list in `docs/spec/04-design.md` section 3.2, and Home's contents (R89, R90).
+
+## 1. Current navigation
+
+Source: `src/app/routes.tsx`, `src/app/Shell.tsx`, `src/app/app.css`, `src/ui/copy/en.json`.
+
+```
+App bar: brand (to Home) | Home · Progress · History · Guitar chords | Settings gear
+
+Home  /                      instrument, difficulty, key, time, tempo, length,
+                             Keep my score, Start, Warm up (Match a note,
+                             Sing a scale), last try, All tries, timing status
+  Loop, no tabs:             /practice/scan (cover, read-through)
+                             /practice/play (the try, no chrome at all)
+                             /practice/results (marks, Listen, tips)
+  Match a note  /match       loop chrome, Home at left
+Progress  /progress          rank ladder, bests, common mistakes
+History  /history            all tries; /history/:attemptId is one try
+Guitar chords  /chords       saved charts, add a page; /chords/:id is one chart
+Settings  /settings/:section Sound, Display, Practice, Accessibility, Data, About
+Outside the tabs:            /welcome (setup wizard), /calibrate, /credits
+```
+
+The shell has four chrome levels: `full` (app bar and tabs), `onboarding` (brand only), `loop` (no tabs; **Home** at left), and `none` (the try). Tabs sit in the app bar at 1024 px and wider, or in landscape from 568 px; otherwise they are a bottom bar. Scales have no route: the chooser opens from Home.
+
+Where it will strain:
+
+- **Home is both the plan and the setup form.** Item 6 adds a three-part plan to a screen the owner already found overwhelming once (R89).
+- **The loop only knows Home.** Its back link always says **Home**. Chart drills (item 4) start from a chart and must return to it.
+- **Guitar chords is a tool beside the app.** It has no microphone, score, or History (R87), yet items 3, 4, 5, 7, and 8 all land there.
+- **Two tabs look back.** Progress and History split one question and spend two slots.
+- **No place for the player's own notation.** Item 9 has nowhere to live.
+
+## 2. Organising principle
+
+**Organise by what is on the stand.** A top-level destination is a kind of material the player plays from: written notes or chord symbols. Around those sit one place to start today and one place to look back. Everything the player does to material (hear it, drill it, reharmonize it, play along with it) is an action on that material, and every marked action runs through the same loop.
+
+Why the alternatives lose:
+
+- **By pillar** (Read, Hear, Harmony, Play along, Track) is the toolbox the owner does not want. Hear and Play along are not places; they are things done to a piece or a chart. Each new pillar would add a tab.
+- **By activity** (practise, listen, learn, review) collapses, because nearly everything is practice through one loop. It would also give each activity its own screens, when the loop must look the same from every entry.
+
+Material is stable: a player always knows whether they are holding notes or changes. The research hints the same way (chart apps keep a library with playback attached), but its navigation section is inferred, so this choice rests on the roadmap's vision.
+
+## 3. Destinations and sitemap
+
+Four destinations, in this order, plus the gear: **Home**, **Reading**, **Charts**, **Progress**.
+
+```
+Home                          what to play today
+  Today's practice (item 6)   Warm up · one piece · your current chart, one press each
+  Warm up                     Match a note; next scale; Hear the harmony (item 8)
+  Last try                    opens its result
+  Timing status               opens Calibrate
+  First run                   setup wizard (/welcome); session summary sheet
+
+Reading                       written notes
+  Sight reading               difficulty, key, time, tempo, length,
+                              Keep my score, Start; Find my difficulty
+  Scales                      the chooser, now a screen of its own
+  My sheet music (item 9)     import MusicXML, list, open
+
+Charts                        chord symbols
+  Saved charts                Add a page, Type the chords
+  One chart
+    Views                     Chord tones (item 3) · Guitar shapes · Page
+    Play the changes (item 4) enters the loop
+    Reharmonize (item 5)      bar range, original and new side by side, keep
+    Play along (item 7)       backing, looped by section
+    Hear the harmony (item 8) ear drills from this chart
+
+Progress                      looking back
+  Overview                    rank ladder, bests, common mistakes
+  History                     every try: Pieces, Scales, Charts filters;
+                              one try with marks and Listen (item 1)
+
+Settings (gear)               Sound (Calibrate), Display, Practice, Accessibility,
+                              Data (backup, recordings kept, delete), About (Credits)
+```
+
+Labels and renames:
+
+- **Home** stays (R78). It changes from a setup form to the day's plan at item 6.
+- **Reading** is new. It names the material (notes on a staff) and matches the Read pillar. It holds scales because scales are difficulties 1 and 2 of the same ladder (R91). "Pieces" loses because History already uses **Pieces** and **Scales** as separate kinds.
+- **Charts** replaces **Guitar chords**, as roadmap decision 1 recommends. The section serves every instrument from item 3, and **Guitar shapes** stays as one view. **Chord tones** is the default view for every instrument except guitar.
+- **Progress** absorbs **History** as its second view. The name **History** is kept for that view, so the roadmap's wording still holds. Home's **All tries** opens it.
+
+The instrument is one global choice. It is shown where it matters (Reading setup, the chart's key) and changed in one picker.
+
+## 4. The shared loop
+
+One loop, owned by no destination:
+
+```
+Set up  ->  Read through  ->  Count-in  ->  Try  ->  Results
+(on the      (cover, Look     (one bar)     (no      (marks, Listen, tips;
+ material)    before you                    chrome)   Next, Try again,
+              play, Listen)                           Change setup, back)
+```
+
+Entry points, each passing its origin:
+
+- **Home:** each row of Today's practice, and Warm up scales.
+- **Reading:** **Start**, a scale row, and later a sheet of your own.
+- **Charts:** **Play the changes** on a chart; later a marked **Play along**.
+- **Progress:** **Play this piece again** on a try in History.
+
+Exit rules:
+
+- The back link at the left of the read-through and results names the origin and returns to it exactly: **Home**, **Reading**, the chart's title, or **History**.
+- The next action is the origin's next item: **Next piece**, **Next scale**, or the next chord drill. From Today's practice it is the next row of the plan.
+- Every marked try is written to History with its kind, whatever the entry.
+- Match a note, ear drills, and unmarked Play along are not tries. They use the same focused chrome and the same back rule, and they never show a grade.
+
+Setup happens on the material's screen or in the **Change setup** sheet. The loop never grows a setup step per feature.
+
+## 5. Behaviour by form factor
+
+This keeps the breakpoints in `design/tokens.json` and the chrome levels in the shell.
+
+- **Desktop window (1024 px and wider, the primary).** The app bar is the persistent navigation: brand, four centre tabs, gear. No sidebar, because the staff needs the full width. A chart's views are a segmented control under its title, and its actions are buttons beside it.
+- **Narrow window (under 1024 px in portrait).** Tabs move to the bottom bar with glyph and label, as today. Four tabs fit at 320 px. Setup collapses to summary chips that open **Change setup** (existing behaviour). A chart's actions collapse behind one **Practise** button, and the views stay visible.
+- **Phone, later.** The same bottom bar and the same four labels. Sheets replace side panels. Under 500 px of height the existing short rule applies.
+- **During a try, on every size.** No app bar, no tabs, no toasts, no back link. Only the music, the count-in, and one toolbar with **Stop** and the on/off switches (**Beat line**, **Click**, **Accent beat one**). The read-through and results use loop chrome: no tabs, one back link.
+
+## 6. Wayfinding rules
+
+1. **Destinations are nouns the player owns or visits; actions are plain verbs.** One name per thing on every screen and size (the R78 rule). Pillar names never appear in the interface.
+2. **Three tiers of control, and each control lives in one.** Per-try switches are on/off only, sit on the try toolbar and the read-through, and remember their state. Per-material choices (tempo, key, bar range) sit on the material or in **Change setup**. Device and app settings sit behind the gear. Settings may set a switch's default but is never the only way to reach it.
+3. **Back always names where it goes.** Leaving a try asks first (the existing stop sheet).
+4. **A tab remembers its place.** Returning to **Charts** reopens the chart you left; pressing the current tab goes to its top.
+5. **Home always shows the way back in.** The last try and the current chart are one press away.
+6. **Adding a feature.** Ask which material it acts on. It becomes a view or an action on that material. If it is marked, it enters the loop and gets a History kind. A new top-level item is allowed only for a new kind of material the player collects, and never past five.
+
+## 7. Migration plan
+
+**Step 1, Now (items 1 to 3). Rename only.**
+- **Guitar chords** becomes **Charts**; `/chords` redirects to `/charts`. Tab order becomes Home, Charts, Progress, History. The chart gains the **Chord tones** and **Guitar shapes** views. The try switches land on the try toolbar, and recordings get a row in Settings, Data.
+- Test with the owner: open your own chart and read its tones for alto without help; flip a switch during a read-through; after a try, name anything on screen that competed with the music.
+
+**Step 2, Next (items 4 and 5). The loop learns its origin.**
+- **Play the changes** and **Reharmonize** appear on the chart. Back links name the origin. History gains the **Charts** kind. No tab changes.
+- Test: start a drill from a chart, finish, and say where you expect to land; find that try afterwards; keep one substitution and find it again next day.
+
+**Step 3, Next (item 6). The one structural change.**
+- Home becomes Today's practice. The setup form and scales move to the new **Reading**. **History** moves inside **Progress**. Tabs: Home, Reading, Charts, Progress.
+- Test: start a session in one press; change the key of a piece; find yesterday's try.
+
+**Step 4, Later (items 7 to 9). No navigation change.**
+- **Play along** and **Hear the harmony** are added to the chart, and **My sheet music** to Reading.
+- Test: each is found from its material without a hint.
+
+**Step 5, Later (item 10). Phones.**
+- Verify the four-tab bottom bar at 320 px, the chart's **Practise** button, and the try in both orientations on a real device.
+
+## 8. Open questions
+
+1. Are you content for **History** to sit inside **Progress** from step 3, one press deeper than today?
+2. Does **Reading** read correctly to you for the place that holds sight reading, scales, and later your own sheet music?
+3. After a chart drill started from Today's practice, should back return to **Home** (recommended) or to the chart?
+4. Should a kept reharmonization be saved inside its chart as a second version (recommended) or as a new chart in the list?
+5. Do you still use **Guitar shapes**, or can it sit second behind **Chord tones** for every instrument, guitar included?
+6. Should **Hear the harmony** also appear in Home's Warm up, or only on a chart?
