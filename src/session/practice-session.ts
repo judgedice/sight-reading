@@ -153,6 +153,9 @@ import { normalised, RecordingStore, type RecordingBytes, type StoredRecording }
 import { createSessionStore, type PracticeReason, type SessionView } from './view-store.ts';
 import type { StoreApi } from 'zustand/vanilla';
 
+/** The on/off switches of the try screen (owner's ruling, 2026-12-07): the click through the music, the accent on beat one, listening. */
+export type TryOptions = Partial<Pick<PracticeSettings, 'metronome' | 'accentFirstBeat' | 'listening'>>;
+
 /** Timers the session uses (core has no DOM or Node timer types; the browser's satisfy this). */
 export interface SessionTimers {
   setInterval(fn: () => void, ms: number): unknown;
@@ -267,6 +270,8 @@ interface BackendExtras {
 interface Current {
   /** As requested (random fields stay random). */
   settings: PracticeSettings;
+  /** Switches of the try screen changed during a take: they apply when the take has ended. */
+  pendingOptions?: TryOptions;
   /** Effective mode: Try again is practice. */
   mode: 'ranked' | 'practice';
   selection: SelectionResult;
@@ -759,6 +764,30 @@ export class PracticeSession implements PracticeSessionInstance {
   }
 
   /** Mirrors the excerpt's mode into the view (the scan chip; 05 §4.3 step 4). */
+  /**
+   * A switch of the try screen. The click and the accent of a take are scheduled when its count-in starts and the
+   * microphone opens then, so a change made during a take applies from the next try (Try again, the next piece).
+   */
+  setTryOptions(o: TryOptions): void {
+    if (this.lastSettings) this.lastSettings = { ...this.lastSettings, ...o };
+    const c = this.current;
+    if (!c) return;
+    if (this.inTake()) c.pendingOptions = { ...c.pendingOptions, ...o };
+    else this.applyTryOptions(c, o);
+  }
+
+  private applyTryOptions(c: Current, o: TryOptions): void {
+    c.settings = { ...c.settings, ...o };
+    if (o.listening === undefined) return;
+    this.audio.setInputEnabled?.(o.listening);
+    // A try that is not listened to cannot be ranked.
+    if (!o.listening && c.mode === 'ranked') {
+      c.mode = 'practice';
+      c.practiceReason = null;
+      this.syncMode(c);
+    }
+  }
+
   private syncMode(c: Current): void {
     const v = this.view.getState();
     if (v.mode !== c.mode || v.listenedFirst !== c.listenedFirst || v.practiceReason !== c.practiceReason) {
@@ -1875,6 +1904,11 @@ export class PracticeSession implements PracticeSessionInstance {
     const record = await this.buildAndStore(c, t, reason, done);
     await this.storeTrace(t, record, done);
     if (taken) await this.storeRecording(t, record, taken);
+    if (c.pendingOptions) {
+      const o = c.pendingOptions;
+      delete c.pendingOptions;
+      this.applyTryOptions(c, o);
+    }
     this.lastRecord = record;
     this.lastRecordPrepared = c.prepared;
     this.setState('results');

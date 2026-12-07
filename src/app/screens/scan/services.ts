@@ -6,7 +6,7 @@
 import { createContext, useContext } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import type { AppSettings, AttemptRecord, AudioRouteInfo, Configs, Emitter, PreparedExcerpt, SessionEvent, SessionState } from '../../../core/types.ts';
-import type { SessionView, SoundView } from '../../../session/index.ts';
+import type { SessionView, SoundView, TryOptions } from '../../../session/index.ts';
 import type { FrameNotation } from '../../../ui/score-frame/index.ts';
 import type { Readable } from '../home/services.ts';
 import type { CalStatus } from '../../compose/calibration-status.ts';
@@ -82,6 +82,11 @@ export interface PracticeFlowServices {
   audibleNow?: () => number;
   /** Turns the beat line on or off from the try screen; remembered in `display.beatLine`. */
   setBeatLine?: (on: boolean) => void;
+  /**
+   * The other switches of the try screen: the click through the music (`metronome`), the accent on beat one, listening.
+   * Remembered in the practice settings; a change made during a try applies from the next one.
+   */
+  setTryOption?: (o: TryOptions) => void;
 }
 
 const Services = createContext<PracticeFlowServices | null>(null);

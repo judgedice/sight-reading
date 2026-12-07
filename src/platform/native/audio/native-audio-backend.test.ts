@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { CaptureBlock, MessagePortLike, PlatformCapabilities, TakeSchedule, WorkerMessage } from '../../../core/platform.ts';
-import { renderClick as coreRenderClick } from '../../../core/click-sounds.ts';
+import { renderClick as coreRenderClick, renderSpeakerAccent } from '../../../core/click-sounds.ts';
 import { routeKeyOf } from '../../shared/audio/route.ts';
 import { LISTEN_BUS_GAIN } from '../../shared/audio/listen-voice.ts';
 import { CUT_FADE_SEC, MAX_LEAD_SEC } from '../../shared/audio/sampler.ts';
@@ -501,14 +501,17 @@ describe('metronome on the backend (W9)', () => {
   for (const sound of ['classic', 'woodblock', 'beep'] as const) {
     for (const mode of ['wired', 'bluetooth', 'speakers'] as const) {
       const recipe = mode !== 'speakers';
-      it(`${sound} on ${mode}: beat one is the ${recipe ? 'accent' : 'offbeat'} recipe at +accentDb, the other beats the offbeat recipe at 0 dB`, async () => {
+      it(`${sound} on ${mode}: beat one is the ${recipe ? 'accent recipe' : 'offbeat recipe with the ring'} at +accentDb, the other beats the offbeat recipe at 0 dB`, async () => {
         const { ipc, be } = setup({}, { outputMode: mode });
         await be.unlock();
         const { clicks } = await be.scheduleTake(takeParams({ timbre: sound, accentDb: 3, totalBeats: 8 }));
         const voices = ipc.voices.filter((v) => v.group === 'take');
         expect(voices).toHaveLength(clicks.length);
         clicks.forEach((c, i) => {
-          const want = c.accent ? scaled(coreRenderClick(sound, recipe, 48000), 0.5 * 10 ** (3 / 20)) : scaled(coreRenderClick(sound, false, 48000), 0.5);
+          // On speakers beat one is the offbeat body with the ring, kept below full scale.
+          const one = recipe ? coreRenderClick(sound, true, 48000) : renderSpeakerAccent(sound, 48000);
+          const g = Math.min(0.5 * 10 ** (3 / 20), 0.99 / Math.max(1, one.reduce((p, v) => Math.max(p, Math.abs(v)), 0)));
+          const want = c.accent ? scaled(one, g) : scaled(coreRenderClick(sound, false, 48000), 0.5);
           expect(data(ipc, (voices[i] as { spec: { buffer: number } }).spec.buffer)).toEqual(want);
         });
         expect(new Set(voices.map((v) => v.spec.buffer)).size).toBe(2);

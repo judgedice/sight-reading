@@ -139,9 +139,21 @@
   font-size: var(--type-small-size);
 }
 
+/* The other switches of the try (click, accent, listening): a change applies from the next try. */
+.perform-switches {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--type-small-size);
+}
+
 @media (max-width: 40rem) {
   /* Phones: the switch alone (its label stays the accessible name), so the strip keeps its room for messages; the
      switch keeps a 44 px target. */
+  .perform-switches {
+    display: none;
+  }
+
   .perform-beatline .ui-toggle {
     justify-content: center;
     min-inline-size: var(--toggle-hit-size);

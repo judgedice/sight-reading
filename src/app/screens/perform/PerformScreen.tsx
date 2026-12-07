@@ -173,7 +173,8 @@ export function PerformScreen(_props: ScreenProps) {
   const liveMode = settings.display.liveFeedback === 'full' ? 'live' : 'blind';
   const viewMode = useStoreSlice(svc.view, (v) => v.mode);
   const mode = viewMode ?? svc.session.pending?.mode ?? 'ranked';
-  const listening = settings.practice.listening;
+  // The try listens as it was started: the Listening switch changes the next try, not this one.
+  const [listening] = useState(settings.practice.listening);
 
   // What may reach the overlay live (PLAN R61; 01-ux §15.1): ghosts and extras only when `display.ghostsLive` allows
   // them at this difficulty; at the calm difficulties a note is marked only once the follower is sure.
@@ -364,6 +365,13 @@ export function PerformScreen(_props: ScreenProps) {
           {driven && svc.setBeatLine ? (
             <span className="perform-beatline" data-on={beatLineOn ? 'true' : undefined}>
               <Toggle label={copy('play.beatLine')} checked={beatLineOn} onChange={(v) => svc.setBeatLine?.(v)} />
+            </span>
+          ) : null}
+          {svc.setTryOption ? (
+            <span className="perform-switches" data-testid="try-switches">
+              <Toggle label={copy('play.click')} checked={settings.practice.metronome === 'audible'} onChange={(v) => svc.setTryOption?.({ metronome: v ? 'audible' : 'countInOnly' })} />
+              <Toggle label={copy('play.accent')} checked={settings.practice.accentFirstBeat !== false} onChange={(v) => svc.setTryOption?.({ accentFirstBeat: v })} />
+              <Toggle label={copy('play.listening')} checked={settings.practice.listening} onChange={(v) => svc.setTryOption?.({ listening: v })} />
             </span>
           ) : null}
           {bars ? <span className="perform-lines">{copy('score.bars', { from: bars.first, to: bars.last, total: bars.total })}</span> : null}

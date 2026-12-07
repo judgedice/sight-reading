@@ -662,6 +662,11 @@ export function composeApp(rt: AppRuntime): ComposedApp {
       const s = settings.get();
       if (s.display.beatLine !== on) settings.set({ ...s, display: { ...s.display, beatLine: on } });
     },
+    setTryOption(o) {
+      const s = settings.get();
+      settings.set({ ...s, practice: { ...s.practice, ...o } });
+      session.setTryOptions(o);
+    },
     hearTempo: () => session.hearTempo(),
     listenFirst: () => session.listenFirst(),
     hearKey: () => session.hearKey(),
