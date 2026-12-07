@@ -10,7 +10,8 @@
  * `clickGain + accentDb`, capped at 0.99. With "Accent the first beat" off (`TakeSchedule.accent` false) every beat
  * is the offbeat recipe at 0 dB.
  *
- * On speakers the accented beat of Classic, Woodblock and Beep is the offbeat recipe at `+accentDb` instead
+ * On speakers the accented beat of Classic, Woodblock and Beep is the offbeat recipe at `+accentDb` with a ring far
+ * above the low band on top (`renderSpeakerAccent`: beat one is a different sound, and the body is unchanged)
  * (`setOutputMode`): the take removes click bleed with one low-band template per sound (src/dsp/click.ts), and an
  * accent recipe with a different body below 3 kHz leaves a residual that the onset detector reads as notes (with
  * the accent recipe every sound fails the ship gate in metronome-sounds.gate.test.ts on accented beats; with the
@@ -21,9 +22,12 @@
  * because the low-band template they build is the plain click's (src/dsp/click.ts).
  */
 import type { ClickSpec, ClickTimbre, ClockSeconds, MetronomeSound, OutputMode, TakeSchedule } from '../../../core/platform.ts';
-import { renderClick } from '../../../core/click-sounds.ts';
+import { renderClick, renderSpeakerAccent } from '../../../core/click-sounds.ts';
 
 export { renderClick };
+
+/** A click buffer: the offbeat recipe, the accent recipe, or beat one on speakers (offbeat body with the ring). */
+type Variant = 'o' | 'a' | 's';
 
 /** Minimum lead from now to the first count-in click, seconds (01 §7.1). */
 export const MIN_LEAD_SEC = 0.5;
@@ -123,10 +127,15 @@ export class Metronome {
     return timbre === 'tick' || timbre === 'wood' || this.accentRecipeOn;
   }
 
+  /** What an accented beat of `timbre` plays: its accent recipe, or on speakers the offbeat recipe with the ring. */
+  private accentVariant(timbre: ClickTimbre): Variant {
+    return this.accentRecipeFor(timbre) ? 'a' : 's';
+  }
+
   /** Pre-render the buffers of a timbre so scheduling a take only creates source nodes. */
   prepare(timbre: ClickTimbre, accentDb: number): void {
-    this.buffer(timbre, false, 0);
-    this.buffer(timbre, this.accentRecipeFor(timbre), accentDb);
+    this.buffer(timbre, 'o', 0);
+    this.buffer(timbre, this.accentVariant(timbre), accentDb);
   }
 
   /** Schedule every click of a take now (W9). Returns t0 and the click list. */
@@ -134,8 +143,8 @@ export class Metronome {
     const t0 = t0Override ?? takeT0(p, this.ctx.currentTime);
     const clicks = planTakeClicks(p, t0);
     this.prepare(p.timbre, p.accentDb);
-    const recipe = this.accentRecipeFor(p.timbre);
-    for (const c of clicks) this.schedule(c.t, c.accent, p.timbre, c.accent && recipe, c.accent ? p.accentDb : 0);
+    const variant = this.accentVariant(p.timbre);
+    for (const c of clicks) this.schedule(c.t, c.accent, p.timbre, c.accent ? variant : 'o', c.accent ? p.accentDb : 0);
     return { t0: t0 as ClockSeconds, clicks };
   }
 
@@ -145,7 +154,7 @@ export class Metronome {
    */
   scheduleClicks(times: readonly number[], timbre: ClickTimbre, accentDb = CALIBRATION_ACCENT_DB): void {
     const legacy = timbre === 'tick' || timbre === 'wood';
-    for (const t of times) this.schedule(t, true, timbre, legacy, accentDb);
+    for (const t of times) this.schedule(t, true, timbre, legacy ? 'a' : 'o', accentDb);
   }
 
   /**
@@ -153,10 +162,10 @@ export class Metronome {
    * same recipe rule as a take, so a preview sounds like the take), else the offbeat recipe at 0 dB.
    */
   playClicks(times: readonly number[], sound: MetronomeSound, accents: readonly boolean[], accentDb: number): void {
-    const recipe = this.accentRecipeFor(sound);
+    const variant = this.accentVariant(sound);
     times.forEach((t, i) => {
       const a = accents[i] === true;
-      this.schedule(t, a, sound, a && recipe, a ? accentDb : 0);
+      this.schedule(t, a, sound, a ? variant : 'o', a ? accentDb : 0);
     });
   }
 
@@ -179,9 +188,9 @@ export class Metronome {
     return [...this.live];
   }
 
-  private schedule(t: number, accent: boolean, timbre: ClickTimbre, accentRecipe: boolean, gainDb: number): void {
+  private schedule(t: number, accent: boolean, timbre: ClickTimbre, variant: Variant, gainDb: number): void {
     const src = this.ctx.createBufferSource();
-    src.buffer = this.buffer(timbre, accentRecipe, gainDb);
+    src.buffer = this.buffer(timbre, variant, gainDb);
     src.connect(this.out);
     const entry: ScheduledClick = { t, accent, timbre, source: src };
     src.onended = () => {
@@ -194,14 +203,16 @@ export class Metronome {
   }
 
   /** The buffer of a recipe (offbeat or accent) at `gainDb` over a plain click, rendered once per key. */
-  private buffer(timbre: ClickTimbre, accentRecipe: boolean, gainDb: number): ClickBuffer {
-    const key = `${timbre}|${accentRecipe ? 'a' : 'o'}|${gainDb}`;
+  private buffer(timbre: ClickTimbre, variant: Variant, gainDb: number): ClickBuffer {
+    const key = `${timbre}|${variant}|${gainDb}`;
     let b = this.cache.get(key);
     if (!b) {
       const sr = this.ctx.sampleRate;
-      const burst = renderClick(timbre, accentRecipe, sr);
-      // Keep the accent below full scale.
-      const scale = Math.min(this.clickGain * 10 ** (gainDb / 20), 0.99);
+      const burst = variant === 's' && timbre !== 'tick' && timbre !== 'wood' ? renderSpeakerAccent(timbre, sr) : renderClick(timbre, variant === 'a', sr);
+      let peak = 0;
+      for (let i = 0; i < burst.length; i++) peak = Math.max(peak, Math.abs(burst[i] as number));
+      // Keep the accent below full scale (the ring can lift the peak of the sum above the body's 1).
+      const scale = Math.min(this.clickGain * 10 ** (gainDb / 20), 0.99 / Math.max(1, peak));
       b = this.ctx.createBuffer(1, burst.length, sr);
       const data = b.getChannelData(0);
       for (let i = 0; i < burst.length; i++) data[i] = (burst[i] as number) * scale;

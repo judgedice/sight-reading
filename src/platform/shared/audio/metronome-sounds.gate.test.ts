@@ -20,7 +20,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CLICK_RECIPES, METRONOME_SOUNDS, renderClick, renderRecipe, SOUND_ON_SPEAKERS } from '../../../core/click-sounds.ts';
+import { CLICK_RECIPES, METRONOME_SOUNDS, renderClick, renderRecipe, renderSpeakerAccent, SOUND_ON_SPEAKERS } from '../../../core/click-sounds.ts';
 import type { ClockSeconds, DetectedNote, DspConfig, DspEvent, MetronomeSound } from '../../../core/types.ts';
 import { clickTemplateLengthSec } from '../../../calibration/loopback.ts';
 import { buildClickTemplate } from '../../../dsp/click.ts';
@@ -94,12 +94,13 @@ function calibrationTemplate(cond: CaptureConditions, sound: MetronomeSound, ble
  */
 function withSpeakerBleed(r0: ScenarioRender, cond: CaptureConditions, sound: MetronomeSound, bleedDb: number): Float32Array {
   const len = r0.samples.length / r0.sampleRate;
-  const only = (clicks: { t: number }[], db: number): Float32Array =>
+  // Downbeats as the metronome plays them on speakers: the offbeat body 5 dB up with the ring on top (`renderSpeakerAccent`).
+  const only = (clicks: { t: number }[], accent: boolean): Float32Array =>
     clicks.length === 0
       ? new Float32Array(r0.samples.length)
-      : applyConditions(silence(len, -18), { ...cond, clickBleed: { clicks: clicks.map((c) => ({ t: c.t, accent: false })), timbre: sound, bleedDb: db } }).samples;
-  const plain = only(r0.clicks.filter((c) => !c.accent), bleedDb);
-  const acc = only(r0.clicks.filter((c) => c.accent), bleedDb + 5);
+      : applyConditions(silence(len, -18), { ...cond, clickBleed: { clicks: clicks.map((c) => ({ t: c.t, accent })), timbre: sound, bleedDb, speakerAccent: true } }).samples;
+  const plain = only(r0.clicks.filter((c) => !c.accent), false);
+  const acc = only(r0.clicks.filter((c) => c.accent), true);
   const out = new Float32Array(r0.samples.length);
   for (let i = 0; i < out.length; i++) out[i] = (r0.samples[i] as number) + (plain[i] ?? 0) + (acc[i] ?? 0);
   return out;
@@ -141,6 +142,25 @@ describe('Tick layer of every sound (06 section 9.1 item 2)', () => {
       }
     }
   }
+});
+
+describe('beat one on speakers (the ring)', () => {
+  it.each(METRONOME_SOUNDS.map((sound) => ({ sound })))('$sound: in the low band beat one is the plain click (the ring is 40 dB or more below it)', ({ sound }) => {
+    const pad = (x: Float32Array): Float32Array => {
+      const p = new Float32Array(SR / 4);
+      p.set(x, 2400);
+      return p;
+    };
+    const plain = decimate(pad(renderClick(sound, false, SR)), SR);
+    const one = decimate(pad(renderSpeakerAccent(sound, SR)), SR);
+    let body = 0;
+    let diff = 0;
+    for (let i = 0; i < plain.length; i++) {
+      body += (plain[i] as number) ** 2;
+      diff += ((one[i] as number) - (plain[i] as number)) ** 2;
+    }
+    expect(10 * Math.log10(diff / body)).toBeLessThanOrEqual(-40);
+  });
 });
 
 // ------------------------------------------------------------------------------------- bleed gate

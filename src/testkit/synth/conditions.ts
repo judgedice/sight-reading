@@ -18,6 +18,8 @@
  */
 import { createRng } from '../../core/rng.ts';
 import type { Rng, TestkitTimbre } from '../../core/types.ts';
+import { renderSpeakerAccent } from '../../core/click-sounds.ts';
+import type { MetronomeSound } from '../../core/types.ts';
 import { clickBurst, type SynthClickTimbre } from '../synth-min.ts';
 import { applyCascade, biquad, butterworth, convolve, dbToGain, decimate, gauss } from './dsp-util.ts';
 import type { SynthRender, PerformanceTruthNote } from './render.ts';
@@ -31,6 +33,8 @@ export interface ClickBleedCondition {
   bleedDb: number;
   /** Small-speaker EQ on the click (default true). */
   smallSpeaker?: boolean;
+  /** Accented clicks of Classic, Woodblock and Beep as the metronome plays beat one on speakers (the offbeat body with the ring). */
+  speakerAccent?: boolean;
 }
 
 export interface RoomCondition {
@@ -171,7 +175,8 @@ export function applyConditions(dry: SynthRender, c: CaptureConditions): Capture
     const cb = c.clickBleed;
     const click = new Float64Array(x.length);
     const peak = dbToGain(dry.levelDb) * Math.SQRT2 * dbToGain(cb.bleedDb);
-    const bursts = { plain: clickBurst(cb.timbre, false, sr), accent: clickBurst(cb.timbre, true, sr) };
+    const ringed = cb.speakerAccent === true && cb.timbre !== 'tick' && cb.timbre !== 'wood';
+    const bursts = { plain: clickBurst(cb.timbre, false, sr), accent: ringed ? renderSpeakerAccent(cb.timbre as MetronomeSound, sr) : clickBurst(cb.timbre, true, sr) };
     for (const k of cb.clicks) {
       const b = k.accent ? bursts.accent : bursts.plain;
       const g = peak * (k.accent ? dbToGain(5) : 1);

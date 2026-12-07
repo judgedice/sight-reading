@@ -12,7 +12,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import budgetJson from '../../config/measurement-budget.json';
-import { CLICK_RECIPES, METRONOME_SOUNDS, renderClick } from '../core/click-sounds.ts';
+import { CLICK_RECIPES, METRONOME_SOUNDS, renderClick, renderSpeakerAccent } from '../core/click-sounds.ts';
 import type { ClickSpec, ClockSeconds, TakeSchedule, WorkerMessage } from '../core/platform.ts';
 import { createRng } from '../core/rng.ts';
 import type { AudioRouteInfo, ClickTimbre, MeasurementBudget, MetronomeSound } from '../core/types.ts';
@@ -76,7 +76,12 @@ class SoundRoom extends FakeAudioBackend {
   override async scheduleTake(p: TakeSchedule): Promise<{ t0: ClockSeconds; clicks: ClickSpec[] }> {
     const r = await super.scheduleTake(p);
     const recipe = legacy(p.timbre) || this.room.accentRecipe === true;
-    for (const c of r.clicks) this.mix(c.t, this.burst(p.timbre, c.accent && recipe), c.accent ? p.accentDb : 0);
+    // Beat one on speakers is the offbeat body with the ring, as the metronome plays it.
+    const ringed = (): Float32Array => {
+      const x = renderSpeakerAccent(p.timbre as MetronomeSound, this.sampleRate);
+      return this.room.noHiBand ? lowPass(x, 2200, this.sampleRate) : x;
+    };
+    for (const c of r.clicks) this.mix(c.t, c.accent && !recipe ? ringed() : this.burst(p.timbre, c.accent && recipe), c.accent ? p.accentDb : 0);
     return r;
   }
 }

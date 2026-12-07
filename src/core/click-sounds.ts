@@ -130,6 +130,35 @@ export const CLICK_RECIPES: Readonly<Record<MetronomeSound, { offbeat: ClickReci
   },
 };
 
+/**
+ * Beat one on speakers (owner's ruling, 2026-12-07: beat one is a different sound, not only a louder one). The body
+ * stays the offbeat recipe, because the take removes click bleed with one low-band template per sound and any other
+ * body below 3 kHz is read as notes (the speaker gate). The difference is a ring far above the low band: two damped
+ * partials with the Tick layer's 2 ms attack, so the arrival edge above 5 kHz does not move either.
+ */
+export const SPEAKER_ACCENT_RING: ClickRecipe = {
+  lengthSec: 0.06,
+  layers: [
+    { kind: 'partial', hz: 6000, a: 1, attackSec: TICK_ATTACK_SEC, tauSec: 0.01 },
+    { kind: 'partial', hz: 9000, a: 0.5, attackSec: TICK_ATTACK_SEC, tauSec: 0.007 },
+  ],
+};
+/** Level of the ring against the body of the beat it sits on. */
+export const SPEAKER_ACCENT_RING_GAIN = 0.5;
+
+/**
+ * Beat one of a sound on speakers: the offbeat render (peak 1) plus the ring. Not normalised again, so the body is
+ * sample for sample the plain click; the peak can pass 1 and the caller scales the sum.
+ */
+export function renderSpeakerAccent(sound: MetronomeSound, sampleRate: number): Float32Array {
+  const body = renderRecipe(clickRecipe(sound, false), sampleRate);
+  const ring = renderRecipe(SPEAKER_ACCENT_RING, sampleRate);
+  const out = new Float32Array(Math.max(body.length, ring.length));
+  out.set(body);
+  for (let i = 0; i < ring.length; i++) out[i] = (out[i] as number) + (ring[i] as number) * SPEAKER_ACCENT_RING_GAIN;
+  return out;
+}
+
 /** Legacy names: stored `tick` reads as Classic and `wood` as Woodblock (06 section 9.5, 08 decision 4). */
 export function metronomeSoundOf(t: ClickTimbre | string | null | undefined): MetronomeSound {
   if (t === 'woodblock' || t === 'wood') return 'woodblock';

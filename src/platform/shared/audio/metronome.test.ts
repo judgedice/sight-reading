@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TakeSchedule } from '../../../core/platform.ts';
-import { renderClick as coreRenderClick } from '../../../core/click-sounds.ts';
+import { renderClick as coreRenderClick, renderSpeakerAccent } from '../../../core/click-sounds.ts';
 import { defaultAppSettings } from '../../../store/defaults.ts';
 import { normaliseSettings, readMetronomeSound } from '../../../store/settings-read.ts';
 import { clickBurst } from '../../../testkit/synth-min.ts';
@@ -175,7 +175,7 @@ describe('Metronome with the player\'s sounds (06 §9)', () => {
   for (const sound of ['classic', 'woodblock', 'beep'] as const) {
     for (const mode of ['wired', 'bluetooth', 'speakers'] as const) {
       const recipe = mode !== 'speakers';
-      it(`${sound} on ${mode}: beat one is the ${recipe ? 'accent' : 'offbeat'} recipe at +accentDb, the other beats the offbeat recipe at 0 dB`, () => {
+      it(`${sound} on ${mode}: beat one is the ${recipe ? 'accent recipe' : 'offbeat recipe with the ring'} at +accentDb, the other beats the offbeat recipe at 0 dB`, () => {
         const { world, m } = setup();
         m.setOutputMode(mode);
         expect(m.accentRecipeFor(sound)).toBe(recipe);
@@ -184,7 +184,10 @@ describe('Metronome with the player\'s sounds (06 §9)', () => {
         expect(srcs).toHaveLength(clicks.length);
         const sr = world.ctx.sampleRate;
         clicks.forEach((c, i) => {
-          const want = c.accent ? scaled(coreRenderClick(sound, recipe, sr), 0.5 * 10 ** (3 / 20)) : scaled(coreRenderClick(sound, false, sr), 0.5);
+          const one = recipe ? coreRenderClick(sound, true, sr) : renderSpeakerAccent(sound, sr);
+          // The ring lifts the peak of beat one on speakers; the sum stays below full scale.
+          const g = Math.min(0.5 * 10 ** (3 / 20), 0.99 / Math.max(1, one.reduce((p, v) => Math.max(p, Math.abs(v)), 0)));
+          const want = c.accent ? scaled(one, g) : scaled(coreRenderClick(sound, false, sr), 0.5);
           expect(data(srcs[i] as FakeBufferSource)).toEqual(want);
         });
         expect(clicks.filter((c) => c.accent)).toHaveLength(3);

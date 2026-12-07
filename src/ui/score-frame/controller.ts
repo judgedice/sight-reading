@@ -5,7 +5,7 @@
 
 import type { ScoreView } from '../../core/api.ts';
 import type { Beats, GhostNote, NoteVisualState, OverlayMode, PreparedExcerpt, ScoreLayout } from '../../core/types.ts';
-import { balanceSystems, CROSSFADE_MS, LANE_PX, MAX_SLOTS, MIN_BAR_WIDTH_SP, ONE_SYSTEM_NOTE_SP, planLayout, planSwaps, systemHeightPx, type Insets, type LayoutPlan, type PagePlan } from '../layout-table.ts';
+import { balanceSystems, CROSSFADE_MS, LANE_PX, MAX_SLOTS, MIN_BAR_WIDTH_SP, ONE_SYSTEM_NOTE_SP, planLayout, SYSTEM_STAFF_SP, planSwaps, systemHeightPx, type Insets, type LayoutPlan, type PagePlan } from '../layout-table.ts';
 import { breakpoints, score, tokens } from '../tokens.ts';
 import { buildLinePath, linePointAt, type LineAnchor, type LinePath } from './beat-line-path.ts';
 import { documentAppearance, type FrameNotation, type FrameScoreView, type FrameViewOptions } from './notation-binding.ts';
@@ -138,7 +138,15 @@ export function balancedPlan(
 export function purposePlan(base: LayoutPlan, purpose: FramePurpose, viewportWidth: number, widthPx: number, heightPx: number): LayoutPlan {
   const g = purposeGeometry(purpose, viewportWidth);
   const maxBars = Math.max(1, ...base.barsPerSystem);
-  const spPx = purposeSp(g.spPx, base.row.spMinPx, maxBars, widthPx);
+  let spPx = purposeSp(g.spPx, base.row.spMinPx, maxBars, widthPx);
+  // A try shows the whole piece when it can (owner's ruling, 2026-12-07): when not every system fits the frame at the
+  // purpose's staff space, the staff steps down as far as the row's minimum so they do, and no page turns. Only a
+  // piece that does not fit even then turns pages.
+  const n = base.barsPerSystem.length;
+  if (purpose === 'take' && heightPx > 0 && n > 1 && n <= MAX_SLOTS && Math.floor(heightPx / purposeSystemHeightPx(purpose, spPx)) < n) {
+    const fit = Math.floor(((heightPx / n - (purposeSystemHeightPx(purpose, spPx) - SYSTEM_STAFF_SP * spPx)) / SYSTEM_STAFF_SP) * 100) / 100;
+    if (fit >= base.row.spMinPx) spPx = Math.min(spPx, fit);
+  }
   const sysH = purposeSystemHeightPx(purpose, spPx);
   const slots = heightPx > 0 ? Math.min(MAX_SLOTS, Math.max(1, Math.floor(heightPx / sysH))) : base.slots;
   return { ...base, spPx, systemHeightPx: sysH, slots, renderOptions: { ...base.renderOptions, spPx } };
