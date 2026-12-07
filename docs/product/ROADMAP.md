@@ -1,0 +1,124 @@
+# Sightread roadmap
+
+Written 2026-12-07. `docs/PLAN.md` still holds the rulings; anything here that changes one needs a new ruling before it is built.
+
+## Vision and who it is for
+
+Sightread is one practice room for a single-line player or singer. You read music, hear it, understand its harmony, play over it, and see what changed, all through the same try loop: read-through, count-in, play, marks, Listen, and History. Every new area feeds that loop, so a chord chart becomes something you play and get marked on, not just something you look at. Everything stays on your device.
+
+- **Primary user:** an adult improving player of a single-line instrument who wants daily, honest feedback and is moving into jazz harmony. You (alto sax, desktop app on a Mac with speakers) are the reference user.
+- **Secondary user:** a beginner singer or instrumentalist who starts on scales and moves into sight reading. Home, the difficulty ladder, and setup were shaped for this player.
+
+## What exists today
+
+- **Read:** sight reading from 957 public-domain excerpts across difficulties 3 to 11, with a read-through, "Look before you play", a one-bar count-in, and a beat line. Difficulties 1 and 2 are generated scales (simple, then pentatonic, modal, and blues) for every launch instrument and voice.
+- **Hear:** each instrument's own sampled sound for the range card, starting pitch, Listen (written music, at tempo or slower), and "Hear what we heard". Match a note gives a live needle for one held note.
+- **Mark and grade:** live marks (right notes glow, wrong notes shown in grey at the pitch played), a 0 to 100 score, grade, XP, rank, streak, at most two tips, and a fuller review after the try. "Keep my score" decides whether a try counts.
+- **Track:** History of every try with its marked score, a Progress screen (rank ladder, bests, common mistakes), and backup export and import.
+- **Harmony:** Guitar chords reads chord symbols from a PDF or photo on the device, lets you correct them, and shows fretboard shapes chosen for the whole progression, with a strum to hear each one.
+- **Platform:** a web build and a Tauri desktop shell with a Rust audio engine. Calibration is per audio route.
+
+Limits: accuracy is proven on synthetic audio only, nothing but your calibration has run on real hardware, and the chord section serves only guitarists. The try-screen decisions from this session (Listen plays your own recording kept on the device, simple on/off switches, the whole piece visible during a try, and a separate sound for beat one) are decided but not yet confirmed on your Mac.
+
+## Pillars
+
+1. **Read.** Sight reading and scales are the core, and everything else is marked through the same loop.
+2. **Hear.** Hearing the music and then hearing yourself is how a player corrects what the marks show; Listen to your own try closes that gap.
+3. **Harmony.** Chord charts and reharmonization are what you asked for, and the research (unverified) found no product that marks you playing a reharmonized progression.
+4. **Play along.** Practising over chords, not only a click, is what turns harmony knowledge into playing.
+5. **Practise and track.** One plan and one History across all pillars is what makes this one app rather than five tools.
+
+## Phased roadmap
+
+Sizes: S is days, M is two to four weeks, L is more than a month.
+
+### Now
+
+**1. Finish the try loop on your Mac.**
+- What: land and verify the four decided changes: Listen plays your own recording, on/off switches on the try screen, the whole piece visible, and beat one's own sound.
+- Problem: you want a consistent loop, and hearing yourself is the fastest correction.
+- Builds on: the diagnostics audio capture (R64), `ListenControls`, the try screen's Beat line, Click, and Accent switches.
+- Size: M. Depends on: a ruling amending R9 (stored audio), and a storage limit for recordings.
+- Worked if: you use Listen after most tries in a week, and no recording ever leaves the device unless you export it.
+
+**2. First real-hardware check.**
+- What: you run `docs/native/TRY-ON-MAC.md`; we record calibration numbers and twenty real alto-sax tries with diagnostics audio on.
+- Problem: accuracy is unproven on a real instrument, and every later feature grades through the same detector.
+- Builds on: the native engine, calibration, and the replay tool in `tools/diagnostics/`.
+- Size: S. Depends on: your time at the Mac.
+- Worked if: marks you disagree with are under one in twenty notes, or we know which detector change fixes them.
+
+**3. Charts for every instrument.**
+- What: Guitar chords becomes Charts. A chart (read from a page or typed) shows each chord's tones written for your instrument, so an alto sax sees E♭ transposition; guitar shapes stay as one view.
+- Problem: the harmony section today helps only guitarists.
+- Builds on: `src/guitar` symbol parser, `src/chordsheet` page reader, `src/store/charts.ts`, and the transposer in `src/corpus`.
+- Size: M. Depends on: nothing new.
+- Worked if: you open one of your own charts and read its chord tones in your key without converting anything.
+
+### Next
+
+**4. Play the changes.**
+- What: from any chart, generate arpeggios and guide tones (thirds and sevenths) for each chord and run them as tries, generated in code like scales and marked the same way.
+- Problem: knowing chord tones is not the same as finding them at tempo.
+- Builds on: the scale generator in `src/corpus/scales` (patterns with altered notes), the session pipeline, and History's scale filter.
+- Size: M. Depends on: item 3.
+- Worked if: you play the changes of a tune you are learning at least three days in a week, and its scores rise.
+
+**5. Reharmonize, first version.**
+- What: on a chart, choose a bar range and see substitutions from four rules: tritone substitution, a secondary dominant before a target chord, a ii-V into a target chord, and minor iv from the parallel minor. Original and new chords sit side by side; you hear both on the piano sound at your tempo, keep the ones you like, and practise the result with item 4.
+- Does not: rewrite the melody, check that a substitution fits the melody, voice-lead, recommend tunes, learn a style, or use an online or AI service. Every suggestion comes from a named rule, which the screen names.
+- Problem: you want to learn reharmonization, and the tools found generate changes without practising them.
+- Builds on: the chord symbol model in `src/guitar`, the sampler, and item 4.
+- Size: L. Depends on: items 3 and 4.
+- Worked if: you keep at least one substitution on three of your own charts and play the reharmonized changes as tries.
+
+**6. Today's practice.**
+- What: Home offers a short plan (a warm up, one piece at your difficulty, and your current chart), each a single press. History and Progress show chart tries beside pieces and scales.
+- Problem: more areas make it harder to know what to do in a twenty-minute session.
+- Builds on: `home/today.ts`, Warm up, History filters, Progress.
+- Size: M. Depends on: item 4.
+- Worked if: most sessions start from the plan.
+
+### Later
+
+**7. Play along with a backing.**
+- What: a simple bass and piano accompaniment from a chart at your tempo, looped by section. Practice only and not marked at first, because speakers into the microphone would blur detection; marked tries over a backing come only with headphones and a measured test.
+- Builds on: the engine clock and sampler. Size: L. Depends on: items 3 and 5.
+- Worked if: you use it for whole choruses and ask for it to be marked.
+
+**8. Hear the harmony.**
+- What: short ear drills drawn from your own charts: hear a chord or a substitution, name its function.
+- Builds on: the sampler and the chart model. Size: M. Depends on: item 5.
+- Worked if: your naming accuracy rises across two weeks.
+
+**9. Read your own sheet music.**
+- What: import a MusicXML file you own and read it as tries, kept on the device like chart pages (R87).
+- Builds on: `src/notation`, the session pipeline. Size: L. Depends on: item 6.
+- Worked if: you practise a piece from your own book through the loop.
+
+**10. Phones.**
+- What: release the iOS and Android shells after the desktop is verified.
+- Builds on: the existing mobile CI builds. Size: L. Depends on: item 2, an Apple Developer account, and a device run.
+
+## What we will not build
+
+- **Accounts, sync, leaderboards, or teacher classrooms.** The product promise is that everything stays on your device, and none of this serves a single player practising.
+- **A library of copyrighted tunes or a tune recommender.** We cannot license standards, and the corpus rule allows only public-domain music. You bring your own charts.
+- **Composed or AI-generated melodies.** R25 holds; drills are generated patterns, labelled as drills.
+- **Audio chord recognition from recordings or songs.** A sax plays one note at a time, and the detector is built for single lines.
+- **Video lessons or courses.** Our strength is marked practice, not teaching content.
+- **A standalone tuner and metronome screen.** Match a note and the try's click cover them inside the loop.
+
+## Decisions for you
+
+1. Rename Guitar chords to Charts and make it serve every instrument, with guitar shapes as one view. We recommend yes.
+2. How many tries' recordings to keep on the device. We recommend the last 20, matching the diagnostics export, with a delete button.
+3. Whether chart drills (item 4) can count with "Keep my score". We recommend practice only in the first version, like Warm up scales.
+4. Whether the four reharmonization rules in item 5 are the right first set for the music you play.
+5. Whether a marked try over a backing (item 7) is worth building at all, given it needs headphones.
+6. When you can run the Mac check (item 2), since everything else depends on its numbers.
+7. Whether to allow reharmonize.com in the session's network settings so we can read it before item 5 is designed.
+
+## Evidence quality
+
+The inventory, the pillars' fit with the codebase, and every "builds on" line rest on the repository: the code, `docs/PLAN.md`, and `docs/native/STATUS.md`. Accuracy claims rest on synthetic gates only, so items 4 to 7 assume the detector holds on a real sax, which item 2 must confirm first. The case for the harmony pillar rests on unverified research: the claim that no product combines practising a reharmonized progression with marking comes from search snippets and App Store text, reharmonize.com was never loaded, and its link to reharmonize.app is unknown. Competitor prices and GitHub star counts were not used to make any choice here. The four reharmonization rules are our judgment of common jazz practice; Reharmonizator and reharm-lab, whose feature lists informed it, were not tried.
