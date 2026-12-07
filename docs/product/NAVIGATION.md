@@ -155,11 +155,58 @@ This keeps the breakpoints in `design/tokens.json` and the chrome levels in the 
 **Step 5, Later (item 10). Phones.**
 - Verify the four-tab bottom bar at 320 px, the chart's **Practise** button, and the try in both orientations on a real device.
 
-## 8. Open questions
+## 8. Owner's answers (2026-12-07)
 
-1. Are you content for **History** to sit inside **Progress** from step 3, one press deeper than today?
-2. Does **Reading** read correctly to you for the place that holds sight reading, scales, and later your own sheet music?
-3. After a chart drill started from Today's practice, should back return to **Home** (recommended) or to the chart?
-4. Should a kept reharmonization be saved inside its chart as a second version (recommended) or as a new chart in the list?
-5. Do you still use **Guitar shapes**, or can it sit second behind **Chord tones** for every instrument, guitar included?
-6. Should **Hear the harmony** also appear in Home's Warm up, or only on a chart?
+1. **History** sits inside **Progress**. Agreed.
+2. Sight reading is a section of its own, named **Sight reading**. This replaces **Reading** in sections 3 to 7.
+3. **Home** always goes to Home. A breadcrumb shows where you are once you go into an area, and each part of it is a way back.
+4. A kept reharmonization is a version inside its chart.
+5. **Guitar shapes** sits second behind **Chord tones** for every instrument, guitar included.
+6. **Hear the harmony** appears in Home's Warm up as well as on a chart.
+
+## 9. Proposed tree after the owner's answers
+
+This tree replaces the sitemap in section 3. One point is an assumption to confirm: with sight reading a section of its own, **Scales** becomes a section too, which makes five destinations.
+
+```
+Home                               always one press away, from anywhere
+  Today's practice                 warm up, one piece, your current chart
+  Warm up                          Match a note · next scale · Hear the harmony
+  Last try                         opens its result
+  Timing status                    opens Calibrate
+
+Sight reading
+  Set up                           difficulty, key, time, tempo, length, Keep my score
+  Find my difficulty
+  My sheet music (later)           import, list, open
+  -> loop                          Read through > Try > Results
+
+Scales
+  Choose a scale                   by set and key
+  -> loop                          Read through > Try > Results
+
+Charts
+  Saved charts                     Add a page · Type the chords
+  One chart
+    Versions                       Original · each kept reharmonization
+    Views                          Chord tones (first) · Guitar shapes · Page
+    Play the changes               -> loop
+    Reharmonize                    pick bars, hear old and new, keep as a version
+    Play along (later)
+    Hear the harmony (later)
+
+Progress
+  Overview                         rank ladder, bests, common mistakes
+  History                          every try: Pieces, Scales, Charts
+    One try                        marks, Listen, Play this piece again -> loop
+
+Settings (gear)                    Sound, Display, Practice, Accessibility, Data, About
+```
+
+Home and the breadcrumb:
+
+- The **Home** button sits at the left of the bar on every screen and always opens Home. It never means "back".
+- Beside it, a breadcrumb appears from the second level down, for example **Charts › Autumn Leaves › Reharmonize** or **Progress › History › 4 Dec, F major scale**. Each part is a link to that level. At a section's top level the bar shows only the section name.
+- Inside the loop the breadcrumb starts from where you entered, for example **Charts › Autumn Leaves › Play the changes › Results**, so back returns to the chart and not to a generic place. Entered from Today's practice, it reads **Home › Today's practice › Results**.
+- During the count-in and the try there is no bar and no breadcrumb: only the music, **Stop**, and the switches. The breadcrumb returns on results.
+- On a narrow window or a phone the breadcrumb collapses to the parent only, as **‹ Autumn Leaves**, with **Home** still present in the tab bar.
