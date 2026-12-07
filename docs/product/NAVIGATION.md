@@ -163,6 +163,8 @@ This keeps the breakpoints in `design/tokens.json` and the chrome levels in the 
 4. A kept reharmonization is a version inside its chart.
 5. **Guitar shapes** sits second behind **Chord tones** for every instrument, guitar included.
 6. **Hear the harmony** appears in Home's Warm up as well as on a chart.
+7. The app has a **Tuner** and a **Metronome**.
+8. Because the tree is deep, the app has a search that reaches every screen and action, like Spotlight.
 
 ## 9. Proposed tree after the owner's answers
 
@@ -199,7 +201,28 @@ Progress
     One try                        marks, Listen, Play this piece again -> loop
 
 Settings (gear)                    Sound, Display, Practice, Accessibility, Data, About
+
+In the bar, on every screen
+  Search                           every screen, action, scale, chart, try, and setting
+  Tuner                            opens as a panel over the screen you are on
+  Metronome                        opens as a panel over the screen you are on
 ```
+
+Tuner and metronome:
+
+- They are utilities, not destinations, so the count stays at four. Each is a button in the bar, beside the gear, and opens as a panel over the current screen. Closing it leaves you where you were.
+- **Tuner:** the note you are playing, written for your instrument, with cents flat or sharp and the tuning pitch (A = 440 by default). It builds on the pitch tracking of Match a note.
+- **Metronome:** tempo, time signature, the click sound, and **Accent beat one**, with tap tempo. It uses the same click engine and sounds as a try, and it keeps running while you move between screens until you stop it.
+- Neither is available during a count-in or a try: the try has its own click, and the bar is hidden. A running metronome stops when a count-in starts.
+- Home's Warm up also links to **Tuner**, since tuning comes first.
+
+Search:
+
+- One field in the bar, opened by clicking it or with Command-K (Control-K on Windows and Linux). Type, move with the arrow keys, press Return.
+- It finds destinations and screens (**Scales**, **History**), actions (**Start a try**, **Calibrate**, **Add a page**, **Open tuner**, **Start metronome at 80**), your material (a scale by name, a saved chart by title, a past try by piece or date), and settings (**Beat line**, **Tuning pitch**).
+- Results are grouped as Go to, Do, Your music, and Settings, with the breadcrumb of each shown beside it, so search also teaches where things live.
+- It is not available during a count-in or a try.
+- On a phone it is a search button in the top bar that opens the same list full screen.
 
 Home and the breadcrumb:
 

@@ -122,3 +122,12 @@ Sizes: S is days, M is two to four weeks, L is more than a month.
 ## Evidence quality
 
 The inventory, the pillars' fit with the codebase, and every "builds on" line rest on the repository: the code, `docs/PLAN.md`, and `docs/native/STATUS.md`. Accuracy claims rest on synthetic gates only, so items 4 to 7 assume the detector holds on a real sax, which item 2 must confirm first. The case for the harmony pillar rests on unverified research: the claim that no product combines practising a reharmonized progression with marking comes from search snippets and App Store text, reharmonize.com was never loaded, and its link to reharmonize.app is unknown. Competitor prices and GitHub star counts were not used to make any choice here. The four reharmonization rules are our judgment of common jazz practice; Reharmonizator and reharm-lab, whose feature lists informed it, were not tried.
+
+## Owner additions (2026-12-07)
+
+Three items the owner added after the roadmap was written. They join the Next phase, ahead of item 6, because they are small and make the app usable as the one thing open on the stand.
+
+- **Tuner (S):** the note you are playing, written for your instrument, with cents flat or sharp. It solves reaching for a second app before every session. It builds on the pitch tracking of Match a note and the tuning pitch setting. It worked if you tune in the app at the start of a session.
+- **Metronome (S):** a free-running click with tempo, time signature, sound, **Accent beat one**, and tap tempo. It solves practising away from a try. It builds on the click engine and sounds of a try. It stops when a count-in starts.
+- **Search (M):** one field, opened with Command-K, that reaches every screen, action, scale, chart, past try, and setting. It solves finding things as the tree deepens. It depends on the navigation tree in `NAVIGATION.md` section 9, which also says where the three sit.
+
