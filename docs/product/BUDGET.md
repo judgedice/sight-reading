@@ -21,6 +21,11 @@ Agent runs report their own token use, so those figures are exact. The main sess
 | 2026-12-07 | Roadmap (product manager) | 152 | none set |
 | 2026-12-07 | Navigation approach (senior IA) | 125 | none set |
 | 2026-12-07 | First estimates (team lead) | 91 | none set |
+| 2026-12-07 | Code estimate: QA | 89 | 100 |
+| 2026-12-07 | Code estimate: front end | 102 | 100 |
+| 2026-12-07 | Code estimate: audio and logic | about 100 (not yet reported) | 100 |
+
+Day total for 2026-12-07: about 870 in agents, plus the main session's own use (not visible; several hundred at least). The day is at or over the 1,000,000 budget.
 
 ## Run-outs
 

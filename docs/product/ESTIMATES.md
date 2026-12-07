@@ -61,3 +61,43 @@ Add about 35 percent on top of the raw figures:
 - Rulings only the owner can make: R9 amendment and recording limit (decision 2), whether chart drills count with Keep my score (decision 3), the four reharmonization rules (decision 4), and the reharmonize.com network setting (decision 7).
 - Item 10, Phones: an Apple Developer account and a device run, outside this budget.
 - Navigation step 3 and 5 checks: the named tests with the owner (find yesterday's try, start a session in one press) are human judgments.
+
+## Revision from the code (2026-12-07)
+
+Three estimators read the code (front end and navigation, audio and music logic, QA) and replaced the doc-only figures above. Thousands of tokens, before overhead. Items 1 and 2 are left out: item 1 is built and waits on the owner's Mac check, and item 2 is the owner's check.
+
+| Item | Front end | Audio and logic | QA | Total | Confidence |
+|---|---|---|---|---|---|
+| 3. Charts for every instrument | 180-350 | 100-220 | 120-280 | 400-850 | medium |
+| 4. Play the changes | 180-350 | 250-450 | 100-240 | 530-1,040 | low to medium |
+| 5. Reharmonize | 350-650 | 200-380 | 150-350 | 700-1,380 | low |
+| 6. Today's practice | 220-450 | 60-140 | 100-250 | 380-840 | medium |
+| Tuner | 80-180 | 60-130 | 30-80 | 170-390 | medium |
+| Metronome | 90-200 | 100-230 | 40-110 | 230-540 | medium |
+| Search | 220-420 | 0 | 80-190 | 300-610 | low to medium |
+| Nav step 1 (rename to Charts) | 80-170 | 0 | 80-170 | 160-340 | high |
+| Nav step 2 (Home button, breadcrumbs, loop origin) | 250-480 | 0 | 120-280 | 370-760 | low |
+| Nav step 3 (restructure) | 300-600 | 0 | 250-550 | 550-1,150 | low |
+| **All rows** | 1,950-3,850 | 770-1,550 | 1,070-2,500 | **3,790-7,900** | |
+
+Building item 3 with nav step 1, and item 6 with nav step 3, saves about 150 to 300 of QA. With the 35% overhead the whole set is about 5 to 10.5 million tokens, which is 5 to 11 days at the 1,000,000 daily budget.
+
+What the code changed:
+
+- **Cheaper:** nav step 1 (routes and tabs are single arrays, a redirect hook exists), Tuner and Metronome panels (overlay primitives, the Match a note needle, and the click engine exist), and item 3's logic (parsing, degrees, and instrument transposition exist; only spelling degrees as pitches is new).
+- **Dearer:** nav step 2 (the router carries no origin, and about 15 screens navigate to Home by a fixed path) and item 4 (scale tries are tied to a single-tonic scale reference, so chart drills need a new attempt kind, prepare path, and backup format change across about 25 files).
+- **Order:** item 4 depends on nav step 2, because a try started from a chart must return to it.
+- **Unverified:** whether a free-running click and always-on tuner capture work on the native audio engine without Rust changes.
+
+QA cost rules for every build agent: run only the touched folders' tests while building, the full unit suite once at the end of each step, and only the affected end-to-end specs; make renames in one pass and run typecheck and the copy check before any test run; batch the owner's Mac checks into one session per step.
+
+Day plan at 1,000,000 tokens a day, overhead included:
+
+1. Nav step 1 and Tuner.
+2. Metronome, then start item 3.
+3. Finish item 3.
+4. Nav step 2.
+5. Item 4, two days.
+6. Item 5, two days.
+7. Search.
+8. Item 6 with nav step 3, two days.
