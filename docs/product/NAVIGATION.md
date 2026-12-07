@@ -158,7 +158,7 @@ This keeps the breakpoints in `design/tokens.json` and the chrome levels in the 
 ## 8. Owner's answers (2026-12-07)
 
 1. **History** sits inside **Progress**. Agreed.
-2. Sight reading is a section of its own, named **Sight reading**. This replaces **Reading** in sections 3 to 7.
+2. The section is named **Sight reading**, and it holds scales. This replaces **Reading** in sections 3 to 7. Four destinations.
 3. **Home** always goes to Home. A breadcrumb shows where you are once you go into an area, and each part of it is a way back.
 4. A kept reharmonization is a version inside its chart.
 5. **Guitar shapes** sits second behind **Chord tones** for every instrument, guitar included.
@@ -166,7 +166,7 @@ This keeps the breakpoints in `design/tokens.json` and the chrome levels in the 
 
 ## 9. Proposed tree after the owner's answers
 
-This tree replaces the sitemap in section 3. One point is an assumption to confirm: with sight reading a section of its own, **Scales** becomes a section too, which makes five destinations.
+This tree replaces the sitemap in section 3. Four destinations plus the gear: **Home**, **Sight reading**, **Charts**, **Progress**.
 
 ```
 Home                               always one press away, from anywhere
@@ -176,14 +176,12 @@ Home                               always one press away, from anywhere
   Timing status                    opens Calibrate
 
 Sight reading
-  Set up                           difficulty, key, time, tempo, length, Keep my score
-  Find my difficulty
+  Pieces                           difficulty, key, time, tempo, length, Keep my score
+    Find my difficulty
+    -> loop                        Read through > Try > Results
+  Scales                           choose by set and key
+    -> loop                        Read through > Try > Results
   My sheet music (later)           import, list, open
-  -> loop                          Read through > Try > Results
-
-Scales
-  Choose a scale                   by set and key
-  -> loop                          Read through > Try > Results
 
 Charts
   Saved charts                     Add a page · Type the chords
@@ -206,7 +204,7 @@ Settings (gear)                    Sound, Display, Practice, Accessibility, Data
 Home and the breadcrumb:
 
 - The **Home** button sits at the left of the bar on every screen and always opens Home. It never means "back".
-- Beside it, a breadcrumb appears from the second level down, for example **Charts › Autumn Leaves › Reharmonize** or **Progress › History › 4 Dec, F major scale**. Each part is a link to that level. At a section's top level the bar shows only the section name.
+- Beside it, a breadcrumb appears from the second level down, for example **Charts › Autumn Leaves › Reharmonize** **Sight reading › Scales › F major**, or **Progress › History › 4 Dec, F major scale**. Each part is a link to that level. At a section's top level the bar shows only the section name.
 - Inside the loop the breadcrumb starts from where you entered, for example **Charts › Autumn Leaves › Play the changes › Results**, so back returns to the chart and not to a generic place. Entered from Today's practice, it reads **Home › Today's practice › Results**.
 - During the count-in and the try there is no bar and no breadcrumb: only the music, **Stop**, and the switches. The breadcrumb returns on results.
 - On a narrow window or a phone the breadcrumb collapses to the parent only, as **‹ Autumn Leaves**, with **Home** still present in the tab bar.
