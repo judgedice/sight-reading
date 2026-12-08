@@ -1,5 +1,5 @@
 // `#/dev/slice`: the S1 thin vertical slice (01 §15 S1). One fixture excerpt rendered with VexFlow and the SVG overlay,
-// a 1-bar count-in and metronome, live marks from the DSP worker, then the final alignment, the grade and the attempt
+// the two-bar count-in and metronome, live marks from the DSP worker, then the final alignment, the grade and the attempt
 // record round trip through IndexedDB. `?testClock=1` (in the query or after the hash) puts t0 at the first captured
 // frame plus 4 s with RTL 0 (01 §13.4); otherwise a dev field takes a typed RTL.
 //

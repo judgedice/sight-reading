@@ -34,6 +34,7 @@ import {
   liveEventAllowed,
   meterBars,
   referenceSteps,
+  rotationRestartsCountIn,
   statusMessage,
   stopVariant,
   type LiveFilter,
@@ -397,7 +398,8 @@ export function PerformScreen(_props: ScreenProps) {
           onLayout={onLayout}
           onSlotsChange={(slots, total, range) => setBars(total > slots.length ? range : null)}
           onFrozenResize={(r) => {
-            if (r.orientationChanged && svc.session.state === 'count-in') svc.session.restartCountIn?.('rotation');
+            const touchPoints = typeof navigator === 'undefined' ? 0 : (navigator.maxTouchPoints ?? 0);
+            if (rotationRestartsCountIn(r.orientationChanged, svc.session.state, touchPoints)) svc.session.restartCountIn?.('rotation');
           }}
         />
       </div>

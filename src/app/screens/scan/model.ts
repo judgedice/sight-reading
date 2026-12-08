@@ -189,7 +189,7 @@ export function lookRows(p: PreparedExcerpt): LookRow[] {
 export function onStartLine(p: PreparedExcerpt, cfg: Configs, voice: boolean, startingPitch: boolean): string {
   const bars = countInBarsFor(cfg, p.levelServed, p.selection.settings.bpm);
   const withPitch = voice && startingPitch;
-  // Two bars is what difficulties 1 to 3 count in; its sentence is written out ("two bars of clicks").
+  // Two bars is what every try counts in; its sentence is written out ("two bars of clicks").
   if (bars === 2) return copy(withPitch ? 'scan.sounds.whenStart.voice' : 'scan.sounds.whenStart.instrument');
   return copy(withPitch ? 'scan.sounds.onStart.voice' : 'scan.sounds.onStart.instrument', { bars });
 }

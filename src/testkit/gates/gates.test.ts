@@ -11,9 +11,12 @@
  * Thresholds are the spec's. Set GATES_FAST_LOG=1 to print the measurements.
  */
 import { describe, expect, it } from 'vitest';
-import { GOLDEN_CASES } from '../scenarios/index.ts';
+import { GOLDEN_CASES, createScenarioSet, renderScenario, timelineFor, type ScenarioPlan } from '../scenarios/index.ts';
 import { instrumentStats, quantile, segmentsMatch } from './aggregate.ts';
+import { conditionOverrides } from './conditions.ts';
 import { runJob } from './jobs.ts';
+import { measureTake } from './measure.ts';
+import { runTake } from './run-take.ts';
 import { INJECTED_PATTERNS, LAUNCH_TIMBRES, type TakeRecord } from './types.ts';
 
 const log = (s: string): void => {
@@ -37,6 +40,45 @@ describe('gate arithmetic', () => {
     expect(segmentsMatch([], [])).toBe(true);
     expect(segmentsMatch([{ fromIdx: 3, toIdx: 6, offsetBeats: 4 }], [])).toBe(false);
   });
+});
+
+describe('the two-bar count-in does not change what is detected', () => {
+  // The renders of the gates count in one bar (scenarios/generator.ts). The product counts in two. The same take is
+  // measured twice with the music at the same place in the capture: after two bars of count-in clicks, and after one
+  // bar of clicks that follows a bar of silence. Speakers, click bleed, phone microphone, noise (the device condition).
+  const measured = (plan: ScenarioPlan, index: number): TakeRecord => {
+    const r = renderScenario(plan, conditionOverrides('device', Math.floor(index / 9)));
+    return measureTake(r, runTake(r), { job: { kind: 'scenario', index, condition: 'device' }, condition: 'device' });
+  };
+
+  // Clarinet (512 window), cello and piano (1024): three sounds, three excerpts.
+  it.each([1, 5, 7])('scenario %i: two bars of clicks and one bar after a bar of silence give the same record', (index) => {
+    const plan = createScenarioSet().plan(index);
+    const bar = plan.base.beatsPerBar * (60 / plan.base.bpm);
+    const two = { ...plan, timeline: timelineFor(plan.base, { countInBars: 2 }) };
+    const oneLate = { ...plan, timeline: timelineFor(plan.base, { countInBars: 1, leadInSec: 0.5 + bar }) };
+    expect(two.timeline.countInBeats).toBe(2 * plan.base.beatsPerBar);
+    expect(oneLate.timeline.countInBeats).toBe(plan.base.beatsPerBar);
+    expect(two.timeline.t0Sec).toBeCloseTo(oneLate.timeline.t0Sec, 12);
+    const a = measured(two, index);
+    const b = measured(oneLate, index);
+    log(`${a.id}: two bars F1 tp ${a.onset.tp} fp ${a.onset.fp} fn ${a.onset.fn}, agree ${a.verdict.agree}/${a.verdict.n}; one bar late tp ${b.onset.tp} fp ${b.onset.fp} fn ${b.onset.fn}, agree ${b.verdict.agree}/${b.verdict.n}`);
+    expect(a.outputMode).toBe('speakers');
+    expect(a.clickExtras).toBe(0);
+    // The same onsets found, missed and extra, by the same rule; their times agree to 0.05 ms (the click-bleed
+    // subtraction of the four extra clicks moves two or three onsets by a few microseconds).
+    expect({ tp: a.onset.tp, fp: a.onset.fp, fn: a.onset.fn }).toEqual({ tp: b.onset.tp, fp: b.onset.fp, fn: b.onset.fn });
+    expect(a.onset.samples.map((x) => [x.rule, x.floorClass])).toEqual(b.onset.samples.map((x) => [x.rule, x.floorClass]));
+    a.onset.samples.forEach((x, i) => expect(Math.abs(x.errMs - b.onset.samples[i]!.errMs), `onset ${i}`).toBeLessThanOrEqual(0.05));
+    expect(a.verdict).toEqual(b.verdict);
+    expect(a.falseExtras).toBe(b.falseExtras);
+    expect(a.clickExtras).toBe(b.clickExtras);
+    expect(a.rejudged).toBe(b.rejudged);
+    expect(a.judgments).toBe(b.judgments);
+    // Live marks come at the same moments.
+    expect(a.judgmentLatencyMs).toHaveLength(b.judgmentLatencyMs.length);
+    a.judgmentLatencyMs.forEach((x, i) => expect(Math.abs(x - b.judgmentLatencyMs[i]!), `live mark ${i}`).toBeLessThanOrEqual(0.05));
+  }, 120_000);
 });
 
 describe('synthetic gates, fast subset (device condition)', () => {

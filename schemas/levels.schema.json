@@ -208,7 +208,7 @@
         },
         "countInBars": {
           "type": "number",
-          "description": "Count-in length, bars."
+          "description": "Count-in length, bars: 2 at every level (the session's `COUNT_IN_BARS` is what a try uses)."
         },
         "description": {
           "type": "string",
@@ -286,7 +286,7 @@
             "slowBars",
             "slowBelowBpm"
           ],
-          "description": "Count-in bars at any tempo below `slowBelowBpm` (02 §2.3; PLAN R70 makes it 1 everywhere)."
+          "description": "Count-in bars at any tempo below `slowBelowBpm` (02 §2.3): 2, as at every tempo."
         },
         "compound": {
           "type": "object",

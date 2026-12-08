@@ -4,7 +4,7 @@
 // colours off and on: the count-in on its third beat, bar 1 with a right note glowing, the two slips with the heard
 // note drawn (the wrong letter at the pitch sung, the sharp one a little above with its up arrow), the results'
 // "My marks", and the Settings rows (Beat line, Beat line timing, Note colours). Checked on the way: the count-in is
-// one bar and says nothing about singing, the right notes glow live and in review, both slips show the heard note
+// two bars and says nothing about singing, the right notes glow live and in review, both slips show the heard note
 // live at difficulty 1 with the direction, and nothing overflows. Run with -c e2e/tour/playwright.tour.config.ts.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -51,7 +51,7 @@ for (const colours of ['off', 'on'] as const) {
     };
 
     await onboardBaritone(page);
-    // Wired headphones: no count-in recheck (the fake microphone hears no clicks, which would restart the count-in).
+    // Wired headphones: no count-in recheck (the fake microphone hears no clicks, so it could not measure).
     await chooseOutput(page, 'Wired headphones');
     if (colours === 'on') {
       await page.evaluate(() => (location.hash = '#/settings/display'));
@@ -96,10 +96,10 @@ for (const colours of ['off', 'on'] as const) {
     const play = page.getByTestId('screen-practice.play');
     await expect(play).toBeVisible({ timeout: 15_000 });
 
-    // The count-in on its third beat: one bar, a plain count, no word about singing.
+    // The second count-in bar on its third beat: two bars, a plain count in each, no word about singing.
     await waitForBeat(page, -1.85);
     await shot('count-in-beat-3');
-    await expect(play.locator('.sf-count-cell')).toHaveCount(4);
+    await expect(play.locator('.sf-count-cell')).toHaveCount(8);
     await expect(play.locator('.sf-count-cell[data-state="current"]')).toHaveText('3');
     expect(await play.evaluate((e) => (e as HTMLElement).innerText)).not.toMatch(/\bSing\b/);
     await expect(play.locator('.sf-hl-disc, .sf-hl-name, [data-brass]')).toHaveCount(0);

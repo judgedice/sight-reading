@@ -12,8 +12,8 @@
 //    8  time signature                          the row and chip say "Time signature"
 //    9  clock-rate error                        a forced clock-rate error still reaches the count-in; no "wrong speed"
 //   10  tone and played-note marks                   the starting-pitch card and "Marks start at bar 1"; no ghost before bar 1
-//   11  when the count-in ends                  one bar of count-in (PLAN R70, supersedes R65): a plain count, "Come in
-//                                               after N" only before a pickup, no "Sing" or "Play" before bar 1
+//   11  when the count-in ends                  two bars of count-in (supersedes PLAN R70): a plain count, "Come in
+//                                               after N" in the last bar, no "Sing" or "Play" before bar 1
 //   12  "Reading time's up"                     40 s on the read-through in Practice: no such text
 //   13  no coach mark                           no [data-coach]
 //   14  "Before you play" ticks                 "Look before you play", no checkbox
@@ -381,7 +381,7 @@ test('owner review: baritone at difficulty 1, the fifteen points, then a graded 
     await shot('read-through-40s', false);
   });
 
-  // The count-in, with the real clock: starting pitch, then one bar of clicks (PLAN R70). Stopped before the first note.
+  // The count-in, with the real clock: starting pitch, then two bars of clicks. Stopped before the first note.
   await page.getByRole('button', { name: 'Start playing' }).click();
   const play = page.getByTestId('screen-practice.play');
   await expect(play).toBeVisible({ timeout: 15_000 });
@@ -397,13 +397,15 @@ test('owner review: baritone at difficulty 1, the fifteen points, then a graded 
     expect(await liveMarks(page, false), 'ghost or unsure marks on the page before bar 1').toEqual([]);
   });
 
-  await point(11, 'one bar of count-in, a plain count, and nothing says "Sing" before bar 1 (PLAN R70)', async () => {
+  await point(11, 'two bars of count-in, a plain count in each, and nothing says "Sing" before bar 1', async () => {
     const details = seen['detail'] ?? [];
-    // One bar: no "Count-in bar n of 2" any more.
-    expect(details.some((d) => /Count-in bar/.test(d))).toBe(false);
-    expect(await play.locator('.sf-count-cell').count()).toBeLessThanOrEqual(4);
+    // Two bars: the detail says which one ("Count-in bar 1 of 2"), never a third.
+    expect(details.filter((d) => /Count-in bar/.test(d)).every((d) => /Count-in bar [12] of 2/.test(d))).toBe(true);
+    const cells = await play.locator('.sf-count-cell').count();
+    expect(cells).toBeGreaterThan(4);
+    expect(cells).toBeLessThanOrEqual(8);
     const titles = seen['title'] ?? [];
-    // "Count-in: listen to the beat", or "Come in after N" when the piece starts on a pickup.
+    // "Count-in: listen to the beat" in the first bar, "Come in after N" in the last.
     expect(titles.every((t) => /^(Count-in: listen to the beat|Come in after \d)$/.test(t))).toBe(true);
     if ((await seenTexts(page))['title']?.length) expect((await play.locator('.sf-band').allInnerTexts()).join(' ')).not.toMatch(/\b(Sing|Play)\b/);
     // Bar 1 of the music is not a count-in bar: the old "Bar 1" label never appears while counting.

@@ -271,6 +271,29 @@ describe('the beat line runs steadily across barlines (PLAN R70)', () => {
     expect(checked).toBeGreaterThan(2);
   });
 
+  it('a two-bar count-in: the bar number, the beat dots and the moving line start when the count-in ends, not before', () => {
+    // 4/4 (8 clicks), 3/4 (6), 6/8 in dotted beats (4): bar 1 beat 1 at t0, two bars after the first click.
+    for (const bpb of [4, 3, 2]) {
+      const beatSec = 0.75;
+      const n = 2 * bpb;
+      const t = timingOf({ t0: 50, bpm: 60 / beatSec, countInBeats: n })!;
+      const m = { firstNoteBeat: 0, waitBeat: 0, beatsPerBar: bpb, hasPickup: false, endBeat: 4 * bpb };
+      const first = 50 - n * beatSec;
+      // Before the first click: nothing counted, no line.
+      expect(visualAt(t, m, first - 0.01, false)).toMatchObject({ click: 0, music: false, bar: null, beatInBar: null, line: null, go: false });
+      for (let k = 1; k <= n; k++) {
+        // Click k is counted when it is heard, and through the whole of its beat the music has not started: no bar
+        // number, no beat in the bar, and the line waits on the first note.
+        for (const at of [first + (k - 1) * beatSec, first + (k - 0.5) * beatSec, first + k * beatSec - 1e-3]) {
+          expect(visualAt(t, m, at, false)).toMatchObject({ click: k, music: false, bar: null, beatInBar: null, line: 0, go: false });
+        }
+      }
+      // The end of the second count-in bar is bar 1 beat 1.
+      expect(visualAt(t, m, 50, false)).toMatchObject({ click: n, music: true, bar: 1, beatInBar: 1, line: 0, go: true });
+      expect(visualAt(t, m, 50 + 1.5 * beatSec, false)).toMatchObject({ music: true, bar: 1, beatInBar: 2, line: 1.5 });
+    }
+  });
+
   it('the go beat is the first beat of the music, at bar 1 or at a pickup note', () => {
     const t = { t0: 10, beatSec: 1, countInBeats: 4 };
     const facts = { firstNoteBeat: 0, waitBeat: 0, beatsPerBar: 4, hasPickup: false, endBeat: 12 };

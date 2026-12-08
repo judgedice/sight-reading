@@ -4,7 +4,7 @@
  * same functions, which is how "the grade is identical in Node and the browser" is checked.
  *
  * The slice: flute, concert pitch, treble clef, 512 window, the fixture excerpt `jaell-lc6157272-voice-m20-27`
- * (8 bars 4/4, one sharp: E minor, the G major signature), 80 bpm, a 1-bar count-in, Tick clicks.
+ * (8 bars 4/4, one sharp: E minor, the G major signature), 80 bpm, the two-bar count-in, Tick clicks.
  *
  * - The excerpt's own tempo range (108 to 140) misses level 3's (66 to 92), so `prepareExcerpt` would refuse 80 bpm
  *   (P9b known gap). The slice prepares a copy whose tempo range is the level's; nothing else changes.
@@ -53,14 +53,15 @@ export const SLICE = {
   excerptId: 'jaell-lc6157272-voice-m20-27',
   instrumentId: 'flute',
   bpm: 80,
-  countInBars: 1,
+  /** Two bars, as every try (`COUNT_IN_BARS` of the session). */
+  countInBars: 2,
   timbre: 'tick',
   accentDb: 5,
   /**
-   * `?testClock=1`: t0 = first captured frame + this (01 §13.4 says 2.0 s; a 1-bar count-in at 80 bpm is 3 s and
-   * must start at least 0.5 s after capture, so the slice uses 4 s). Test WAVs are rendered with this offset.
+   * `?testClock=1`: t0 = first captured frame + this (01 §13.4 says 2.0 s; the two-bar count-in at 80 bpm is 6 s
+   * and must start at least 0.5 s after capture, so the slice uses 7 s). Test WAVs are rendered with this offset.
    */
-  testClockT0AfterCaptureSec: 4,
+  testClockT0AfterCaptureSec: 7,
   /** Scheduled lead before the first count-in click on a real clock (01 §7.1, at least 0.5 s). */
   leadSec: 0.6,
 } as const;

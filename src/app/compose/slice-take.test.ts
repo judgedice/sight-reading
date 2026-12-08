@@ -14,7 +14,7 @@ const cfg = sliceConfigs();
 const take = sliceTake(cfg);
 
 describe('sliceTake', () => {
-  it('is the S1 excerpt: flute, concert pitch, treble clef, 512 window, 8 bars 4/4, one sharp, 80 bpm, 1-bar count-in', () => {
+  it('is the S1 excerpt: flute, concert pitch, treble clef, 512 window, 8 bars 4/4, one sharp, 80 bpm, two-bar count-in', () => {
     expect(take.doc.id).toBe(SLICE.excerptId);
     expect(take.inst.id).toBe('flute');
     expect(take.inst.detection.windowSamples).toBe(512);
@@ -24,7 +24,7 @@ describe('sliceTake', () => {
     expect(take.prepared.measures.filter((m) => !m.isPickup)).toHaveLength(8);
     expect(take.prepared.meter).toMatchObject({ beats: 4, beatType: 4 });
     expect(take.bpm).toBe(80);
-    expect(take.countInBeats).toBe(4);
+    expect(take.countInBeats).toBe(8);
     expect(take.expected).toHaveLength(take.tolerances.length);
     // R14: one beat after the last note's written end.
     const last = take.expected[take.expected.length - 1]!;

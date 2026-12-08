@@ -24,7 +24,7 @@ export type SessionStatus =
   | { kind: 'no-signal' }
   | { kind: 'lost-place' }
   | { kind: 'come-in-at'; bar: number }
-  | { kind: 'restarting-count-in'; reason: 'first-click-missing' | 'stop-before-first-note' | 'rotation' };
+  | { kind: 'restarting-count-in'; reason: 'stop-before-first-note' | 'rotation' };
 
 export interface SessionView {
   state: SessionState;

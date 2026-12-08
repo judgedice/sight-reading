@@ -3,7 +3,7 @@
 // picks Practice > Scales > five-note scale in C (♩ = 66, 4/4) and starts. A frame loop in the page records, every
 // animation frame from Start to the end of bar 3: the audible clock, the beat line's x, whether anything says "Sing",
 // whether the first note carries a mark, and every DOM change inside the try screen. It then checks:
-//   - the count-in is one bar (four clicks), nothing says "Sing" before bar 1 and it does say it on bar 1's first beat;
+//   - the count-in is two bars (eight clicks), nothing says "Sing" before bar 1 and it does say it on bar 1's first beat;
 //   - no first-note mark (brass disc, name, pulse, brass ink) during the count-in or the try;
 //   - nothing but the beat line changes per beat: the only DOM changes after the downbeat are the line itself, the
 //     band leaving after the go beat and "Bar n of 3" at each barline; and the computed style of every element of the
@@ -238,7 +238,7 @@ async function setTiming(page: Page, ms: number): Promise<void> {
   await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
 }
 
-test('scale try: one bar of count-in, no "Sing" before bar 1, no first-note mark, only the line moves, steadily', async ({ page }, info) => {
+test('scale try: two bars of count-in, no "Sing" before bar 1, no first-note mark, only the line moves, steadily', async ({ page }, info) => {
   test.skip(info.project.name !== 'chromium', 'Chromium, once (practised without listening)');
   test.setTimeout(240_000);
   const errors = watchErrors(page);
@@ -255,8 +255,8 @@ test('scale try: one bar of count-in, no "Sing" before bar 1, no first-note mark
   const beatOf = (a: number): number => (a - r.clock.t0) / beatSec;
   const problems: string[] = [];
 
-  // 1. One bar of count-in, and "Sing" only on bar 1's first beat.
-  expect(r.clock.countInBeats, 'count-in clicks').toBe(4);
+  // 1. Two bars of count-in, and "Sing" only on bar 1's first beat.
+  expect(r.clock.countInBeats, 'count-in clicks').toBe(8);
   const singBefore = r.samples.filter((s) => s.sing && beatOf(s.a) < -0.02);
   if (singBefore.length) problems.push(`"Sing" on screen before bar 1 at beat ${beatOf(singBefore[0]!.a).toFixed(2)}`);
   expect(r.samples.some((s) => s.sing && beatOf(s.a) >= 0 && beatOf(s.a) < 1), '"Sing" on the go beat').toBe(true);

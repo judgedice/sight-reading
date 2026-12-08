@@ -15,6 +15,7 @@ import {
   meterBars,
   pitchSteps,
   referenceSteps,
+  rotationRestartsCountIn,
   statusMessage,
   stopVariant,
 } from './model.ts';
@@ -52,6 +53,14 @@ describe('performance model', () => {
   it('writes "Bar 4 · ♩ = 92" with the compound unit for 6/8', () => {
     expect(barTempoText(4, '4/4', 92)).toBe('Bar 4 · ♩ = 92');
     expect(barTempoText(1, '6/8', 60)).toBe('Bar 1 · ♩. = 60');
+  });
+
+  it('only a rotation of a hand-held device during the count-in restarts it; a desktop window resize never does', () => {
+    expect(rotationRestartsCountIn(true, 'count-in', 5)).toBe(true);
+    expect(rotationRestartsCountIn(true, 'count-in', 0)).toBe(false);
+    expect(rotationRestartsCountIn(false, 'count-in', 5)).toBe(false);
+    expect(rotationRestartsCountIn(true, 'performing', 5)).toBe(false);
+    expect(rotationRestartsCountIn(true, 'scanning', 5)).toBe(false);
   });
 
   it('picks the stop confirm per 04 section 5.10', () => {

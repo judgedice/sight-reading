@@ -45,6 +45,15 @@ export function stopVariant(mode: 'ranked' | 'practice', listening: boolean, fir
   return listening && !firstNoteHeard ? 'ranked-before-note' : 'ranked-after-note';
 }
 
+/**
+ * Whether a frozen-frame resize restarts the count-in (04 section 4.4: a rotation during the count-in). Only a
+ * hand-held device rotates (`touchPoints` is `navigator.maxTouchPoints`); on a desktop window a resize or any layout
+ * change that makes the frame cross from wide to tall is not a rotation and never replays the count-in.
+ */
+export function rotationRestartsCountIn(orientationChanged: boolean, state: SessionState, touchPoints: number): boolean {
+  return orientationChanged && state === 'count-in' && touchPoints > 0;
+}
+
 /** Bars in the strip's input meter (06 section 6.13). */
 export const MIC_BARS = 7;
 
@@ -100,8 +109,9 @@ export function entryCount(p: Pick<PreparedExcerpt, 'measures' | 'pickupTicks' |
 }
 
 /**
- * The count-in line (PLAN R70): "Count-in" for a plain 1 2 3 4. A pickup comes in before the bar ends, so its last
- * count-in bar says when: "Come in after 3". With more than one bar (not shipped since R70), the last bar says it too.
+ * The count-in line: the first of the two count-in bars says "Count-in: listen to the beat"; the last bar says when
+ * to come in ("Come in after 4"; a pickup comes in before the bar ends: "Come in after 3"). A one-bar count-in (not
+ * shipped) says it only for a pickup.
  */
 export function countInTitle(pos: CountInPosition, entry: number, beatsPerBar = entry): string {
   if (pos.last && (entry < beatsPerBar || pos.bars > 1)) return copy('countIn.last', { beats: entry });

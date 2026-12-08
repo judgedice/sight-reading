@@ -8,7 +8,9 @@
  * - a fresh value more than `useFreshAboveMs` from the stored one is used for the take (`usedFresh`), which keeps
  *   the take ranked (R31);
  * - more than `staleAboveMs` marks the calibration stale and the results prompt recalibration;
- * - the first count-in click not found at all restarts the count-in once (01 §7.1);
+ * - every count-in click of both bars is looked for, and whichever are found measure (a missed first click costs
+ *   nothing); with fewer than `recheck.minClicks` found the take keeps the stored latency (`decideRecheck`). The
+ *   count-in is never replayed for it;
  * - only a recheck that could not measure on speakers fails gate `recheck` (R31).
  */
 import type { CaptureBlock } from '../core/platform.ts';
