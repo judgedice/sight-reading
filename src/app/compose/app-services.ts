@@ -6,7 +6,7 @@
 import { createElement, lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import type { AudioBackend, ClockSeconds, KeyValue, PlatformCapabilities, PlatformServices, WorkerLike, MessagePortLike } from '../../core/platform.ts';
 import type { AppSettings, AttemptRecord, AttributionsFile, Calibration, Configs, CorpusManifest, PlayerProfile, PracticeSettings, PreparedExcerpt, Rng, ScalesConfig } from '../../core/types.ts';
-import { MatchNoteService, PracticeSession, type PracticeSessionOptions, type RecordingBytes, type RankedAvailability, type SoundPrefs } from '../../session/index.ts';
+import { InputLeases, MatchNoteService, PracticeSession, type PracticeSessionOptions, type RecordingBytes, type RankedAvailability, type SoundPrefs } from '../../session/index.ts';
 import { KV_METRONOME } from '../../store/keys.ts';
 import { metronomeSoundOf } from '../../core/click-sounds.ts';
 import { countEligible, countUnseenRanked, nextScaleId, prefetchNeighbours, scaleSetFor, scaleSetLevel, scaleSetOf, scaleSetsFor } from '../../corpus/index.ts';
@@ -138,12 +138,22 @@ export interface ComposedApp {
     history: AttemptServices;
     match: MatchServices;
   };
-  /** The Tuner in the app bar (its own pitch-engine instance). */
+  /** The Tuner in the app bar (its own pitch-engine instance, on the app's one set of microphone leases). */
   tuner: TunerServices;
-  /** The Metronome in the app bar (the shared click scheduler, driven from the audio clock). */
+  /** The Metronome in the app bar (the backend's Metronome scheduler, driven from the audio clock). */
   metronome: MetronomeServices;
+  /**
+   * Closes audio for the interruption policy (05 W2), in place of `audio.close()`: the session lets go, and what is
+   * actually closed depends on who still uses audio. `hidden` (the page went away) always closes the microphone;
+   * leaving Practice and the results idle timeout close it only when no other feature holds it. The output stays open
+   * while the Metronome runs.
+   */
+  closeAudio(cause: AudioCloseCause): Promise<void>;
   dispose(): void;
 }
+
+/** Why the interruption policy closes audio: the page went away, or nothing in Practice needs it any more. */
+export type AudioCloseCause = 'hidden' | 'idle';
 
 const PRACTICE_PATHS = /^\/practice\//;
 
@@ -202,9 +212,13 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     return { sound: metronomeSoundOf(p.clickTimbre), accent: p.accentFirstBeat ?? true, a4Hz: p.a4Hz, listening: p.listening };
   };
   const scales = rt.scales ?? null;
+  // One owner for the microphone: the session, Match a note ("Hear you" too), the Tuner and the timing check all take
+  // a lease here, and only this registry closes the microphone.
+  const input = new InputLeases(platform.audio);
   const sessionOptions: PracticeSessionOptions = {
     soundPrefs,
     scales,
+    input,
     appVersion: rt.versions.app,
     coreVersion: rt.versions.core,
     appBuild: rt.versions.build,
@@ -425,11 +439,26 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     download: (n, t) => rt.download(n, t),
     appBuild: rt.versions.build,
   });
+  /**
+   * A timing check holds the microphone and the capture for its whole run: the Tuner is unavailable and the Metronome
+   * stops (its clicks would be measured). The microphone the screen opened earlier is opened again if the Tuner or
+   * Match a note closed it in between; this runs inside the press that starts the check.
+   */
+  const whileCalibrating = async <T>(run: () => Promise<T>): Promise<T> => {
+    const lease = input.acquire('calibration', { capturing: true });
+    try {
+      await input.reopen();
+      return await run();
+    } finally {
+      lease.release();
+      // A failed run writes `cal:lastFailure`; the status reads it again once a run ends.
+      void refreshCalibrations().catch(() => undefined);
+    }
+  };
   const calibration: CalibrationServices = {
     ...calibrationBase,
-    // A failed run writes `cal:lastFailure`; the status reads it again once a run ends.
-    runLoopback: (o) => calibrationBase.runLoopback(o).finally(() => void refreshCalibrations().catch(() => undefined)),
-    runPlayAlong: (o) => calibrationBase.runPlayAlong(o).finally(() => void refreshCalibrations().catch(() => undefined)),
+    runLoopback: (o) => whileCalibrating(() => calibrationBase.runLoopback(o)),
+    runPlayAlong: (o) => whileCalibrating(() => calibrationBase.runPlayAlong(o)),
   };
 
   // ---- shared sound services (05 §9) -------------------------------------------------------------
@@ -505,64 +534,137 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     a4Hz: () => settings.get().practice.a4Hz,
     // Settings › Display › Pitch needle (round 3): display only, read by the pitch mode alone (never a take, T15).
     steadiness: () => settings.get().display.pitchSteadiness,
+    input,
   });
-  // The Tuner listens through an engine of its own, so it never stops Match a note and Match a note never stops it.
+  // The Tuner has a pitch engine of its own on the same leases: it is unavailable while another feature captures, it
+  // gives way at once when one starts, and closing it stops only its own capture (the microphone closes when nobody
+  // else holds it). It plays nothing, so it never stops a sound.
   const tunerEngine = new MatchNoteService({
     audio: platform.audio,
     cfg,
     workerFactory: rt.workerFactory,
     ...(rt.createCaptureChannel ? { createCaptureChannel: rt.createCaptureChannel } : {}),
     a4Hz: () => settings.get().practice.a4Hz,
+    input,
+    user: 'tuner',
+    revocable: true,
   });
-  const tryRunning = (): boolean => ['count-in', 'performing', 'finishing'].includes(session.state);
-  // The Metronome tops up a short window of clicks through the shared scheduler (`playClicks`), in the click sound and
-  // output route the practice settings name. Any `stopSounds` cancels that window, so the engine re-syncs after one.
+  // The page is hidden: the microphone is closed (05 W2), so the Tuner is unavailable until the page is back.
+  let pageHidden = false;
+  const hiddenListeners = new Set<() => void>();
+  unsubs.push(
+    platform.lifecycle.onVisibility((visible) => {
+      if (pageHidden === !visible) return;
+      pageHidden = !visible;
+      for (const l of [...hiddenListeners]) l();
+    }),
+  );
+  const onHiddenChange = (cb: () => void): (() => void) => {
+    hiddenListeners.add(cb);
+    return () => void hiddenListeners.delete(cb);
+  };
+  const calibrating = (): boolean => input.heldBy('calibration');
+  // iPhone and iPad suspend a hidden page's sound; everywhere else it plays on.
+  const runsHidden = rt.capabilities.osFamily !== 'ios' && rt.capabilities.osFamily !== 'ipados';
+  // The Metronome tops up a window of clicks on the backend's Metronome scheduler (`playMetronomeClicks`), in the
+  // click sound and output route the practice settings name. Nothing else cancels that scheduler and its Stop cancels
+  // nothing else. It stops for a try and for a timing check (its clicks would be heard by the microphone), and when
+  // Listen, Hear bars or Hear the tempo start their own clicks.
+  const audioOf = platform.audio;
+  // Listen, Hear bars, Hear the tempo, "what we heard" and a click preview bring clicks of their own.
+  const OWN_CLICKS: readonly (string | null)[] = ['listen', 'bar', 'tempo', 'heard', 'preview'];
+  const ownClicksPlaying = (): boolean => {
+    const playing = session.sounds.getState().playing;
+    return playing !== null && OWN_CLICKS.includes(playing);
+  };
   const metronome = new MetronomeController({
-    now: () => platform.audio.now(),
+    now: () => audioOf.now(),
+    // Output only, as every sound control does: the microphone stays shut. Starting it over a sound that brings
+    // clicks of its own stops that sound: whichever was pressed last plays.
     unlock: () => {
-      // Output only, as every sound control does: the microphone stays shut (as `PracticeSession.unlockForSound`).
-      const a = platform.audio;
-      const canToggle = typeof a.setInputEnabled === 'function';
-      if (canToggle) a.setInputEnabled?.(false);
-      let p: Promise<unknown>;
-      try {
-        p = a.unlock();
-      } catch (e) {
-        p = Promise.reject(e);
-      }
-      if (canToggle) a.setInputEnabled?.(settings.get().practice.listening);
-      return p.then(() => {
-        a.setOutputMode?.(settings.get().practice.outputMode);
+      if (ownClicksPlaying()) session.stopSounds();
+      return session.unlockForSound().then(() => {
+        audioOf.setOutputMode?.(settings.get().practice.outputMode);
       });
     },
-    play: (times, accents) => platform.audio.playClicks(times as ClockSeconds[], metronomeSoundOf(settings.get().practice.clickTimbre), accents),
-    cancel: () => platform.audio.stopSounds(),
-    busy: tryRunning,
-    onBusyChange: (cb) => session.events.on((e) => (e.type === 'state' ? cb() : undefined)),
+    play: (times, accents) => {
+      const sound = metronomeSoundOf(settings.get().practice.clickTimbre);
+      return audioOf.playMetronomeClicks ? audioOf.playMetronomeClicks(times as ClockSeconds[], sound, accents) : audioOf.playClicks(times as ClockSeconds[], sound, accents);
+    },
+    cancel: () => (audioOf.stopMetronomeClicks ? audioOf.stopMetronomeClicks() : audioOf.stopSounds()),
+    busy: () => session.inTake() || calibrating(),
+    busyReason: () => (session.inTake() ? 'try' : 'listening'),
+    onBusyChange: (cb) => {
+      const offState = session.events.on((e) => (e.type === 'state' ? cb() : undefined));
+      const offInput = input.subscribe(cb);
+      return () => {
+        offState();
+        offInput();
+      };
+    },
+    hidden: () => pageHidden,
+    onHiddenChange,
+    runsHidden,
     kv,
     kvKey: KV_METRONOME,
     range: metronomeRange(cfg),
     defaultAccent: () => settings.get().practice.accentFirstBeat ?? true,
     every: (fn, ms) => {
-      const h = setInterval(fn, ms);
-      return () => clearInterval(h);
+      const h = rt.timers.setInterval(fn, ms);
+      return () => rt.timers.clearInterval(h);
     },
   });
   void metronome.load();
+  // The Metronome stops when one of those sounds starts (a count-in bar, another tempo), and does not come back by
+  // itself.
+  let soundPlaying: string | null = session.sounds.getState().playing;
+  unsubs.push(
+    session.sounds.subscribe((v) => {
+      if (v.playing === soundPlaying) return;
+      soundPlaying = v.playing;
+      if (ownClicksPlaying()) metronome.stop();
+    }),
+  );
+  const tunerBusy = (): boolean => pageHidden || input.capturingBesides('tuner');
   const tunerServices: TunerServices = {
-    // Letting go of the microphone calls `stopSounds`, which would drop the metronome's next clicks: re-sync after it.
     service: {
       listenAny: (...a) => tunerEngine.listenAny(...a),
-      stop: () => {
-        tunerEngine.stop();
-        metronome.resync();
-      },
+      stop: () => tunerEngine.stop(),
     },
     instrument: () => cfg.instrumentById[settings.get().practice.instrumentId] ?? Object.values(cfg.instrumentById)[0]!,
     a4Hz: () => settings.get().practice.a4Hz,
-    requestMic,
-    busy: tryRunning,
-    onBusyChange: (cb) => session.events.on((e) => (e.type === 'state' ? cb() : undefined)),
+    // The Tuner takes its lease in the press that opens the microphone, so a close before the microphone has opened
+    // still lets go of it.
+    requestMic: () => {
+      tunerEngine.claim();
+      return requestMic();
+    },
+    busy: tunerBusy,
+    // A try (its read-through when it starts by itself) holds the `try` lease; anything else capturing is listening.
+    busyReason: () => (input.capturing('try') ? 'try' : 'listening'),
+    onBusyChange: (cb) => {
+      const offInput = input.subscribe(cb);
+      const offHidden = onHiddenChange(cb);
+      return () => {
+        offInput();
+        offHidden();
+      };
+    },
+  };
+  /** See `ComposedApp.closeAudio`. */
+  const closeAudio = async (cause: AudioCloseCause): Promise<void> => {
+    // The session lets go first (never during a try: a try is voided by the session itself, and keeps its lease).
+    session.audioClosed();
+    const audio = platform.audio;
+    if (cause === 'hidden') {
+      input.closeNow();
+      // Where a hidden page's sound is suspended the Metronome stops now, cleanly, before the output goes.
+      if (!runsHidden) metronome.stop();
+    } else if (!input.closeIfFree()) return;
+    // The microphone is closed. The output closes too unless the Metronome is still running on it.
+    if (metronome.getSnapshot().running) return;
+    input.noteClosed();
+    await audio.close?.();
   };
   const openMatch = (): void => rt.navigate?.('/match');
 
@@ -989,6 +1091,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     session,
     tuner: tunerServices,
     metronome: { controller: metronome },
+    closeAudio,
     services: { home, onboarding, flow, results, tips, calibration, settings: settingsServices, history, match: matchServices },
     initialPath(current) {
       if (!settings.get().onboardingDone) return current === '/welcome' ? null : '/welcome';

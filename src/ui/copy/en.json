@@ -812,6 +812,7 @@
   "match.title": "Match a note",
   "tools.group": "Practice tools",
   "tools.unavailable": "{tool}: not available during a try",
+  "tools.unavailableListening": "{tool}: not available while the app is listening",
   "tuner.button": "Tuner",
   "tuner.title": "Tuner",
   "tuner.play": "Play a note",

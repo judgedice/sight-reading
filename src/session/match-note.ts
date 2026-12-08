@@ -7,8 +7,11 @@
  * - `listen` opens capture only `MATCH_NOTE.listenAfterSec` (300 ms) after that release, so the app never hears its
  *   own note. The DSP worker runs in pitch mode (`WorkerMessage` 'pitch': the `PitchAnalyzer`, no follower) and posts
  *   frames at about 50 Hz; the worker also drops any frame stamped before that time.
- * - `stop` stops the sound, the capture and the worker, and releases the microphone track (`releaseInput`). The next
- *   `listen` opens the microphone again.
+ * - `stop` stops the engine's own sound, the capture and the worker, and lets go of its microphone lease
+ *   (`InputLeases`): the microphone closes when no other feature holds it. The next `listen` opens it again.
+ *
+ * The microphone and the capture slot are shared (a try, the Tuner and the timing check use them too), so the engine
+ * never calls `releaseInput` itself and never stops a capture that is no longer its own: see `input-leases.ts`.
  *
  * `MatchFrame.t` is milliseconds on the audio clock (`nowMs()`), which the screen also uses for its ticks.
  */
@@ -17,6 +20,7 @@ import type { ClockSeconds, Configs, Instrument, PitchSteadiness } from '../core
 import { midiToFreq } from '../dsp/pitch.ts';
 import { pitchSteadinessFor } from '../dsp/pitch-steadiness.ts';
 import { hasSoundSet, soundSetFor } from '../instruments/sound-sets.ts';
+import { InputLeases, type InputLease, type InputUser } from './input-leases.ts';
 import { LISTEN } from './listen-plan.ts';
 
 /** The needle's filter and in-tune decision, for the screen's model (app/ may not import dsp/). */
@@ -99,6 +103,16 @@ export interface MatchNoteDeps {
    * (Steady for voices, Balanced for instruments). Display only: it reaches the pitch mode's filter and nothing else.
    */
   steadiness?: () => PitchSteadiness | undefined;
+  /** The app's microphone leases. Absent: a registry of its own (this engine is then the microphone's only user). */
+  input?: InputLeases;
+  /** Who this engine is to the other microphone users (default `match`). */
+  user?: InputUser;
+  /**
+   * This engine gives way when another feature claims the capture (the Tuner): its capture stops at once and `onRevoked`
+   * is called. Default false.
+   */
+  revocable?: boolean;
+  onRevoked?: () => void;
 }
 
 /** The global timers (session/ has no DOM lib, as in practice-session.ts). */
@@ -147,12 +161,41 @@ export class MatchNoteService {
   /** Audio-clock time from which capture may open. */
   private listenFrom = -Infinity;
   private listening: Listening | null = null;
-  private inputReleased = false;
+  private readonly input: InputLeases;
+  private readonly user: InputUser;
+  private lease: InputLease | null = null;
+  /** `playTarget` has played since the last `stop`: only then does `stop` cut sounds (the Tuner plays none). */
+  private sounded = false;
   private readonly waits = new Set<{ handle: unknown; done: () => void }>();
 
   constructor(deps: MatchNoteDeps) {
     this.d = deps;
     this.timers = deps.timers ?? globalTimers();
+    this.input = deps.input ?? new InputLeases(deps.audio);
+    this.user = deps.user ?? 'match';
+  }
+
+  /**
+   * Takes the microphone for this engine before it listens (call it from the press that opens the microphone). False
+   * when another feature is capturing: nothing is claimed and `listen` would be refused.
+   */
+  claim(): boolean {
+    if (this.lease?.held) return true;
+    if (this.input.capturingBesides(this.user)) return false;
+    this.lease = this.input.acquire(this.user, {
+      capturing: true,
+      ...(this.d.revocable ? { onRevoke: () => this.revoked() } : {}),
+    });
+    return true;
+  }
+
+  /** Another feature claimed the capture: this engine's capture stops now, before theirs starts. */
+  private revoked(): void {
+    this.gen++;
+    this.lease = null;
+    this.closeCapture();
+    this.endWaits();
+    this.d.onRevoked?.();
   }
 
   /** The audio clock, milliseconds (the clock of `MatchFrame.t`). */
@@ -172,13 +215,12 @@ export class MatchNoteService {
   async playTarget(concertMidi: number, instrumentId: string): Promise<void> {
     const gen = ++this.gen;
     this.closeCapture();
+    this.claim();
     const audio = this.d.audio;
-    // After `stop` released the input and the graph, the sound needs the audio again (as `listen` does).
-    if (this.inputReleased) {
-      await audio.unlock();
-      if (gen !== this.gen) return;
-      this.inputReleased = false;
-    }
+    // After `stop` let the microphone go, the round needs it again (as `listen` does).
+    await this.input.reopen();
+    if (gen !== this.gen) return;
+    this.sounded = true;
     audio.stopSounds();
     const sound: SoundSetId | undefined = hasSoundSet(instrumentId) ? soundSetFor(instrumentId).set : undefined;
     if (sound !== undefined) await audio.prepareSound(sound);
@@ -207,14 +249,12 @@ export class MatchNoteService {
     if (!target) throw new Error('MatchNoteService: listen before playTarget');
     const gen = ++this.gen;
     this.closeCapture();
+    if (!this.claim()) throw new Error('MatchNoteService: another feature is using the microphone');
     await this.waitUntil(this.listenFrom);
     if (gen !== this.gen) return;
     const audio = this.d.audio;
-    if (this.inputReleased) {
-      await audio.unlock();
-      if (gen !== this.gen) return;
-      this.inputReleased = false;
-    }
+    await this.input.reopen();
+    if (gen !== this.gen) return;
     const inst = this.d.cfg.instrumentById[target.instrumentId];
     if (!inst) throw new RangeError(`MatchNoteService: unknown instrument ${target.instrumentId}`);
     const contextRate = audio.audioInfo().contextSampleRate;
@@ -240,8 +280,9 @@ export class MatchNoteService {
         l.worker.postMessage(m, [m.block.lowband.buffer, m.block.hiEnergy.buffer]);
       });
     }
-    // Stopped or superseded while capture was starting.
-    if (this.listening !== l) audio.stopCapture();
+    // Stopped or superseded while capture was starting. Never when another feature has the capture by now: the
+    // capture running is theirs.
+    if (this.listening !== l && !this.input.capturingBesides(this.user)) audio.stopCapture();
   }
 
   /**
@@ -254,21 +295,28 @@ export class MatchNoteService {
     return this.listen(onFrame);
   }
 
-  /** Stops the sound, the capture and the worker, and releases the microphone track. */
+  /**
+   * Stops the engine's sound, its capture and the worker, and lets go of the microphone: it closes when no other
+   * feature holds it (also when this engine had not claimed it yet, so an open still in flight does not outlive a
+   * quick close).
+   */
   stop(): void {
     this.gen++;
     this.closeCapture();
-    this.d.audio.stopSounds();
+    if (this.sounded) this.d.audio.stopSounds();
+    this.sounded = false;
+    this.endWaits();
+    const lease = this.lease ?? this.input.acquire(this.user);
+    this.lease = null;
+    lease.release({ close: true });
+  }
+
+  private endWaits(): void {
     for (const w of [...this.waits]) {
       this.timers.clearTimeout(w.handle);
       w.done();
     }
     this.waits.clear();
-    const release = this.d.audio.releaseInput;
-    if (release) {
-      release.call(this.d.audio);
-      this.inputReleased = true;
-    }
   }
 
   private closeCapture(): void {

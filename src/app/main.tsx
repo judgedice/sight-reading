@@ -185,7 +185,14 @@ export async function boot(root: Root): Promise<void> {
     };
     document.addEventListener('visibilitychange', () => keepAwake.onVisibility(document.visibilityState === 'visible'));
     const interruption = new InterruptionController({
-      audio,
+      // The policy's close goes through the app's wiring, not straight to the backend: the microphone and the output
+      // have other users now (the Tuner, Match a note, the Metronome), and only what nobody uses is closed.
+      audio: {
+        onInterruption: (cb) => audio.onInterruption(cb),
+        onRouteChange: (cb) => audio.onRouteChange(cb),
+        unlock: () => audio.unlock(),
+        close: (cause) => composed.closeAudio(cause === 'left-practice' || cause === 'idle-timeout' ? 'idle' : 'hidden'),
+      },
       timers,
       firstNotePlayed: () => composed.session.view.getState().firstNoteHeard,
       // The session voids the take itself (backend interruptions and page visibility); the controller adds the

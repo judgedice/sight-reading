@@ -146,7 +146,7 @@ export function MetronomeButton({ open, onToggle, buttonRef, windowId }: Metrono
 
 function Inner({ c, open, onToggle, buttonRef, windowId }: MetronomeButtonProps & { c: MetronomeController }) {
   const s = useSnapshot(c);
-  const label = s.busy ? copy('tools.unavailable', { tool: copy('metronome.button') }) : s.running ? copy('metronome.buttonRunning', { bpm: s.bpm }) : copy('metronome.button');
+  const label = s.busy ? copy(s.busyReason === 'listening' ? 'tools.unavailableListening' : 'tools.unavailable', { tool: copy('metronome.button') }) : s.running ? copy('metronome.buttonRunning', { bpm: s.bpm }) : copy('metronome.button');
   return (
     <button
       ref={buttonRef}

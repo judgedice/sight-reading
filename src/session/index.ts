@@ -35,6 +35,8 @@ export {
   type ListenSource,
   type RangeNote,
 } from './listen-plan.ts';
+// One owner for the microphone: every feature that listens takes a lease.
+export { InputLeases, type InputLease, type InputLeaseAudio, type InputUser, type LeaseOptions } from './input-leases.ts';
 // Match the note (round 2): one target note, then pitch frames from the mic.
 export { MATCH_NOTE, MatchNoteService, matchFrameOf, pitchModeConfigFor, type MatchFrame, type MatchNoteDeps, type MatchTimers } from './match-note.ts';
 export {

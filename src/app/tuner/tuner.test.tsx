@@ -61,7 +61,10 @@ describe('tuner model', () => {
   });
 });
 
-function setup(access: MicOutcome = { ok: true }, busy = false) {
+// The panel against a stand-in engine: what it shows and when it starts and stops its engine. What stopping the
+// engine does to the microphone (nothing, while another feature holds it) is checked on the real wiring and the real
+// backends in `compose/audio-ownership.test.ts`.
+function setup(access: MicOutcome = { ok: true }, busy = false, reason?: 'try' | 'listening') {
   let sink: ((f: { t: number; midi: number | null; cents: number | null }) => void) | null = null;
   const events: string[] = [];
   let isBusy = busy;
@@ -82,6 +85,7 @@ function setup(access: MicOutcome = { ok: true }, busy = false) {
       return Promise.resolve(access);
     }),
     busy: () => isBusy,
+    ...(reason ? { busyReason: () => reason } : {}),
     onBusyChange: (cb) => {
       busyCb = cb;
       return () => {
@@ -109,7 +113,7 @@ function setup(access: MicOutcome = { ok: true }, busy = false) {
 }
 
 describe('Tuner button and panel', () => {
-  it('has a label, opens no microphone until clicked, and closes it on close', async () => {
+  it('has a label, asks for no microphone until clicked, and stops its engine on close', async () => {
     const t = setup();
     // An icon with a name and a tooltip, not a text pill.
     expect(t.button()!.textContent).toBe('');
@@ -150,7 +154,7 @@ describe('Tuner button and panel', () => {
     expect(t.events).toContain('stop');
     t.m.unmount();
   });
-  it('closes on Escape and releases the microphone', async () => {
+  it('closes on Escape and stops its engine', async () => {
     const t = setup();
     await t.click();
     await act(async () => {
@@ -173,7 +177,16 @@ describe('Tuner button and panel', () => {
     expect(t.button()!.getAttribute('aria-label')).toBe('Tuner');
     t.m.unmount();
   });
-  it('lets go of the microphone and closes when a try begins while it is open', async () => {
+  it('says why when the app is listening for something else (Match a note, the microphone check, a timing check)', async () => {
+    const t = setup({ ok: true }, true, 'listening');
+    expect(t.button()!.getAttribute('aria-disabled')).toBe('true');
+    expect(t.button()!.getAttribute('aria-label')).toBe('Tuner: not available while the app is listening');
+    expect(t.button()!.getAttribute('title')).toBe('Tuner: not available while the app is listening');
+    await t.click();
+    expect(t.events).toEqual([]);
+    t.m.unmount();
+  });
+  it('closes its panel and stops its engine when another feature starts capturing while it is open', async () => {
     const t = setup();
     await t.click();
     expect(t.events).toEqual(['request', 'listen']);
@@ -187,7 +200,7 @@ describe('Tuner button and panel', () => {
     expect(t.button()!.getAttribute('aria-expanded')).toBe('false');
     t.m.unmount();
   });
-  it('releases the microphone when the bar goes away', async () => {
+  it('stops its engine when the bar goes away', async () => {
     const t = setup();
     await t.click();
     t.m.unmount();

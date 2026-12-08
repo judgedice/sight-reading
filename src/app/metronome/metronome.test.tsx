@@ -6,7 +6,7 @@ import { mount } from '../../ui/primitives/test-render.ts';
 import { App } from '../App.tsx';
 import type { LocationSource } from '../router.tsx';
 import { appConfigs } from '../compose/configs.ts';
-import { LOOKAHEAD_SEC, MetronomeController, START_LEAD_SEC, type MetronomeDeps } from './controller.ts';
+import { HIDDEN_LOOKAHEAD_SEC, LOOKAHEAD_SEC, MetronomeController, REFUSAL_TICKS, STALL_TICKS, START_LEAD_SEC, type MetronomeDeps } from './controller.ts';
 import { addTap, metronomeRange, parsePrefs, tapBpm } from './model.ts';
 
 const RANGE = { min: 40, max: 176 };
@@ -160,16 +160,139 @@ describe('metronome scheduling', () => {
     r.advance(13.4);
     expect(r.played.at(-1)!.t).toBeCloseTo(10.08 + 0.5 * 7, 9);
   });
-  it('re-schedules the next beats after something else cancelled them', async () => {
-    const r = rig();
-    r.c.setBpm(176);
+  it('keeps steady time through a hidden page, whose timers wake about once a second', async () => {
+    let hidden = false;
+    let hiddenCb: (() => void) | null = null;
+    const r = rig({ hidden: () => hidden, onHiddenChange: (cb) => ((hiddenCb = cb), () => undefined) });
+    r.c.setBpm(120);
     await r.start();
-    r.advance(10.3);
+    r.run(11);
+    hidden = true;
+    hiddenCb!();
+    // The long window is filled at once, before the timers slow down.
+    expect(r.played.at(-1)!.t).toBeGreaterThan(11 + HIDDEN_LOOKAHEAD_SEC - 0.5);
+    for (let t = 12; t <= 30; t += 1.1) r.advance(t);
+    hidden = false;
+    hiddenCb!();
+    r.run(32);
+    const ts = r.played.map((p) => p.t);
+    // Every beat from the start to the end is there once, half a second apart: none skipped, none doubled.
+    ts.slice(1).forEach((t, i) => expect(t - (ts[i] as number)).toBeCloseTo(0.5, 9));
+    expect(ts.at(-1)!).toBeGreaterThan(32);
+    r.played.forEach((p, i) => expect(p.accent).toBe(i % 4 === 0));
+    expect(r.c.getSnapshot()).toMatchObject({ running: true, failed: false });
+    expect(r.calls.cancel).toBe(0);
+  });
+  it('a tempo change after a hidden spell is heard on the next beat, not after the long window', async () => {
+    let hidden = true;
+    const r = rig({ hidden: () => hidden, onHiddenChange: () => () => undefined });
+    r.c.setBpm(120);
+    await r.start();
+    r.advance(10.1);
+    hidden = false;
     const n = r.played.length;
-    r.c.resync();
-    expect(r.played.length).toBeGreaterThan(n);
-    const again = r.played.slice(n);
-    expect(again[0]!.t).toBeGreaterThan(10.3);
+    r.c.setBpm(60);
+    // The beats scheduled far ahead at the old tempo are dropped, this engine's clicks only.
+    expect(r.calls.cancel).toBe(1);
+    r.run(12);
+    const after = r.played.slice(n).map((p) => p.t);
+    // The next beat that had not sounded stays where it was; the one after it is a whole second later.
+    expect(after[0]).toBeCloseTo(10.58, 9);
+    expect(after[1]! - after[0]!).toBeCloseTo(1, 9);
+  });
+  it('stops cleanly, not as failed, when the page is hidden where sound does not play in the background', async () => {
+    let hidden = false;
+    let hiddenCb: (() => void) | null = null;
+    const r = rig({ hidden: () => hidden, onHiddenChange: (cb) => ((hiddenCb = cb), () => undefined), runsHidden: false });
+    await r.start();
+    r.run(11);
+    hidden = true;
+    hiddenCb!();
+    expect(r.c.getSnapshot()).toMatchObject({ running: false, failed: false, beat: null });
+    expect(r.calls.cancel).toBe(1);
+    hidden = false;
+    hiddenCb!();
+    expect(r.c.getSnapshot().running).toBe(false);
+  });
+  it('picks the bar up on the new clock when audio was closed and opened again', async () => {
+    const r = rig();
+    r.c.setBpm(120);
+    await r.start();
+    r.run(11.2);
+    const n = r.played.length;
+    const pos = n % 4;
+    // A new audio context: its clock starts near zero.
+    r.advance(0.02);
+    const next = r.played[n]!;
+    expect(next.t).toBeCloseTo(0.02 + START_LEAD_SEC, 9);
+    expect(next.accent).toBe(pos === 0);
+    r.run(2);
+    const ts = r.played.slice(n).map((p) => p.t);
+    ts.slice(1).forEach((t, i) => expect(t - (ts[i] as number)).toBeCloseTo(0.5, 9));
+    expect(r.c.getSnapshot()).toMatchObject({ running: true, failed: false });
+  });
+  it('stops cleanly when the audio clock stands still (the output was suspended)', async () => {
+    const r = rig();
+    await r.start();
+    r.run(11);
+    for (let i = 0; i < STALL_TICKS - 1; i++) r.c.tick();
+    expect(r.c.getSnapshot().running).toBe(true);
+    r.c.tick();
+    expect(r.c.getSnapshot()).toMatchObject({ running: false, failed: false });
+  });
+  it('shows Stopped, not "could not start", when the scheduler keeps refusing after it has been running', async () => {
+    let refuse = false;
+    const r = rig({ play: () => (refuse ? Promise.reject(new Error('call unlock() first')) : Promise.resolve()) });
+    await r.start();
+    r.run(11);
+    refuse = true;
+    for (let i = 0; i < REFUSAL_TICKS + 30 && r.c.getSnapshot().running; i++) {
+      r.run(r.clock() + 0.04);
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+    expect(r.c.getSnapshot()).toMatchObject({ running: false, failed: false });
+  });
+  it('tries the same beats again after a refusal that passes: nothing is lost and nothing sounds twice', async () => {
+    let refuse = false;
+    const accepted: number[] = [];
+    const r = rig({
+      play: (times) => {
+        if (refuse) return Promise.reject(new Error('call unlock() first'));
+        accepted.push(...times);
+        return Promise.resolve();
+      },
+    });
+    r.c.setBpm(120);
+    await r.start();
+    const step = async (to: number): Promise<void> => {
+      while (r.clock() < to) {
+        r.run(Math.min(to, r.clock() + 0.04));
+        await Promise.resolve();
+        await Promise.resolve();
+      }
+    };
+    await step(11);
+    // The audio is being replaced for 200 ms: every top-up in that time is refused.
+    refuse = true;
+    await step(11.2);
+    refuse = false;
+    await step(13);
+    expect(r.c.getSnapshot()).toMatchObject({ running: true, failed: false });
+    accepted.slice(1).forEach((t, i) => expect(t - (accepted[i] as number)).toBeCloseTo(0.5, 9));
+    expect(accepted.at(-1)!).toBeGreaterThan(13);
+  });
+  it('says why it is unavailable: a try, or the app listening for a timing check', async () => {
+    let reason: 'try' | 'listening' = 'try';
+    const r = rig({ busyReason: () => reason });
+    expect(r.c.getSnapshot().busyReason).toBeNull();
+    r.setBusy(true);
+    expect(r.c.getSnapshot()).toMatchObject({ busy: true, busyReason: 'try' });
+    reason = 'listening';
+    r.setBusy(true);
+    expect(r.c.getSnapshot()).toMatchObject({ busy: true, busyReason: 'listening' });
+    r.setBusy(false);
+    expect(r.c.getSnapshot()).toMatchObject({ busy: false, busyReason: null });
   });
   it('stops on a count-in or try, cancels, and does not restart afterwards', async () => {
     const r = rig();
@@ -460,6 +583,20 @@ describe('Metronome button and panel', () => {
     });
     expect(t.q('metronome-status')!.textContent).toContain("couldn't start");
     expect(t.q('metronome-status')!.getAttribute('role')).toBe('status');
+    t.m.unmount();
+  });
+  it('is disabled during a timing check with that reason, and stops the click', async () => {
+    const t = setup({ busyReason: () => 'listening' });
+    await t.click(t.button());
+    await t.click(t.q('metronome-toggle'));
+    expect(t.r.c.getSnapshot().running).toBe(true);
+    await act(async () => t.r.setBusy(true));
+    const b = t.button()!;
+    expect(b.getAttribute('aria-disabled')).toBe('true');
+    expect(b.getAttribute('aria-label')).toBe('Metronome: not available while the app is listening');
+    expect(b.getAttribute('title')).toBe('Metronome: not available while the app is listening');
+    expect(t.r.c.getSnapshot()).toMatchObject({ running: false, failed: false });
+    expect(t.q('metronome-window')).toBeNull();
     t.m.unmount();
   });
   it('stays visible but disabled during a count-in or a try, says why, closes the window and stops the click', async () => {

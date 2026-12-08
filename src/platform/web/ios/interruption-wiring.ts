@@ -20,7 +20,11 @@ import { IDLE_CLOSE_MS, interruptionPolicy, isTakeState, type InterruptionEvent,
 export interface InterruptionAudio {
   onInterruption(cb: (reason: 'interrupted' | 'hidden' | 'track-ended' | 'device-change') => void): () => void;
   onRouteChange(cb: (r: AudioRouteInfo) => void): () => void;
-  close(): Promise<void>;
+  /**
+   * Closes audio. `cause` is the event that asks for it: the app's wiring closes less when other features still use
+   * audio (the Tuner holds the microphone, the Metronome is running); a backend ignores it and closes everything.
+   */
+  close(cause?: InterruptionEvent['type']): Promise<void>;
   unlock(): Promise<AudioRouteInfo>;
 }
 
@@ -148,7 +152,7 @@ export class InterruptionController {
   private closeAudio(cause: InterruptionEvent['type']): void {
     this.gestureRequired = true;
     this.clearIdle();
-    void this.o.audio.close().then(
+    void this.o.audio.close(cause).then(
       () => this.o.sink.onAudioClosed?.(cause),
       () => this.o.sink.onAudioClosed?.(cause),
     );

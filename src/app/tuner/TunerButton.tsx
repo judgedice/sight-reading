@@ -14,8 +14,9 @@ export const useTunerServices = (): TunerServices | null => useContext(Ctx);
 export type TunerPhase = 'starting' | 'denied' | 'problem' | 'listening';
 
 /**
- * Opens the microphone through the shared pitch engine only while `active`, and lets go of it on the way out.
- * `access` is the permission promise made in the click (a gesture), as on Match a note.
+ * Listens through the Tuner's pitch engine only while `active`, and lets go on the way out: the engine stops its own
+ * capture and gives up its microphone lease, so the microphone closes when no other feature holds it (also when it had
+ * not finished opening yet). `access` is the permission promise made in the click (a gesture), as on Match a note.
  */
 export function useTuner(services: TunerServices, active: boolean, access: Promise<MicOutcome> | null): { phase: TunerPhase; problem: Exclude<MicOutcomeProblem, 'denied'> | null; state: TunerState } {
   const [state, dispatch] = useReducer(tunerStep, initialTuner);
@@ -117,7 +118,7 @@ export function TunerPanel({ services, access }: TunerPanelProps) {
   );
 }
 
-/** True while a count-in or a try runs (the session owns the microphone then); follows the session's changes. */
+/** True while another feature is capturing (a try, Match a note, a timing check) or the page is hidden; follows the changes. */
 export function useBusy(services: TunerServices | null): boolean {
   const [busy, setBusy] = useState(() => services?.busy() ?? false);
   useEffect(() => {
@@ -130,8 +131,9 @@ export function useBusy(services: TunerServices | null): boolean {
 }
 
 /**
- * The Tuner's icon button and its popover, always visible. It is disabled, with the reason as its label, while a
- * count-in or a try runs; the microphone is open only while the panel is.
+ * The Tuner's icon button and its popover, always visible. It is disabled, with the reason as its label, while another
+ * feature is capturing: a count-in or a try, a ranked read-through (its try starts by itself), Match a note or the
+ * microphone check listening, a timing check. The Tuner holds the microphone only while the panel is open.
  */
 export function TunerButton() {
   const services = useTunerServices();
@@ -140,12 +142,13 @@ export function TunerButton() {
   const access = useRef<Promise<MicOutcome> | null>(null);
   const panelId = useId();
   const busy = useBusy(services);
-  // A count-in or a try started: let go of the microphone at once.
+  // Another feature started capturing: the engine has already stopped (its lease was revoked); close the panel.
   useEffect(() => {
     if (busy) setOpen(false);
   }, [busy]);
   if (!services) return null;
-  const label = busy ? copy('tools.unavailable', { tool: copy('tuner.button') }) : copy('tuner.button');
+  const reason = services.busyReason?.() === 'listening' ? 'tools.unavailableListening' : 'tools.unavailable';
+  const label = busy ? copy(reason, { tool: copy('tuner.button') }) : copy('tuner.button');
   const toggle = (): void => {
     if (busy) return;
     if (open) {

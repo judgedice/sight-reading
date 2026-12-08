@@ -103,6 +103,7 @@ import {
   type TryTrace,
 } from './diagnostics.ts';
 import { planHeard, scoreZeroOf } from './heard-plan.ts';
+import type { InputLease, InputLeases } from './input-leases.ts';
 import {
   applyAttemptOnDay,
   createProfile,
@@ -205,6 +206,12 @@ export interface PracticeSessionOptions {
   soundPrefs?: () => SoundPrefs;
   /** `config/scales.json`, validated (corpus `loadScales`). Without it `prepareScale` refuses (PLAN ruling 68). */
   scales?: ScalesConfig | null;
+  /**
+   * The app's microphone leases (`input-leases.ts`). With them the session holds the microphone from the gesture that
+   * opens it until the audio is closed between tries, so no other feature closes it under a try that is about to
+   * start, and it claims the capture from a ranked read-through (which starts the try by itself) to the end of the try.
+   */
+  input?: InputLeases;
   /**
    * The developer's log folder (the native shell started with `SR_DIAG_DIR`): every try's diagnostics file is written
    * through this as soon as the try ends, and every listening try keeps its microphone audio whatever the opt-in says.
@@ -457,6 +464,9 @@ export class PracticeSession implements PracticeSessionInstance {
   private route: AudioRouteInfo | null = null;
   /** The unlock `ensureAudio` started and that has not settled yet; null on failure (the session already failed). */
   private pendingUnlock: Promise<AudioRouteInfo | null> | null = null;
+  /** `ensureAudio` opened the microphone for the tries and nothing has closed the audio since. */
+  private micOpened = false;
+  private inputLease: InputLease | null = null;
   /** The settings of the last `prepare`, for `retry` after a failed prepare. */
   private lastSettings: PracticeSettings | null = null;
   /** The last `prepareScale` request, for `retry` (null after an excerpt's `prepare`). */
@@ -697,6 +707,9 @@ export class PracticeSession implements PracticeSessionInstance {
       p = Promise.reject(e);
     }
     void this.platform.keepAwake(true).catch(() => undefined);
+    // The microphone is the session's from this gesture on: nothing else closes it before the try.
+    this.micOpened = listening !== false;
+    this.syncInput();
     const done = p.then(
       (route) => {
         this.route = route;
@@ -704,6 +717,8 @@ export class PracticeSession implements PracticeSessionInstance {
         return route;
       },
       (e: unknown) => {
+        this.micOpened = false;
+        this.syncInput();
         const code = micErrorCode(e);
         throw this.fail(new SessionError(code, e instanceof Error ? e.message : String(e), { cause: e, kind: startKindOf(e, code) }));
       },
@@ -728,6 +743,28 @@ export class PracticeSession implements PracticeSessionInstance {
     if (this.inTake()) return;
     this.route = null;
     this.pendingUnlock = null;
+    this.micOpened = false;
+    this.syncInput();
+  }
+
+  /**
+   * Keeps the session's microphone lease in step with what it needs: held while the microphone it opened is open or
+   * a try is coming or running; capturing from a ranked read-through (its try starts by itself, with no gesture to
+   * open anything) to the end of the try.
+   */
+  private syncInput(): void {
+    const leases = this.opts.input;
+    if (!leases) return;
+    // A ranked read-through only claims the capture while the microphone it will use is open: after the audio was
+    // closed under it the try cannot start by itself anyway, and nothing should keep the microphone for it.
+    const capturing = this.inTake() || (this._state === 'scanning' && this.current?.mode === 'ranked' && this.micOpened);
+    if (!capturing && !this.micOpened) {
+      this.inputLease?.release();
+      this.inputLease = null;
+      return;
+    }
+    if (!this.inputLease?.held) this.inputLease = leases.acquire('try', { capturing });
+    else this.inputLease.setCapturing(capturing);
   }
 
   /**
@@ -803,6 +840,7 @@ export class PracticeSession implements PracticeSessionInstance {
     if (v.mode !== c.mode || v.listenedFirst !== c.listenedFirst || v.practiceReason !== c.practiceReason) {
       this.view.setState({ mode: c.mode, listenedFirst: c.listenedFirst, practiceReason: c.practiceReason });
     }
+    this.syncInput();
   }
 
   /**
@@ -815,6 +853,7 @@ export class PracticeSession implements PracticeSessionInstance {
     c.practiceReason = reason;
     if (reason === 'listened-first') c.listenedFirst = true;
     if (sync) this.syncMode(c);
+    else this.syncInput();
   }
 
   /** The Mode control's predicate for these settings, before audio is open: null when the try can be ranked. */
@@ -889,8 +928,9 @@ export class PracticeSession implements PracticeSessionInstance {
     const plan = c.plan;
     const audio = this.audio;
     // The backend is unlocked only by `ensureAudio` inside a gesture (05 W1, W4); never resume it from here. An unlock
-    // still in flight (Start playing calls ensureAudio first) is waited for.
-    const route = this.route ?? (this.pendingUnlock ? await this.pendingUnlock : null);
+    // still in flight (Start playing calls ensureAudio first) is always waited for, also when an older route is still
+    // held: the microphone may have been closed since and be opening again, and a capture cannot start before it has.
+    const route = this.pendingUnlock ? await this.pendingUnlock : this.route;
     if (!route) throw new SessionError('audio-setup', 'audio is not open (the page was hidden, Practice was left, or it was never opened): ensureAudio() must run in a gesture before the take', { kind: 'audio-start' });
     const gen = ++this.gen;
     const listening = s.listening;
@@ -1168,9 +1208,9 @@ export class PracticeSession implements PracticeSessionInstance {
   /**
    * The first press of any sound control unlocks audio (05 §9.3): call synchronously from the gesture. Output only:
    * with the input off the backend builds the output path without asking for the microphone, then the listening
-   * setting is restored for the next take's `ensureAudio`.
+   * setting is restored for the next take's `ensureAudio`. Public: the app bar's Metronome opens audio the same way.
    */
-  private unlockForSound(): Promise<unknown> {
+  unlockForSound(): Promise<unknown> {
     const audio = this.audio;
     const canToggle = typeof audio.setInputEnabled === 'function';
     if (canToggle) audio.setInputEnabled?.(false);
@@ -1781,7 +1821,8 @@ export class PracticeSession implements PracticeSessionInstance {
     this.teardownTake(t);
   }
 
-  private inTake(): boolean {
+  /** True from the count-in to the end of a try (the microphone and the clicks are the try's). */
+  inTake(): boolean {
     return this._state === 'count-in' || this._state === 'performing' || this._state === 'finishing';
   }
 
@@ -1841,7 +1882,10 @@ export class PracticeSession implements PracticeSessionInstance {
     if (!t || t.ending || (this._state !== 'count-in' && this._state !== 'performing')) return null;
     this.emit({ type: 'void', reason });
     // 05 W4: after an interruption the next take needs a gesture (ensureAudio) again.
-    if (reason === 'interrupted' || reason === 'device-change') this.route = null;
+    if (reason === 'interrupted' || reason === 'device-change') {
+      this.route = null;
+      this.micOpened = false;
+    }
     return this.endTake(t, { reason: 'void', voidReason: reason }, this.audio.now() as number);
   }
 
@@ -2273,6 +2317,8 @@ export class PracticeSession implements PracticeSessionInstance {
     const prev = this._state;
     if (prev === next) return;
     this._state = next;
+    // Before anyone hears of the new state: a feature that gives way (the Tuner) has stopped by then.
+    this.syncInput();
     this.emit({ type: 'state', state: next, prev });
   }
 
@@ -2302,6 +2348,8 @@ export class PracticeSession implements PracticeSessionInstance {
     this.abandonTake();
     this.stopPolling();
     this.player.dispose();
+    this.inputLease?.release();
+    this.inputLease = null;
     this.disposed = true;
     for (const u of this.unsubs.splice(0)) u();
     void this.platform.keepAwake(false).catch(() => undefined);

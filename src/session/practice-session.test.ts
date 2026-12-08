@@ -23,6 +23,7 @@ import { DspWorkerCore } from '../platform/shared/audio/dsp-worker-core.ts';
 import { FakeAudioBackend, type FakeBackendOptions } from '../testkit/fake-backend.ts';
 import { renderPerformance, type SynthNoteSpec } from '../testkit/synth/index.ts';
 import { MemoryKv, makeCalibration, memoryRepos } from '../store/test-data.ts';
+import { InputLeases } from './input-leases.ts';
 import {
   PracticeSession,
   SessionError,
@@ -358,6 +359,65 @@ describe('audio that is not open at Start playing (05 W1, W2)', () => {
     expect(h.session.state).toBe('count-in');
     expect(h.be.log.scheduledTakes).toHaveLength(1);
     expect(h.session.view.getState().error).toBeNull();
+  });
+
+  it('Start playing waits for the microphone to open again even when the session still holds an older route', async () => {
+    const h = await harness({ calibration: playAlong(40) });
+    await h.session.prepare(settings({ mode: 'practice' }));
+    await h.session.ensureAudio();
+    h.session.revealScan();
+    expect(h.session.routeKey).toBe(ROUTE);
+    // The microphone was closed since (another feature let go of it), and nothing told the session.
+    h.be.releaseInput();
+    // Opening it again takes a while, as a real microphone does.
+    let openMic: () => void = () => undefined;
+    const micOpens = new Promise<void>((r) => (openMic = r));
+    const unlock = h.be.unlock.bind(h.be);
+    h.be.unlock = () => micOpens.then(unlock);
+    // Start's press: ensureAudio opens it again and the take starts in the same gesture, before that has settled.
+    void h.session.ensureAudio();
+    const started = h.session.startTake();
+    for (let i = 0; i < 20; i++) await flush();
+    expect(h.be.log.captureStarts).toBe(0);
+    expect(h.session.view.getState().error).toBeNull();
+    openMic();
+    await started;
+    expect(h.session.state).toBe('count-in');
+    expect(h.session.view.getState().error).toBeNull();
+    expect(h.be.log.captureStarts).toBe(1);
+    expect(h.be.inputOpen).toBe(true);
+  });
+
+  it('holds the microphone from the press that opens it until the audio is closed, and claims the capture from a ranked read-through to the end of the try', async () => {
+    // The registry closes and opens nothing in this test: only who holds what is read.
+    const input = new InputLeases({ unlock: () => Promise.reject(new Error('not used')), releaseInput: () => undefined });
+    const h = await harness({ calibration: playAlong(40), options: { input } });
+    const tuner = (): boolean => input.capturingBesides('tuner');
+    await h.session.prepare(settings({ mode: 'ranked' }));
+    expect(h.session.pending!.mode).toBe('ranked');
+    expect(input.heldBy('try')).toBe(false);
+    void h.session.ensureAudio();
+    // Held from the press itself, before the microphone has opened: nothing else may close it now.
+    expect(input.heldBy('try')).toBe(true);
+    expect(tuner()).toBe(false);
+    h.session.revealScan();
+    // A ranked read-through starts its try by itself: the capture is the session's from here.
+    expect(tuner()).toBe(true);
+    // Listening first makes the try practice: it now waits for a press, and the Tuner may be used again.
+    await h.session.listenFirst();
+    h.session.stopSounds();
+    expect(h.session.pending!.mode).toBe('practice');
+    expect(tuner()).toBe(false);
+    expect(input.heldBy('try')).toBe(true);
+    await h.session.startTake();
+    expect(tuner()).toBe(true);
+    await h.session.stop();
+    await driveTo(h, 'results', 10);
+    // Between tries the stream is kept (05 W2): held, not capturing.
+    expect(tuner()).toBe(false);
+    expect(input.heldBy('try')).toBe(true);
+    h.session.audioClosed();
+    expect(input.heldBy('try')).toBe(false);
   });
 
   it('audio closed between takes (page hidden): a take with no gesture fails as audio-setup, not unknown; Try again and a tap recover', async () => {

@@ -6,6 +6,7 @@ import { configs } from '../../fixtures/follow/gen/io.ts';
 import { DspWorkerCore } from '../platform/shared/audio/dsp-worker-core.ts';
 import { FakeAudioBackend, type FakeBackendOptions } from '../testkit/fake-backend.ts';
 import type { PitchSteadiness } from '../core/types.ts';
+import { InputLeases } from './input-leases.ts';
 import { MATCH_NOTE, MatchNoteService, pitchModeConfigFor, type MatchFrame, type MatchTimers } from './match-note.ts';
 
 const cfg = configs();
@@ -83,7 +84,7 @@ class ClockTimers implements MatchTimers {
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 interface Rig {
-  audio: FakeAudioBackend & { releasedInputs: number };
+  audio: FakeAudioBackend;
   timers: ClockTimers;
   workers: InProcessWorker[];
   service: MatchNoteService;
@@ -93,11 +94,8 @@ interface Rig {
 }
 
 function rig(opts: FakeBackendOptions, o: { port?: boolean; steadiness?: () => PitchSteadiness | undefined } = {}): Rig {
-  const audio = new FakeAudioBackend({ sampleRate: RATE, ...opts }) as FakeAudioBackend & { releasedInputs: number; releaseInput(): void };
-  audio.releasedInputs = 0;
-  audio.releaseInput = () => {
-    audio.releasedInputs++;
-  };
+  // The fake refuses a capture after `releaseInput` until the next `unlock`, as the real backends do.
+  const audio = new FakeAudioBackend({ sampleRate: RATE, ...opts });
   const timers = new ClockTimers(audio);
   const workers: InProcessWorker[] = [];
   const channel = o.port
@@ -314,7 +312,7 @@ describe('MatchNoteService: stop', () => {
     expect(r.audio.log.captureStops).toBe(1);
     expect(r.workers[0]!.terminated).toBe(true);
     expect(r.workers[0]!.onmessage).toBeNull();
-    expect(r.audio.releasedInputs).toBe(1);
+    expect(r.audio.log.releaseInputs).toBe(1);
     expect(r.service.isListening).toBe(false);
     await r.runTo((r.audio.now() as number) + 1);
     expect(r.frames.length).toBe(n);
@@ -335,7 +333,7 @@ describe('MatchNoteService: stop', () => {
     await r.runTo(start + 4);
     expect(r.audio.log.captureStarts).toBe(0);
     expect(r.workers).toHaveLength(0);
-    expect(r.audio.releasedInputs).toBe(1);
+    expect(r.audio.log.releaseInputs).toBe(1);
   });
 
   it('after stop, the next listen opens the microphone again', async () => {
@@ -364,5 +362,110 @@ describe('MatchNoteService: stop', () => {
     const after = r.audio.log.calls.slice(from).map((c) => c.method);
     expect(after.filter((m) => m === 'unlock')).toHaveLength(1);
     expect(after.indexOf('unlock')).toBeLessThan(after.indexOf('playNotes'));
+  });
+});
+
+describe('MatchNoteService on shared microphone leases (the Tuner beside Match a note)', () => {
+  /** Two engines on one backend and one registry, as the app builds them: Match a note, and the Tuner (which gives way). */
+  function pair(opts: FakeBackendOptions = { source: tone(hzOf(E3), 0, 20) }) {
+    const audio = new FakeAudioBackend({ sampleRate: RATE, ...opts });
+    const timers = new ClockTimers(audio);
+    const input = new InputLeases(audio);
+    const workers: InProcessWorker[] = [];
+    const workerFactory = (): InProcessWorker => {
+      const w = new InProcessWorker();
+      workers.push(w);
+      return w;
+    };
+    let revoked = 0;
+    const match = new MatchNoteService({ audio, cfg, timers, workerFactory, input });
+    const tuner = new MatchNoteService({ audio, cfg, timers, workerFactory, input, user: 'tuner', revocable: true, onRevoked: () => void revoked++ });
+    const runTo = async (clock: number): Promise<void> => {
+      await settle();
+      while ((audio.now() as number) < clock - 1e-9) {
+        audio.advance(Math.min(0.005, clock - (audio.now() as number)));
+        timers.fireDue();
+        await settle();
+      }
+    };
+    const run = (sec: number): Promise<void> => runTo((audio.now() as number) + sec);
+    return { audio, input, match, tuner, workers, run, revoked: () => revoked };
+  }
+
+  it("the Tuner's stop ends only its own capture: no sound is stopped, and the microphone stays while Match a note holds it", async () => {
+    const p = pair();
+    await p.audio.unlock();
+    void p.match.playTarget(E3, 'cello');
+    await p.run(0.2);
+    expect(p.input.capturingBesides('tuner')).toBe(true);
+    const stops = p.audio.log.stopSounds;
+    p.tuner.stop();
+    expect(p.audio.log.stopSounds).toBe(stops);
+    expect(p.audio.log.releaseInputs).toBe(0);
+    expect(p.audio.inputOpen).toBe(true);
+    const frames: MatchFrame[] = [];
+    void p.match.listen((f) => frames.push(f));
+    await p.run(MATCH_NOTE.durSec + MATCH_NOTE.releaseSec + MATCH_NOTE.listenAfterSec + 0.6);
+    expect(frames.length).toBeGreaterThan(5);
+    // A Tuner panel closing while Match a note hears stops nothing of it.
+    const n = frames.length;
+    p.tuner.stop();
+    await p.run(0.3);
+    expect(frames.length).toBeGreaterThan(n + 5);
+    expect(p.audio.log.captureStops).toBe(0);
+  });
+
+  it('the Tuner is refused while Match a note has the capture, and gets it once the round is over', async () => {
+    const p = pair();
+    await p.audio.unlock();
+    void p.match.playTarget(E3, 'cello');
+    await p.run(0.05);
+    expect(p.tuner.claim()).toBe(false);
+    await expect(p.tuner.listenAny('cello', () => undefined)).rejects.toThrow(/using the microphone/);
+    expect(p.audio.log.captureStarts).toBe(0);
+    p.match.stop();
+    // Nobody held the microphone any more: it closed, and the Tuner opens it again for itself.
+    expect(p.audio.log.releaseInputs).toBe(1);
+    expect(p.input.capturingBesides('tuner')).toBe(false);
+    const frames: MatchFrame[] = [];
+    const listening = p.tuner.listenAny('cello', (f) => frames.push(f));
+    await p.run(0.5);
+    await listening;
+    expect(p.audio.inputOpen).toBe(true);
+    expect(frames.length).toBeGreaterThan(5);
+  });
+
+  it('the Tuner gives way at once when another feature claims the capture, and never stops that capture afterwards', async () => {
+    const p = pair();
+    await p.audio.unlock();
+    const frames: MatchFrame[] = [];
+    await p.tuner.listenAny('cello', (f) => frames.push(f));
+    await p.run(0.3);
+    expect(frames.length).toBeGreaterThan(5);
+    // A try begins: the session claims the capture (as `PracticeSession` does on its count-in), then starts its own.
+    const lease = p.input.acquire('try', { capturing: true });
+    expect(p.revoked()).toBe(1);
+    expect(p.tuner.isListening).toBe(false);
+    expect(p.workers[0]!.terminated).toBe(true);
+    expect(p.audio.log.captureStops).toBe(1);
+    let blocks = 0;
+    await p.audio.startCapture(() => void blocks++);
+    const n = frames.length;
+    // The Tuner's panel closes a moment later.
+    p.tuner.stop();
+    await p.run(0.3);
+    expect(p.audio.log.captureStops).toBe(1);
+    expect(p.audio.log.releaseInputs).toBe(0);
+    expect(blocks).toBeGreaterThan(5);
+    expect(frames.length).toBe(n);
+    lease.release();
+  });
+
+  it('a stop before the engine ever listened still closes a microphone nobody holds (a quick close)', () => {
+    const p = pair();
+    expect(p.tuner.claim()).toBe(true);
+    p.tuner.stop();
+    expect(p.audio.log.releaseInputs).toBe(1);
+    expect(p.input.anyHeld).toBe(false);
   });
 });

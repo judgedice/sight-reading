@@ -37,20 +37,31 @@ test('the Tuner shows the written note for an alto sax and closes on Escape', as
   await expect(button).toBeFocused();
 });
 
-test('the Tuner is an icon with a name and a tooltip, and works from the floating cluster on a screen without the bar', async ({ page }) => {
+test('the Tuner is an icon with a name and a tooltip; while Match a note listens it stays in the floating cluster, unavailable, and says why', async ({ page }) => {
   await seedBaritone(page, { instrumentId: 'sax-alto' });
-  const button = page.getByRole('button', { name: 'Tuner' });
+  const button = page.getByRole('button', { name: 'Tuner', exact: true });
   await expect(button).toBeVisible({ timeout: 15_000 });
   await expect(button).toHaveAttribute('title', 'Tuner');
   await expect(button).toHaveText('');
   await expect(page.locator('.app-bar').getByRole('button', { name: 'Tuner' })).toHaveCount(1);
 
-  // Match a note has no app bar. The icon is still there, and the panel opens from it.
+  // Match a note has no app bar: the icon is in the floating cluster. Its round has the microphone (the note, then
+  // listening), so the Tuner cannot open over it: one feature captures at a time.
   await page.evaluate(() => (location.hash = '#/match'));
   await expect(page.getByTestId('screen-match')).toBeVisible();
   await expect(page.locator('.app-bar')).toHaveCount(0);
-  await expect(button).toBeVisible();
   await expect(page.getByTestId('app-tools')).toHaveClass(/app-tools-float/);
+  const unavailable = page.getByTestId('app-tools').getByRole('button', { name: 'Tuner: not available while the app is listening' });
+  await expect(unavailable).toBeVisible({ timeout: 15_000 });
+  await expect(unavailable).toBeDisabled();
+  await expect(unavailable).toHaveAttribute('title', 'Tuner: not available while the app is listening');
+  await unavailable.click({ force: true });
+  await expect(page.getByTestId('tuner-panel')).toHaveCount(0);
+
+  // Leaving Match a note ends its round and lets go of the microphone: the Tuner is available again, and hears.
+  await page.evaluate(() => (location.hash = '#/'));
+  await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
+  await expect(button).toBeEnabled({ timeout: 15_000 });
   await button.click();
   const panel = page.getByTestId('tuner-panel');
   await expect(panel).toBeVisible();
@@ -85,4 +96,39 @@ test('the microphone is open only while the Tuner is: a second press closes it a
   await expect(page.getByTestId('tuner-panel')).toHaveCount(0);
   await expect(button).toHaveAttribute('aria-expanded', 'false');
   await expect.poll(liveTracks, { timeout: 5_000 }).toBe(0);
+});
+
+test('a quick open and close, before the microphone has opened, leaves no microphone open', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __streams: MediaStream[]; __asked: number };
+    w.__streams = [];
+    w.__asked = 0;
+    const md = navigator.mediaDevices;
+    const real = md.getUserMedia.bind(md);
+    // The stream takes a while to open, as it does behind a permission prompt.
+    md.getUserMedia = async (c) => {
+      w.__asked++;
+      await new Promise((r) => setTimeout(r, 800));
+      const stream = await real(c);
+      w.__streams.push(stream);
+      return stream;
+    };
+  });
+  const state = (): Promise<{ asked: number; opened: number; live: number }> =>
+    page.evaluate(() => {
+      const w = window as unknown as { __streams: MediaStream[]; __asked: number };
+      return { asked: w.__asked, opened: w.__streams.length, live: w.__streams.reduce((n, s) => n + s.getTracks().filter((t) => t.readyState === 'live').length, 0) };
+    });
+  await seedBaritone(page, { instrumentId: 'sax-alto' });
+  const button = page.getByRole('button', { name: 'Tuner', exact: true });
+  await expect(button).toBeVisible({ timeout: 15_000 });
+  await button.click();
+  await expect(page.getByTestId('tuner-panel')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('tuner-panel')).toHaveCount(0);
+  // The stream opens after the panel has gone, and is let go at once.
+  await expect.poll(async () => (await state()).opened, { timeout: 10_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => (await state()).live, { timeout: 5_000 }).toBe(0);
+  await page.waitForTimeout(500);
+  expect((await state()).live).toBe(0);
 });
