@@ -156,3 +156,49 @@ test('a try disables both icons with the reason, closes the window, stops the cl
   await expect(metro).toHaveAttribute('data-running', 'false');
   await expect(tuner).toBeEnabled();
 });
+
+test('the window is small, rests clear of Start playing, is dragged by its title bar, stays inside the screen and is remembered', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await onboard(page, 'decline');
+  await expect(page.getByRole('button', { name: /^Metronome/ })).toBeVisible({ timeout: 15_000 });
+  await setupAndStart(page);
+  await page.getByRole('button', { name: 'Show the music' }).click();
+  await expect(page.getByTestId('screen-practice.scan')).toHaveAttribute('data-state', 'scanning');
+  await page.getByRole('button', { name: /^Metronome/ }).click();
+  const win = page.getByTestId('metronome-window');
+  await expect(win).toBeVisible();
+  const box = (await win.boundingBox())!;
+  expect(box.height).toBeLessThan(240);
+  // Start playing is the main action: the window does not cover it.
+  const start = (await page.getByRole('button', { name: 'Start playing' }).boundingBox())!;
+  const overlaps = !(box.x + box.width <= start.x || start.x + start.width <= box.x || box.y + box.height <= start.y || start.y + start.height <= box.y);
+  expect(overlaps).toBe(false);
+
+  // Drag by the title bar with the mouse; the window follows.
+  const handle = (await page.getByTestId('metronome-handle').boundingBox())!;
+  await page.mouse.move(handle.x + 40, handle.y + 15);
+  await page.mouse.down();
+  await page.mouse.move(handle.x - 300, handle.y - 250, { steps: 6 });
+  await page.mouse.up();
+  const moved = (await win.boundingBox())!;
+  expect(moved.x).toBeLessThan(box.x - 250);
+  expect(moved.y).toBeLessThan(box.y - 200);
+  // Dragged off the screen, it stops at the edge.
+  await page.mouse.move(moved.x + 40, moved.y + 15);
+  await page.mouse.down();
+  await page.mouse.move(5000, 5000, { steps: 4 });
+  await page.mouse.up();
+  const edge = (await win.boundingBox())!;
+  expect(edge.x + edge.width).toBeLessThanOrEqual(1280);
+  expect(edge.y + edge.height).toBeLessThanOrEqual(800);
+  expect(edge.x).toBeGreaterThan(1280 - edge.width - 20);
+
+  // Remembered across a reload.
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Metronome/ })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: /^Metronome/ }).click();
+  const again = (await page.getByTestId('metronome-window').boundingBox())!;
+  expect(Math.abs(again.x - edge.x)).toBeLessThan(2);
+  expect(Math.abs(again.y - edge.y)).toBeLessThan(2);
+});

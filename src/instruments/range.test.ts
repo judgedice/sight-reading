@@ -87,16 +87,16 @@ describe('range model text', () => {
     const m = rangeModel(cfg, inst('clarinet-bb'), 2);
     expect(m.transposition).toEqual({ kind: 'simple', direction: 'lower', interval: 'major2' });
     expect(m.names.full).toEqual(['E3', 'G6']);
-    expect(fmt(m.lines[2]!)).toBe('Sounds a major 2nd lower: concert D3 to F6');
+    expect(fmt(m.lines[2]!)).toBe('Sounds a major 2nd lower. Your full range sounds as concert D3 to F6');
     expect(fmt(m.cardNote!).startsWith('Sounds a major 2nd lower')).toBe(true);
   });
 
   it('names octave and compound transpositions', () => {
-    expect(fmt(rangeModel(cfg, inst('guitar'), 1).lines[2]!)).toBe('Sounds an octave lower: E2 to B4');
+    expect(fmt(rangeModel(cfg, inst('guitar'), 1).lines[2]!)).toBe('Sounds an octave lower. Your full range sounds as E2 to B4');
     expect(transpositionKind(inst('sax-tenor'))).toEqual({ kind: 'compound', direction: 'lower', interval: 'major2', octaves: 1 });
-    expect(fmt(rangeModel(cfg, inst('sax-tenor'), 1).lines[2]!)).toBe('Sounds an octave and a major 2nd lower: concert A♭2 to E5');
-    expect(fmt(rangeModel(cfg, inst('sax-alto'), 1).lines[2]!)).toBe('Sounds a major 6th lower: concert C♯3 to A5');
-    expect(fmt(rangeModel(cfg, inst('horn-f'), 1).lines[2]!)).toBe('Sounds a perfect 5th lower: concert B1 to F5');
+    expect(fmt(rangeModel(cfg, inst('sax-tenor'), 1).lines[2]!)).toBe('Sounds an octave and a major 2nd lower. Your full range sounds as concert A♭2 to E5');
+    expect(fmt(rangeModel(cfg, inst('sax-alto'), 1).lines[2]!)).toBe('Sounds a major 6th lower. Your full range sounds as concert C♯3 to A5');
+    expect(fmt(rangeModel(cfg, inst('horn-f'), 1).lines[2]!)).toBe('Sounds a perfect 5th lower. Your full range sounds as concert B1 to F5');
     expect(transpositionKind(inst('flute'))).toEqual({ kind: 'none' });
     expect(rangeModel(cfg, inst('flute'), 1).lines).toHaveLength(2);
   });

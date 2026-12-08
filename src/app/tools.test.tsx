@@ -99,8 +99,8 @@ describe('Tuner and Metronome icons', () => {
 
   it('sit in a fixed cluster on every screen without the bar, and there is only ever one cluster', () => {
     const t = open('');
-    const noBar = routeTable.filter((r) => r.chrome !== 'full' && !r.redirect && !r.devOnly).map((r) => r.pattern.replace(/:\w+/g, 'x'));
-    expect(noBar).toEqual(expect.arrayContaining(['/practice/scan', '/practice/play', '/practice/results', '/match', '/welcome']));
+    const noBar = routeTable.filter((r) => r.chrome !== 'full' && r.chrome !== 'onboarding' && !r.redirect && !r.devOnly).map((r) => r.pattern.replace(/:\w+/g, 'x'));
+    expect(noBar).toEqual(expect.arrayContaining(['/practice/scan', '/practice/play', '/practice/results', '/match']));
     for (const path of noBar) {
       t.go(path);
       expect(document.querySelectorAll('[data-testid=app-tools]'), path).toHaveLength(1);
@@ -110,6 +110,18 @@ describe('Tuner and Metronome icons', () => {
     }
     t.go('/settings');
     expect(t.tools().closest('.app-bar')).not.toBeNull();
+  });
+
+  it('are not on the welcome screen or the set-up steps, and come back once set-up is done', () => {
+    const t = open('');
+    const onboarding = routeTable.filter((r) => r.chrome === 'onboarding').map((r) => r.pattern);
+    expect(onboarding).toContain('/welcome');
+    for (const path of onboarding) {
+      t.go(path);
+      expect(document.querySelectorAll('[data-testid=app-tools]'), path).toHaveLength(0);
+    }
+    t.go('/');
+    expect(document.querySelectorAll('[data-testid=app-tools]')).toHaveLength(1);
   });
 
   it('are disabled, with the reason as their label, during a count-in or a try, on a screen with or without the bar', async () => {
