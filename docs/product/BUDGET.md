@@ -36,8 +36,11 @@ Day total for 2026-12-07: 885 in agents, plus the main session's own use (not vi
 | 2026-12-08 | QA: experience test in a browser | 213 | not estimated |
 | 2026-12-08 | QA fixes: microphone and audio ownership | 460 | not estimated |
 | 2026-12-08 | QA fixes: interface, chords, copy, recordings | 386 | not estimated |
+| 2026-12-08 | Owner's Mac feedback: Learn, Progress bubble, History in Progress, Metronome close and sounds | 282 | not estimated (owner change) |
+| 2026-12-08 | Owner's Mac feedback: review screen, Slower, save dialog, message dictionary, banner fix | 298 | not estimated (owner change) |
+| 2026-12-08 | Owner's Mac feedback: score pages top to bottom | 208 | not estimated (owner change) |
 
-Day total for 2026-12-08 (one working stretch, afternoon through overnight): at least 2,503 in agents, plus the main session's own use (not visible). Over the 2,000,000 budget by at least 503. The four planned pieces cost 636 against 960 to 2,120 estimated; the overrun is the owner's changes (583), QA (438), and QA fixes (846), none of which had an estimate.
+Day total for 2026-12-08 (one working stretch, afternoon through overnight): at least 3,291 in agents (2,503 overnight, then 788 on the owner's Mac feedback, started at the owner's request with the budget already spent), plus the main session's own use (not visible). Over the 2,000,000 budget by at least 1,291. The four planned pieces cost 636 against 960 to 2,120 estimated; the overrun is the owner's changes (583), QA (438), and QA fixes (846), none of which had an estimate.
 
 ## Run-outs
 
