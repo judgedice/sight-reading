@@ -11,7 +11,7 @@ import { routeTable } from '../../routes.tsx';
 import { ChartScreen } from './ChartScreen.tsx';
 import { ListScreen } from './ListScreen.tsx';
 import { ReaderError, ReadStopped, type PickedPage, type ReaderPort } from './reader.ts';
-import { ChordsServicesContext, type ChordsServices } from './services.ts';
+import { ChordsServicesContext, type ChartInstrument, type ChordsServices } from './services.ts';
 
 let current: Mounted | null = null;
 let n = 0;
@@ -42,12 +42,17 @@ function fakeAudio() {
   };
 }
 
-function setup(reader?: ReaderPort) {
+const GUITAR: ChartInstrument = { id: 'guitar', label: 'Guitar', written: { diatonic: 7, chromatic: 12 }, guitar: true };
+const ALTO: ChartInstrument = { id: 'sax-alto', label: 'Alto saxophone', written: { diatonic: 5, chromatic: 9 }, guitar: false };
+const fixed = (i: ChartInstrument) => ({ get: () => i, subscribe: () => () => undefined });
+
+function setup(reader?: ReaderPort, instrument: ChartInstrument = GUITAR) {
   const audio = fakeAudio();
   const kv = new MemoryKv();
   const charts = createChartStore(kv, memoryPages());
   const svc: ChordsServices = {
     charts,
+    instrument: fixed(instrument),
     loadReader: () => (reader ? Promise.resolve(reader) : Promise.reject(new Error('no reader'))),
     sound: { audio, listening: () => true },
     videos: { kv, online: () => true, pageOrigin: () => 'http://localhost:5173', patterns: [] },
@@ -605,7 +610,7 @@ describe('play a shape', () => {
     const { svc, charts, audio } = setup();
     await seedChart(charts);
     await render(svc, <ChartScreen id="c1" />);
-    click(byText('label', 'Chart'));
+    click(byText('label', 'Guitar shapes'));
     await flush();
     expect(document.querySelectorAll('[data-testid=chart-chord] [data-testid=chord-play]')).toHaveLength(4);
     click(byText('button', 'Play all'));
@@ -637,5 +642,64 @@ describe('play a shape', () => {
     current!.unmount();
     current = null;
     expect(audio.stopSounds).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Chord tones view', () => {
+  const tonesOf = (id: string): string[] => [...document.querySelectorAll(`[data-testid=tones-chord][data-chord-id="${id}"] [data-testid=tone] .ch-tone-name`)].map((e) => e.textContent ?? '');
+
+  it('is the first view and the default for a player who is not on guitar, written for their instrument', async () => {
+    const { svc, charts } = setup(undefined, ALTO);
+    await seedChart(charts, 'C7 Dm7 | Fmaj7');
+    await render(svc, <ChartScreen id="c1" />);
+    expect([...document.querySelectorAll('[role=radiogroup] label')].map((e) => e.textContent).slice(0, 3)).toEqual(['Chord tones', 'Guitar shapes', 'Page']);
+    expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('tones');
+    const first = document.querySelectorAll('[data-testid=tones-chord]')[0]!;
+    expect(first.querySelector('[data-testid=tones-symbol]')!.textContent).toBe('A7');
+    expect(first.querySelector('[data-testid=tones-concert]')!.textContent).toBe('Concert C7');
+    expect(tonesOf(first.getAttribute('data-chord-id')!)).toEqual(['A', 'C♯', 'E', 'G']);
+    const guides = [...first.querySelectorAll('[data-testid=tone][data-guide=true]')].map((e) => e.textContent);
+    expect(guides).toEqual(['C♯Third, guide tone', 'GFlat seventh, guide tone']);
+  });
+
+  it('opens on the existing view for a guitarist, and remembers the last choice', async () => {
+    const guitar = setup();
+    await seedChart(guitar.charts, 'C7');
+    await render(guitar.svc, <ChartScreen id="c1" />);
+    expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('page');
+    click(byText('label', 'Chord tones'));
+    await flush();
+    expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('tones');
+    current!.unmount();
+    current = null;
+    const again: ChordsServices = { ...guitar.svc };
+    await render(again, <ChartScreen id="c1" />);
+    expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('tones');
+  });
+
+  it('shows a chord it cannot read with its symbol and a plain message, and keeps going', async () => {
+    const { svc, charts } = setup(undefined, ALTO);
+    const doc = await seedChart(charts, 'C7 Fmaj7');
+    await charts.save({ ...doc, chords: doc.chords.map((c, i) => (i === 0 ? { ...c, symbol: 'Xyz9' } : c)) });
+    await render(svc, <ChartScreen id="c1" />);
+    expect(q('[data-testid=tones-unreadable]').textContent).toBe("Can't read this chord");
+    expect(document.querySelectorAll('[data-testid=tones-chord]')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-testid=tones-chord]')[0]!.textContent).toContain('Xyz9');
+  });
+
+  it('prints the tones, under their own title, when they are the view', async () => {
+    const { svc, charts } = setup(undefined, ALTO);
+    await seedChart(charts, 'C7');
+    await render(svc, <ChartScreen id="c1" />);
+    const seen: string[] = [];
+    setNativePagePrinter(async () => {
+      seen.push(q('[data-testid=screen-chords-chart]').getAttribute('data-view') ?? '');
+      seen.push(q('.ch-print-title').textContent ?? '');
+    });
+    click(byText('button', 'Print the chart'));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 60));
+    });
+    expect(seen).toEqual(['tones', 'Seed, chord tones for Alto saxophone']);
   });
 });

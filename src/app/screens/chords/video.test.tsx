@@ -21,6 +21,8 @@ import { ChordsServicesContext, type ChordsServices } from './services.ts';
 import { channelText, clipsFor, labelOf, type ShippedPattern, type ShippedVideo } from './videos.ts';
 import { EMBED_ORIGIN } from './youtube.ts';
 
+const GUITAR = { id: 'guitar', label: 'Guitar', written: { diatonic: 7, chromatic: 12 }, guitar: true };
+
 let current: Mounted | null = null;
 let n = 0;
 const source: LocationSource = { getHash: () => '#/charts', subscribe: () => () => undefined, navigate: () => undefined };
@@ -93,6 +95,7 @@ async function setup(o: Opts = {}) {
       ...(o.loadTimeoutMs !== undefined ? { loadTimeoutMs: o.loadTimeoutMs } : {}),
       ...(o.loopbackPlayer ? { loopbackPlayer: o.loopbackPlayer } : {}),
     },
+    instrument: { get: () => GUITAR, subscribe: () => () => undefined },
     newId: () => `id${++n}`,
     now: () => '2026-03-02T00:00:00.000Z',
   };

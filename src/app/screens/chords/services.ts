@@ -1,6 +1,7 @@
 /** What the Guitar chords screens need from the composition root. The screens never reach IndexedDB or the page reader directly. */
 import { createContext, useContext } from 'react';
 import type { KeyValue } from '../../../core/platform.ts';
+import type { Interval } from '../../../core/types.ts';
 import type { ChartStore } from '../../../store/charts.ts';
 import type { ChordsSound } from './chord-player.ts';
 import type { ReaderPort } from './reader.ts';
@@ -26,7 +27,21 @@ export interface ChordVideoServices {
   patterns?: readonly ShippedPattern[];
 }
 
+/** The player's instrument as the chart needs it. */
+export interface ChartInstrument {
+  id: string;
+  label: string;
+  /** Written pitch minus sounding pitch: 0 and 0 for a concert instrument. */
+  written: Interval;
+  guitar: boolean;
+}
+
+/** Concert pitch, not guitar: what the chart assumes when the shell gives no instrument. */
+export const CONCERT_INSTRUMENT: ChartInstrument = { id: 'concert', label: 'concert pitch', written: { diatonic: 0, chromatic: 0 }, guitar: false };
+
 export interface ChordsServices {
+  /** The instrument in the player's settings. Absent: concert pitch. `get` returns the same object until the instrument changes. */
+  instrument?: { get(): ChartInstrument; subscribe(listener: () => void): () => void };
   charts: ChartStore;
   /** Loads the page reader (its own chunk). Called when the player first adds a page. */
   loadReader(): Promise<ReaderPort>;

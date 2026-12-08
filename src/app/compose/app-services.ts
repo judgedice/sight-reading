@@ -41,7 +41,7 @@ import { createInputPicker } from './input-picker.ts';
 import { countTries, reachedBarOne } from './tries.ts';
 import { readBeatLineOffset } from '../../store/settings-read.ts';
 import { createChartStore, memoryPages, type PageBlobs } from '../../store/charts.ts';
-import { chordsScreenOverrides, type ChordsServices } from '../screens/chords/index.ts';
+import { chordsScreenOverrides, type ChartInstrument, type ChordsServices } from '../screens/chords/index.ts';
 import { createValue, derived, fromStore, jsonEqual, type Value } from './values.ts';
 
 /** Backend members beyond the frozen seam (WebAudioBackend has them). */
@@ -870,7 +870,20 @@ export function composeApp(rt: AppRuntime): ComposedApp {
   };
 
   // Guitar chords (PLAN R87): the section and the page reader are lazy chunks; this only builds their services.
+  const chartInstruments = new Map<string, ChartInstrument>();
+  const chartInstrument = (): ChartInstrument => {
+    const id = settings.get().practice.instrumentId;
+    let c = chartInstruments.get(id);
+    if (!c) {
+      const inst = cfg.instrumentById[id];
+      const w = inst?.writtenMinusSounding;
+      c = { id, label: inst?.label ?? id, written: { diatonic: w?.diatonic ?? 0, chromatic: w?.chromatic ?? 0 }, guitar: inst?.family === 'guitar' };
+      chartInstruments.set(id, c);
+    }
+    return c;
+  };
   const chordsServices: ChordsServices = {
+    instrument: { get: chartInstrument, subscribe: (l) => settings.subscribe(l) },
     charts: createChartStore(kv, rt.chartPages ?? memoryPages()),
     loadReader: () => import('../screens/chords/reader.ts').then((m) => m.loadReaderPort()),
     // Playing a shape is output only (the same unlock as the sound controls); the microphone setting is put back after it.

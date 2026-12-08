@@ -1,0 +1,148 @@
+/**
+ * The tones of a chord as note names, written for an instrument. Pure: no DOM, no platform code.
+ *
+ * The chord symbol is read by `parseChordSymbol`, its root and bass are moved by the instrument's written-minus-sounding
+ * interval (the same `tryTransposePitch` the corpus uses), and each tone is spelled from the written root by `degreeNoteName`.
+ * Spelling is then made readable: a name that would need a double accidental, or reads as E sharp, B sharp, C flat or
+ * F flat, is written as the plain neighbour instead (B sharp is C, a double flat is a natural).
+ *
+ * Guide tones are the third and the seventh (the sixth of a sixth chord stands in for the seventh).
+ */
+import type { Interval, Step } from '../core/types.ts';
+import { tryTransposePitch } from '../theory/index.ts';
+import { formatChordSymbol } from './symbol.ts';
+import type { ChordSymbol, Degree, NoteName, SymbolStyle } from './types.ts';
+import { degreeNoteName } from './voicings.ts';
+
+const STEP_PC: Readonly<Record<Step, number>> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const SHARP_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
+const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
+const AWKWARD = new Set(['E#', 'B#', 'Cb', 'Fb']);
+
+/** The degrees that are guide tones. */
+const GUIDE: ReadonlySet<Degree> = new Set<Degree>(['b3', '3', 'b7', '7', 'bb7', '6']);
+
+/** The order tones are listed in: root, third, fifth, seventh, then the extensions upwards. */
+const ORDER: readonly Degree[] = ['R', '2', 'b3', '3', '4', 'b5', '5', '#5', '6', 'bb7', 'b7', '7', 'b9', '9', '#9', '11', '#11', 'b13', '13'];
+
+export interface ChordToneNote {
+  degree: Degree;
+  /** Written note name in plain text: "A", "C#", "Bb". */
+  name: string;
+  guide: boolean;
+}
+
+export interface ChordNotes {
+  /** The chord symbol for the player's instrument (the concert symbol when the instrument does not transpose). */
+  symbol: string;
+  /** The concert symbol, as in the chart. */
+  concertSymbol: string;
+  /** True when the written and concert symbols read differently. */
+  transposed: boolean;
+  tones: readonly ChordToneNote[];
+  /** Written bass note of a slash chord, or null. */
+  bass: string | null;
+}
+
+/** "Bb" to "B♭", "F#" to "F♯", for display. */
+export function prettyNote(name: string): string {
+  return name[0]! + name.slice(1).replace('b', '♭').replace('#', '♯');
+}
+
+/** A note name at most one accidental away from natural, and not E sharp, B sharp, C flat or F flat. */
+function readable(step: Step, alter: number): NoteName {
+  const pc = (((STEP_PC[step] + alter) % 12) + 12) % 12;
+  const plain = alter === 0 || (Math.abs(alter) === 1 && !AWKWARD.has(step + (alter > 0 ? '#' : 'b')));
+  if (plain) return { step, alter: alter as -1 | 0 | 1, pc };
+  const name = alter > 0 ? SHARP_NAMES[pc]! : FLAT_NAMES[pc]!;
+  return { step: name[0] as Step, alter: name.length === 1 ? 0 : name[1] === '#' ? 1 : -1, pc };
+}
+
+function nameOf(n: NoteName): string {
+  return n.step + (n.alter === 0 ? '' : n.alter > 0 ? '#' : 'b');
+}
+
+/** Moves a note name up by the interval, spelled readably. */
+export function transposeNote(n: NoteName, by: Interval): NoteName {
+  if (by.chromatic === 0 && by.diatonic === 0) return n;
+  const p = tryTransposePitch({ step: n.step, alter: n.alter, octave: 4 }, by);
+  if (p) return readable(p.step, p.alter);
+  const flat = FLAT_NAMES[(((n.pc + by.chromatic) % 12) + 12) % 12]!;
+  return readable(flat[0] as Step, flat.length === 1 ? 0 : -1);
+}
+
+/** Splits a spelled name such as "Abb" or "F##" and makes it readable. */
+function readableName(spelled: string): string {
+  const step = spelled[0] as Step;
+  const rest = spelled.slice(1);
+  const alter = rest.length === 0 ? 0 : rest[0] === '#' ? rest.length : -rest.length;
+  return nameOf(readable(step, alter));
+}
+
+/** The degrees named by a chord symbol, in listing order. */
+export function chordDegrees(c: ChordSymbol): readonly Degree[] {
+  const set = new Set<Degree>(['R']);
+  const has = (a: ChordSymbol['alterations'][number]): boolean => c.alterations.includes(a);
+  const ext = c.extension;
+  const adds = c.adds;
+  const sevenths = ext >= 7;
+  const q = c.quality;
+
+  // Third, or the suspended tone that replaces it.
+  if (c.sus === 4) set.add('4');
+  else if (c.sus === 2) set.add('2');
+  else set.add(q === 'minor' || q === 'minor-major' || q === 'half-diminished' || q === 'diminished' ? 'b3' : '3');
+
+  // Fifth.
+  if (c.alt) set.add('b5');
+  else if (q === 'half-diminished' || q === 'diminished') set.add('b5');
+  else if (q === 'augmented') set.add('#5');
+  else if (has('b5') || has('#5')) {
+    if (has('b5')) set.add('b5');
+    if (has('#5')) set.add('#5');
+  } else set.add('5');
+
+  // Sixth or seventh.
+  if (ext === 6) set.add('6');
+  if (q === 'diminished') {
+    if (sevenths) set.add('bb7');
+  } else if (q === 'minor-major' || (q === 'major' && sevenths)) set.add('7');
+  else if (q === 'half-diminished' || c.alt || ((q === 'dominant' || q === 'minor' || q === 'augmented') && sevenths)) set.add('b7');
+
+  // Extensions the symbol names.
+  if (c.alt) {
+    set.add('b9');
+    set.add('#9');
+    set.add('b13');
+  }
+  if (ext >= 9 || adds.includes(9)) set.add('9');
+  if (ext >= 11 || adds.includes(11)) set.add('11');
+  if (ext >= 13 || adds.includes(13)) set.add('13');
+  if (has('b9')) {
+    set.add('b9');
+    set.delete('9');
+  }
+  if (has('#9')) {
+    set.add('#9');
+    if (!has('b9') && ext < 9 && !adds.includes(9)) set.delete('9');
+  }
+  if (has('#11')) {
+    set.add('#11');
+    set.delete('11');
+  }
+  if (has('b13')) {
+    set.add('b13');
+    set.delete('13');
+  }
+  return ORDER.filter((d) => set.has(d));
+}
+
+/** The chord's tones as note names for an instrument whose written pitch is `written` above sounding pitch. */
+export function chordNotes(chord: ChordSymbol, written: Interval, style: SymbolStyle): ChordNotes {
+  const root = transposeNote(chord.root, written);
+  const bass = chord.bass ? transposeNote(chord.bass, written) : null;
+  const symbol = formatChordSymbol({ ...chord, root, bass, symbol: '' }, style);
+  const concertSymbol = formatChordSymbol(chord, style);
+  const tones = chordDegrees(chord).map((degree): ChordToneNote => ({ degree, name: degree === 'R' ? nameOf(root) : readableName(degreeNoteName(root, degree)), guide: GUIDE.has(degree) }));
+  return { symbol, concertSymbol, transposed: symbol !== concertSymbol, tones, bass: bass ? nameOf(bass) : null };
+}
