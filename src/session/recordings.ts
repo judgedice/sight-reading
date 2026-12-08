@@ -110,6 +110,19 @@ export class RecordingStore {
     return wav;
   }
 
+  /** How many recordings are kept now. */
+  async count(): Promise<number> {
+    return (await this.index()).length;
+  }
+
+  /** Deletes every kept recording and its index. A file that will not delete does not stop the rest. */
+  async clear(): Promise<void> {
+    const idx = await this.index();
+    this.last = null;
+    await Promise.all(idx.map((m) => this.bytes.delete(m.attemptId).catch(() => undefined)));
+    await this.kv.delete(KV_REC_INDEX);
+  }
+
   async get(attemptId: string): Promise<StoredRecording | null> {
     if (this.last?.attemptId === attemptId) return this.last;
     const meta = (await this.index()).find((m) => m.attemptId === attemptId);

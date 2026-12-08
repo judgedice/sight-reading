@@ -10,7 +10,7 @@ import { Group, Row, Section } from './Section.tsx';
 import { text } from './text.ts';
 import { useSettingsServices } from './context.ts';
 
-type Pending = { kind: 'import'; raw: string } | { kind: 'delete' } | null;
+type Pending = { kind: 'import'; raw: string } | { kind: 'delete' } | { kind: 'recordings' } | null;
 
 export function DataSection() {
   const s = useSettingsServices();
@@ -20,6 +20,7 @@ export function DataSection() {
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [bytes, setBytes] = useState<number | null | undefined>(undefined);
+  const [recCount, setRecCount] = useState<number | null>(null);
   const [offlineBusy, setOfflineBusy] = useState(false);
   // The device-local opt-in to keep microphone audio in diagnostics (PLAN R64). null until read.
   const [keepSound, setKeepSound] = useState<boolean | null>(null);
@@ -35,6 +36,22 @@ export function DataSection() {
       live = false;
     };
   }, [s]);
+
+  const recs = s.recordings;
+  const loadRecCount = (): void => {
+    recs?.count().then(setRecCount, () => setRecCount(null));
+  };
+  useEffect(() => {
+    if (!recs) return;
+    let live = true;
+    recs.count().then(
+      (n) => live && setRecCount(n),
+      () => live && setRecCount(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [recs]);
 
   useEffect(() => {
     if (!diag) return;
@@ -117,6 +134,17 @@ export function DataSection() {
     }
   };
 
+  const confirmDeleteRecordings = async (): Promise<void> => {
+    closePending();
+    try {
+      await recs?.clear();
+      toast.show({ text: text('settings.data.recordings.deleted') });
+    } catch {
+      setError(text('settings.data.recordings.deleteFailed'));
+    }
+    loadRecCount();
+  };
+
   const downloadMusic = async (): Promise<void> => {
     if (!s.downloadMusic) return;
     setOfflineBusy(true);
@@ -185,6 +213,21 @@ export function DataSection() {
         </Row>
       ) : null}
 
+      {recs && recCount !== null ? (
+        <Row label={text('settings.data.recordings')} hint={text('settings.data.recordings.hint')} inline>
+          <div className="set-actions">
+            <span>{text('settings.data.recordings.count', { n: recCount })}</span>
+            <Button
+              label={text('settings.data.recordings.delete')}
+              variant="danger"
+              icon="trash"
+              disabled={recCount === 0}
+              onClick={() => setPending({ kind: 'recordings' })}
+            />
+          </div>
+        </Row>
+      ) : null}
+
       {s.downloadMusic ? (
         <Row label={text('settings.data.offline')} inline>
           <Button label={copy('action.downloadMusic')} variant="secondary" loading={offlineBusy} onClick={() => void downloadMusic()} />
@@ -213,6 +256,16 @@ export function DataSection() {
                 if (pending?.kind === 'import') void confirmImport(pending.raw);
               }}
             />
+          </div>
+        </Card>
+      </Modal>
+
+      <Modal open={pending?.kind === 'recordings'} title={text('settings.data.recordings.deleteTitle')} onClose={closePending}>
+        <Card>
+          <p>{text('settings.data.recordings.deleteBody')}</p>
+          <div className="set-actions">
+            <Button label={text('action.cancel')} variant="secondary" onClick={closePending} />
+            <Button label={text('settings.data.recordings.delete')} variant="danger" onClick={() => void confirmDeleteRecordings()} />
           </div>
         </Card>
       </Modal>

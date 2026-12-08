@@ -819,6 +819,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
       await Promise.all([refreshToday(), refreshCalibrations()]);
     },
     inputs: micPicker,
+    ...(rt.recordings ? { recordings: { count: async () => (await session.recordingCount()) ?? 0, clear: () => session.clearRecordings() } } : {}),
     ...(rt.storageUsed ? { storageUsed: rt.storageUsed } : {}),
     runPlacement() {
       const s = settings.get();

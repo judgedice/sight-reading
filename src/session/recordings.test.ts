@@ -44,4 +44,28 @@ describe('recordings', () => {
     expect(again).toMatchObject({ attemptId: 'a5', musicAtSec: 5, bpm: 60, sampleRate: 48000 });
     expect(await store.get('a0')).toBeNull();
   });
+
+  it('counts what is kept and clears all of it', async () => {
+    const { kv, bytes, files } = memory();
+    const store = new RecordingStore(kv, bytes);
+    expect(await store.count()).toBe(0);
+    for (let i = 0; i < 3; i++) await store.put({ attemptId: `a${i}`, musicAtSec: i, bpm: 60 }, 48000, Float32Array.from([0.5]));
+    expect(await store.count()).toBe(3);
+    await store.clear();
+    expect(await store.count()).toBe(0);
+    expect(files.size).toBe(0);
+    expect(await store.get('a2')).toBeNull();
+    expect(await new RecordingStore(kv, bytes).get('a1')).toBeNull();
+    await store.clear();
+    expect(await store.count()).toBe(0);
+  });
+
+  it('keeps clearing when one file will not delete', async () => {
+    const { kv, bytes, files } = memory();
+    const store = new RecordingStore(kv, { ...bytes, delete: async (id) => (id === 'a0' ? Promise.reject(new Error('x')) : bytes.delete(id)) });
+    for (let i = 0; i < 3; i++) await store.put({ attemptId: `a${i}`, musicAtSec: i, bpm: 60 }, 48000, Float32Array.from([0.5]));
+    await store.clear();
+    expect(await store.count()).toBe(0);
+    expect([...files.keys()]).toEqual(['a0']);
+  });
 });

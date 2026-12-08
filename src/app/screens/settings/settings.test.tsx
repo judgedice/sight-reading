@@ -281,6 +281,28 @@ describe('SettingsScreen', () => {
     expect(h.reloaded).toHaveLength(1);
   });
 
+  it('shows the kept recordings and deletes them after a confirm', async () => {
+    let n = 7;
+    const clear = vi.fn(async () => {
+      n = 0;
+    });
+    const h = harness({ recordings: { count: async () => n, clear } });
+    await render(h);
+    expect(document.body.textContent).toContain(copy('settings.data.recordings.count', { n: 7 }));
+    click(buttonLabelled(copy('settings.data.recordings.delete')));
+    await flush();
+    expect(clear).not.toHaveBeenCalled();
+    click(buttonLabelled(copy('settings.data.recordings.delete')));
+    await flush();
+    expect(clear).toHaveBeenCalledOnce();
+    expect(document.body.textContent).toContain(copy('settings.data.recordings.count', { n: 0 }));
+  });
+
+  it('has no recordings row when the device keeps none', async () => {
+    await render(harness());
+    expect(document.body.textContent).not.toContain(copy('settings.data.recordings'));
+  });
+
   it('keeps the data when the typed word is wrong', async () => {
     const h = harness();
     await h.repos.profile.put(makeProfile());

@@ -36,6 +36,8 @@ export interface SettingsServices extends SettingsSoundServices, SettingsDiagnos
   inputs?: InputPicker;
   /** Bytes this origin uses, or null when the browser does not say. Omitted: the row is not shown. */
   storageUsed?(): Promise<number | null>;
+  /** The player's kept try recordings (device-local). Omitted: the row is not shown. */
+  recordings?: { count(): Promise<number>; clear(): Promise<void> };
   /** Opens the placement flow (02 section 5.1). Omitted: the action is not shown. */
   runPlacement?(): void;
   /** Caches the corpus for offline use (05). Omitted: the action is not shown. */

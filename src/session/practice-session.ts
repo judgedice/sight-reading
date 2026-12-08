@@ -424,6 +424,16 @@ export class PracticeSession implements PracticeSessionInstance {
   /** Per-try traces (round 2 detection), device-local. */
   private readonly diagnostics: DiagnosticsStore;
   private readonly recordings: RecordingStore | null;
+
+  /** How many recordings of the player's tries are kept, or null when this device does not keep them. */
+  recordingCount(): Promise<number> | null {
+    return this.recordings ? this.recordings.count() : null;
+  }
+
+  /** Deletes every kept recording. Listen after a try then plays the written music. */
+  clearRecordings(): Promise<void> {
+    return this.recordings ? this.recordings.clear() : Promise.resolve();
+  }
   /** The last failure to store a trace (diagnostics only), or null. */
   diagnosticsError: unknown = null;
   /** The "Hear it" store: what is sounding, its caption and bar (05 §8.8, §9.3). */
