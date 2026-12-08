@@ -70,6 +70,6 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .app-bubble-arc {
-    transition: stroke-dasharray 0.4s ease;
+    transition: stroke-dasharray var(--dur-slow) var(--ease-out);
   }
 }
