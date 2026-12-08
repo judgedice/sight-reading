@@ -90,6 +90,7 @@
 }
 
 .dg-small,
+.dg-auto,
 .dg-file,
 .dg-send {
   color: var(--text-muted);

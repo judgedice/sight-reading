@@ -506,8 +506,9 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     exportRecent: async () => await session.exportRecentTries(),
     settings: () => session.diagnosticsSettings(),
     setSettings: (s) => session.setDiagnosticsSettings(s),
-    // The calibration card has no failure line for its diagnostics file; a refused save is dropped, not left unhandled.
-    download: (name, text) => void Promise.resolve(rt.download(name, text)).catch(() => undefined),
+    ...(rt.traceSink ? { autoSaved: true } : {}),
+    // The answer is passed on: the dialog closes only for a save that happened, and says so for a cancelled or failed one.
+    download: (name, text) => Promise.resolve(rt.download(name, text)),
   };
   // "Play my range": which instrument and note sound comes from the session's sound view.
   const pickerState: Readable<PickerSoundState> = fromStore(

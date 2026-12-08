@@ -6,7 +6,7 @@ export { Sheet, SHEET_SWIPE_DISTANCE } from './Sheet.tsx';
 export type { SheetProps } from './Sheet.tsx';
 export { Popover } from './Popover.tsx';
 export type { PopoverProps } from './Popover.tsx';
-export { ToastProvider, useToast, TOAST_DURATION_MS } from './Toast.tsx';
+export { ToastProvider, useToast, useOptionalToast, TOAST_DURATION_MS } from './Toast.tsx';
 export type { ToastApi, ToastSpec, ToastProviderProps } from './Toast.tsx';
 export { openOverlayCount, focusableWithin } from './overlay-stack.ts';
 export { InfoButton, INFO_HOVER_DELAY_MS } from './InfoButton.tsx';
