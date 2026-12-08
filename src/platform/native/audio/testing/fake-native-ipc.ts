@@ -266,6 +266,11 @@ export class FakeNativeIpc implements NativeIpc {
     return this.capture !== null;
   }
 
+  /** True while the engine's input stream is open (the microphone is in use). */
+  get inputIsOpen(): boolean {
+    return this.opened && this.inputOn;
+  }
+
   /** The voices of the current engine session that are still scheduled or sounding. */
   get liveVoices(): RecordedVoice[] {
     return this.live;

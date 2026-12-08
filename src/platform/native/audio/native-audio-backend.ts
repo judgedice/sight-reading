@@ -142,11 +142,14 @@ export class NativeAudioBackend implements AudioBackend {
   private readonly host: NativeVoiceHost;
   private readonly takeCtx: NativeVoiceContext;
   private readonly soundCtx: NativeVoiceContext;
+  /** The standalone Metronome's voices: group `metronome`, which `stopSounds` and `cancelTake` never cancel. */
+  private readonly beatCtx: NativeVoiceContext;
   private readonly sampler: Sampler;
   private readonly listenVoice = new ListenVoiceCache();
   /** Take clicks, and previews, lead-ins and calibration clicks: separate schedulers, so `stopSounds` cannot cancel a take. */
   private metronome!: Metronome;
   private soundMetronome!: Metronome;
+  private beatMetronome!: Metronome;
   /** The Listen voice's own gain (about -12 dBFS peak); click volume is set per click. */
   private readonly listenBus: NativeGain;
 
@@ -158,6 +161,10 @@ export class NativeAudioBackend implements AudioBackend {
   private inputOpen = false;
   private closing = false;
   private unlocking: Promise<AudioRouteInfo> | null = null;
+  /** The `unlock` in flight is opening the microphone (false: output only). */
+  private unlockingInput = false;
+  /** `releaseInput` ran while an `unlock` was still opening the microphone: it is released as soon as it has opened. */
+  private abandonOpen = false;
   /** Bumped at every open and close: events of an older engine session are ignored. */
   private session = 0;
   private takeEndsAt = 0;
@@ -206,6 +213,7 @@ export class NativeAudioBackend implements AudioBackend {
     };
     this.takeCtx = new NativeVoiceContext(this.host, 'take');
     this.soundCtx = new NativeVoiceContext(this.host, 'sounds');
+    this.beatCtx = new NativeVoiceContext(this.host, 'metronome');
     this.buildMetronomes();
     this.listenBus = this.soundCtx.createGain();
     this.listenBus.gain.value = LISTEN_BUS_GAIN;
@@ -222,13 +230,36 @@ export class NativeAudioBackend implements AudioBackend {
     // A microphone change in flight: the route is the new one once it has settled, so a caller never gets the old route
     // for a capture that will run on the new microphone.
     if (this.switching) return this.switching.then(() => this.unlock(), () => this.unlock());
-    if (this.unlocking) return this.unlocking;
+    // Someone wants the microphone again: an open in flight that `releaseInput` abandoned is kept after all.
+    if (this.inputEnabled) this.abandonOpen = false;
+    if (this.unlocking) {
+      // The unlock in flight is output only and this one wants the microphone: open it after that one.
+      if (this.inputEnabled && !this.unlockingInput) {
+        const again = (): Promise<AudioRouteInfo> => this.unlock();
+        return this.unlocking.then(again, again);
+      }
+      return this.unlocking;
+    }
     if (this.opened && (this.inputOpen || !this.inputEnabled)) return Promise.resolve(this.currentRoute());
-    const p = (this.opened ? this.enableInput() : this.openEngine()).finally(() => {
-      this.unlocking = null;
-    });
+    this.unlockingInput = this.inputEnabled;
+    const p = (this.opened ? this.enableInput() : this.openEngine())
+      .then((route) => (this.abandonOpen ? this.dropAbandonedInput() : route))
+      .finally(() => {
+        this.unlocking = null;
+        this.unlockingInput = false;
+      });
     this.unlocking = p;
     return p;
+  }
+
+  /** `releaseInput` ran while this unlock was opening the microphone (the Tuner closed at once): let it go again. */
+  private async dropAbandonedInput(): Promise<AudioRouteInfo> {
+    this.abandonOpen = false;
+    if (this.opened && this.inputOpen) {
+      this.inputOpen = false;
+      await this.serial(() => this.ipc.releaseInput()).catch(() => undefined);
+    }
+    return this.currentRoute();
   }
 
   /** `audio_permission({ request: true })`; a denial rejects with `NotAllowedError` (the session reads `mic-denied`). */
@@ -324,9 +355,11 @@ export class NativeAudioBackend implements AudioBackend {
     const mo = this.opts.clickGain !== undefined ? { clickGain: this.opts.clickGain } : {};
     this.metronome = new Metronome(this.takeCtx, null, mo);
     this.soundMetronome = new Metronome(this.soundCtx, null, mo);
+    this.beatMetronome = new Metronome(this.beatCtx, null, mo);
     // The accent recipe of the new sounds follows the declared output (06 section 9.5): offbeat recipe on speakers.
     this.metronome.setOutputMode(this.outputMode);
     this.soundMetronome.setOutputMode(this.outputMode);
+    this.beatMetronome.setOutputMode(this.outputMode);
   }
 
   private currentRoute(): AudioRouteInfo {
@@ -431,6 +464,7 @@ export class NativeAudioBackend implements AudioBackend {
     this.outputMode = mode;
     this.metronome.setOutputMode(mode);
     this.soundMetronome.setOutputMode(mode);
+    this.beatMetronome.setOutputMode(mode);
     if (!this.info || !this.route) return;
     const before = this.route.routeKey;
     const next = this.currentRoute();
@@ -447,10 +481,12 @@ export class NativeAudioBackend implements AudioBackend {
 
   /**
    * Stops capture and releases the microphone, keeping the output (core/platform `releaseInput`). The next `unlock`
-   * opens the input again (`audio_set_input`, no new engine session).
+   * opens the input again (`audio_set_input`, no new engine session). An `unlock` still opening the microphone
+   * releases it as soon as it has opened.
    */
   releaseInput(): void {
     if (this.cap) this.endCapture();
+    if (this.unlocking && this.unlockingInput) this.abandonOpen = true;
     this.inputOpen = false;
     void this.serial(() => this.ipc.releaseInput()).catch(() => undefined);
   }
@@ -477,8 +513,10 @@ export class NativeAudioBackend implements AudioBackend {
     this.takeEndsAt = 0;
     this.takeCtx.cancelGroupLocal();
     this.soundCtx.cancelGroupLocal();
+    this.beatCtx.cancelGroupLocal();
     this.metronome.cancel();
     this.soundMetronome.cancel();
+    this.beatMetronome.cancel();
     this.host.newGeneration();
     this.clock.reset();
     this.opened = false;
@@ -685,10 +723,26 @@ export class NativeAudioBackend implements AudioBackend {
     await this.soundCtx.flush();
   }
 
-  /** Cancels everything from playNotes, playClicks, playTone and playCalibrationClicks at once; a running take is not touched. */
+  /**
+   * Cancels everything from playNotes, playClicks, playTone and playCalibrationClicks at once; a running take and the
+   * standalone Metronome's clicks are not touched.
+   */
   stopSounds(): void {
     void this.soundCtx.cancelGroup(CUT_FADE_SEC);
     this.soundMetronome.cancel();
+  }
+
+  /** The standalone Metronome's clicks: engine group `metronome`, which only `stopMetronomeClicks` cancels. */
+  async playMetronomeClicks(times: ClockSeconds[], sound: MetronomeSound, accents: boolean[]): Promise<void> {
+    this.requireOpen();
+    this.requireIdle();
+    this.beatMetronome.playClicks(times, sound, accents, CALIBRATION_ACCENT_DB);
+    await this.beatCtx.flush();
+  }
+
+  stopMetronomeClicks(): void {
+    void this.beatCtx.cancelGroup(CUT_FADE_SEC);
+    this.beatMetronome.cancel();
   }
 
   /** Sounds never overlap a take: the microphone would hear them (05 §9.1). */
@@ -718,6 +772,8 @@ export class NativeAudioBackend implements AudioBackend {
       await this.switching.catch(() => undefined);
       this.requireOpen();
     }
+    // The engine outlives the microphone: without one there is nothing to capture (as the web backend refuses).
+    if (!this.inputOpen) throw new Error('NativeAudioBackend: the microphone is not open; call unlock() first');
     if (this.cap) this.endCapture();
     const info = this.info as OpenInfo;
     const feed = new NativeCaptureFeed({

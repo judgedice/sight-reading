@@ -16,7 +16,7 @@
  * - Stopping: `stop(when)` on a queued voice edits the voice (cut time, or cancel before it starts). On a voice the
  *   engine already has, a stop within `MAX_CUT_SEC` is `audio_stop_voices` with that fade (the sampler's note cut);
  *   a later time cannot be expressed after scheduling and is refused.
- * - Groups: a context belongs to one group (`take` or `sounds`); `cancelGroup` is `audio_cancel` for it.
+ * - Groups: a context belongs to one group (`take`, `sounds` or `metronome`); `cancelGroup` is `audio_cancel` for it.
  */
 import type { ClickBuffer, ClickSource } from '../../shared/audio/metronome.ts';
 import type { DecodedBuffer, SamplerGain, SamplerParam, SamplerSource } from '../../shared/audio/sampler.ts';
@@ -399,7 +399,7 @@ export class NativeVoiceHost {
   voicesLate(ids: readonly number[]): void {
     this.stats.late += ids.length;
     if (!this.onLate) return;
-    for (const group of ['take', 'sounds', null] as const) {
+    for (const group of ['take', 'sounds', 'metronome', null] as const) {
       const of = ids.filter((id) => (this.groupOf.get(id) ?? null) === group);
       if (of.length > 0) this.onLate(of, group);
     }

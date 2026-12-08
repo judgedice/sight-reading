@@ -10,7 +10,8 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import type { OutputMode } from '../../../core/platform.ts';
 import { encodeDecodeRequest, encodePutBuffer, parseDecodeReply } from './wire.ts';
 
-export type VoiceGroup = 'take' | 'sounds';
+/** `metronome`: the standalone Metronome's clicks, which only their own cancel removes. */
+export type VoiceGroup = 'take' | 'sounds' | 'metronome';
 
 /** One buffer voice (section 3). `env` holds at most 8 points; a step is two points at the same time. */
 export interface VoiceSpec {

@@ -141,9 +141,9 @@ audio_clock_check(a: { durSec: number }): { error: number | null; consistent: bo
 audio_put_buffer(raw): void            // header: the bytes 'S','R','B','1', u32 bufferId, u32 sampleRate, u32 nFrames, then f32 samples
 audio_decode(raw): raw                 // request: u32 bufferId, then the MP3 file bytes. Reply: u32 sampleRate, u32 nFrames, then f32 samples. Rust keeps the buffer under bufferId
 audio_drop_buffers(a: { ids: number[] }): void
-audio_schedule(a: { group: 'take' | 'sounds'; voices: VoiceSpec[] }): { late: number[] }
+audio_schedule(a: { group: 'take' | 'sounds' | 'metronome'; voices: VoiceSpec[] }): { late: number[] }
 audio_stop_voices(a: { ids: number[]; fadeSec: number }): void
-audio_cancel(a: { group: 'take' | 'sounds'; fadeSec: number }): void
+audio_cancel(a: { group: 'take' | 'sounds' | 'metronome'; fadeSec: number }): void
 audio_capture_start(a: { packets: Channel<ArrayBuffer>; packetFrames: number }): { originFrame: number; engineRate: number; path: 'locked' | 'resampled' }
 audio_capture_stop(): { packets: number; frames: number; droppedFrames: number; maxRingMs: number }
 audio_measure_loopback(a: { clicks: number; timbre: 'tick' }): LoopbackEstimate

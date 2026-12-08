@@ -59,7 +59,7 @@ pub enum OutputMode {
     Bluetooth,
 }
 
-/// `'take' | 'sounds'`.
+/// `'take' | 'sounds' | 'metronome'`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum GroupName {
@@ -67,6 +67,8 @@ pub enum GroupName {
     Take,
     /// Everything else.
     Sounds,
+    /// The standalone Metronome's clicks.
+    Metronome,
 }
 
 impl From<GroupName> for Group {
@@ -74,6 +76,7 @@ impl From<GroupName> for Group {
         match g {
             GroupName::Take => Group::Take,
             GroupName::Sounds => Group::Sounds,
+            GroupName::Metronome => Group::Metronome,
         }
     }
 }

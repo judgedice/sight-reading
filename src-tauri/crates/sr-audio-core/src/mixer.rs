@@ -101,6 +101,9 @@ pub enum Group {
     Take,
     /// Everything else (Listen playback, calibration clicks, tones). Only `cancel(Sounds)` removes them.
     Sounds,
+    /// The standalone Metronome's clicks. Only `cancel(Metronome)` removes them, so stopping another sound never
+    /// drops a beat and stopping the Metronome never cuts another sound.
+    Metronome,
 }
 
 /// A voice as the caller describes it (the `VoiceSpec` of design section 3). Times are engine seconds unless the
@@ -990,6 +993,45 @@ mod tests {
         let mut freed = 0;
         s.drain_dead(|b| { drop(b); freed += 1; Ok(()) });
         assert_eq!((freed, s.dead_len()), (3, 0));
+    }
+
+    /// The standalone Metronome's clicks answer only to their own cancel, and that cancel touches nothing else.
+    #[test]
+    fn the_metronome_group_is_cancelled_only_by_itself() {
+        let rate = 48_000u32;
+        let c = click(rate);
+        let note = tone(330.0, 1.0, rate);
+        let build = |with_sounds: bool, with_beats: bool| {
+            let mut s = Scheduler::new(rate, 64, 16);
+            let mut ev = Vec::new();
+            if with_beats {
+                for k in 0..8 {
+                    let spec = VoiceSpec { gain: 0.5, ..VoiceSpec::new(k, 0, 0.01 + k as f64 * 0.25) };
+                    s.add(voice(&spec, Group::Metronome, &c, rate), &mut ev).unwrap();
+                }
+            }
+            if with_sounds {
+                for k in 0..4 {
+                    let spec = VoiceSpec { gain: 0.3, ..VoiceSpec::new(100 + k, 1, 0.005 + k as f64 * 0.6) };
+                    s.add(voice(&spec, Group::Sounds, &note, rate), &mut ev).unwrap();
+                }
+            }
+            s
+        };
+        let total = 2 * rate as usize;
+        let cut = 30_000usize;
+        // (the cancel, what is left playing: sounds, beats)
+        for (group, sounds_left, beats_left) in [(Group::Sounds, false, true), (Group::Take, true, true), (Group::Metronome, true, false)] {
+            let mut ev = Vec::new();
+            let mut both = build(true, true);
+            let mut out = render_mono(&mut both, cut, &[128], 1, &mut ev);
+            both.cancel_group(group, 0.0, &mut ev);
+            out.extend(render_mono(&mut both, total - cut, &[128], 1, &mut ev));
+            let mut left = build(sounds_left, beats_left);
+            let reference = render_mono(&mut left, total, &[128], 1, &mut Vec::new());
+            let differ = (cut..total).filter(|&n| out[n].to_bits() != reference[n].to_bits()).count();
+            assert_eq!(differ, 0, "cancel {group:?}: every other group plays on untouched");
+        }
     }
 
     #[test]

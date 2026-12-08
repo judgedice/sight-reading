@@ -52,6 +52,7 @@ fn voice_spec_minimal_defaults() {
 fn command_arguments_parse() {
     assert_eq!(parse::<GroupName>("\"take\""), GroupName::Take);
     assert_eq!(parse::<GroupName>("\"sounds\""), GroupName::Sounds);
+    assert_eq!(parse::<GroupName>("\"metronome\""), GroupName::Metronome);
     assert_eq!(parse::<OutputMode>("\"bluetooth\""), OutputMode::Bluetooth);
     assert!(serde_json::from_str::<GroupName>("\"other\"").is_err());
 }

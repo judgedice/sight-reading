@@ -105,7 +105,10 @@ export type FakeBackendMethod =
   | 'playNotes'
   | 'playClicks'
   | 'prepareSound'
-  | 'stopSounds';
+  | 'stopSounds'
+  | 'playMetronomeClicks'
+  | 'stopMetronomeClicks'
+  | 'releaseInput';
 
 interface ScriptedEvent { at: number; fire: () => void }
 
@@ -126,6 +129,10 @@ export class FakeAudioBackend implements AudioBackend {
     soundPrepares: [] as SoundSetId[],
     clickPlays: [] as { times: ClockSeconds[]; sound: MetronomeSound; accents: boolean[] }[],
     stopSounds: 0,
+    /** The standalone Metronome's batches (`playMetronomeClicks`), in order. */
+    metronomePlays: [] as { times: ClockSeconds[]; sound: MetronomeSound; accents: boolean[] }[],
+    stopMetronomeClicks: 0,
+    releaseInputs: 0,
     /** Every call above in order, with the clock at the call. */
     calls: [] as { method: FakeBackendMethod; at: number }[],
     captureStarts: 0,
@@ -270,6 +277,8 @@ export class FakeAudioBackend implements AudioBackend {
     this.log.unlocks++;
     this.call('unlock');
     this.unlocked = true;
+    this.inputOpen = true;
+    this.inputReleased = false;
     this.route = this.routeFor(this.inputId);
     return this.route;
   }
@@ -361,6 +370,7 @@ export class FakeAudioBackend implements AudioBackend {
   }
 
   async startCapture(sink: MessagePortLike | ((m: WorkerMessage) => void)): Promise<void> {
+    if (this.inputReleased) throw new Error('FakeAudioBackend: the microphone was released; call unlock() first');
     this.log.captureStarts++;
     this.call('startCapture');
     this.sink = sink;
@@ -443,6 +453,31 @@ export class FakeAudioBackend implements AudioBackend {
     }
   }
 
+  /** The standalone Metronome's clicks: logged apart, since `stopSounds` never cancels them. */
+  async playMetronomeClicks(times: ClockSeconds[], sound: MetronomeSound, accents: boolean[]): Promise<void> {
+    this.log.metronomePlays.push({ times: [...times], sound, accents: [...accents] });
+    this.call('playMetronomeClicks');
+  }
+
+  stopMetronomeClicks(): void {
+    this.log.stopMetronomeClicks++;
+    this.call('stopMetronomeClicks');
+  }
+
+  /** Lets go of the microphone: capture stops, and `inputOpen` is false until the next `unlock`. */
+  releaseInput(): void {
+    this.log.releaseInputs++;
+    this.call('releaseInput');
+    if (this.capturing) this.stopCapture();
+    this.inputOpen = false;
+    this.inputReleased = true;
+  }
+
+  /** True between an `unlock` and the next `releaseInput` or `close`. */
+  inputOpen = false;
+  /** `releaseInput` ran and no `unlock` has since: a capture cannot start (as on the real backends). */
+  private inputReleased = false;
+
   async measureClockRate(durSec: number): Promise<{ framesPerSec: number; expected: number }> {
     this.advance(durSec);
     return { framesPerSec: this.sampleRate * (1 + (this.opts.clockRateError ?? 0)), expected: this.sampleRate };
@@ -461,6 +496,7 @@ export class FakeAudioBackend implements AudioBackend {
   async close(): Promise<void> {
     this.log.closed = true;
     this.unlocked = false;
+    this.inputOpen = false;
     this.stopCapture();
   }
 

@@ -218,6 +218,8 @@ export class WebAudioBackend implements AudioBackend {
   private metronome: Metronome | null = null;
   /** Previews, lead-ins and calibration clicks: their own scheduler, so `stopSounds` cannot cancel a take. */
   private soundMetronome: Metronome | null = null;
+  /** The standalone Metronome's clicks: a third scheduler, which neither `stopSounds` nor `cancelTake` touches. */
+  private beatMetronome: Metronome | null = null;
   /** The Listen voice's own gain, about -12 dBFS peak, feeding the click bus at unity (click volume is set per click, not on the bus). */
   private listenBus: GainNodeLike | null = null;
   private readonly listenVoice = new ListenVoiceCache();
@@ -228,6 +230,10 @@ export class WebAudioBackend implements AudioBackend {
   private route: AudioRouteInfo | null = null;
   private outputMode: OutputMode;
   private unlocking: Promise<AudioRouteInfo> | null = null;
+  /** `releaseInput` ran while an `unlock` was still opening the microphone: that microphone is let go as soon as it opens. */
+  private abandonOpen = false;
+  /** The `unlock` in flight is opening the microphone (false: output only). */
+  private unlockingInput = false;
   private closing = false;
   private seenRunning = false;
 
@@ -294,7 +300,16 @@ export class WebAudioBackend implements AudioBackend {
   // ---- unlock (W1, W2, W3) ------------------------------------------------------------------------
 
   unlock(): Promise<AudioRouteInfo> {
-    if (this.unlocking) return this.unlocking;
+    // Someone wants the microphone again: an open in flight that `releaseInput` abandoned is kept after all.
+    if (this.inputEnabled) this.abandonOpen = false;
+    if (this.unlocking) {
+      // The unlock in flight is output only (a sound control's) and this one wants the microphone: open it after that one.
+      if (this.inputEnabled && !this.unlockingInput && !this.switching && !this.trackLive()) {
+        const again = (): Promise<AudioRouteInfo> => this.unlock();
+        return this.unlocking.then(again, again);
+      }
+      return this.unlocking;
+    }
     const ctxAlive = this.ctx !== null && this.ctx.state !== 'closed';
     if (ctxAlive && this.node && (this.trackLive() || !this.inputEnabled)) {
       // W2: reuse the session's context and stream; a resume here is still inside the gesture.
@@ -321,8 +336,10 @@ export class WebAudioBackend implements AudioBackend {
     const resumed = ctx.resume();
     resumed.catch(() => undefined);
     // ---- asynchronous part ----
+    this.unlockingInput = this.inputEnabled && !this.trackLive();
     const p = this.completeUnlock(ctx).finally(() => {
       this.unlocking = null;
+      this.unlockingInput = false;
     });
     this.unlocking = p;
     return p;
@@ -331,10 +348,16 @@ export class WebAudioBackend implements AudioBackend {
   private async completeUnlock(ctx: AudioContextLike): Promise<AudioRouteInfo> {
     if (this.inputEnabled && !this.trackLive()) {
       const { stream, track, exactId } = await this.openInput(this.inputId, true);
-      this.openedId = exactId;
-      this.setStream(stream, track);
-      // A new stream needs a new source node.
-      this.teardownGraph();
+      if (this.abandonOpen) {
+        // `releaseInput` ran while the microphone was opening (the Tuner closed at once): nobody is waiting for it.
+        this.abandonOpen = false;
+        for (const t of stream.getAudioTracks()) t.stop();
+      } else {
+        this.openedId = exactId;
+        this.setStream(stream, track);
+        // A new stream needs a new source node. The output side (buses, schedulers, sounds) is not touched.
+        this.detachInput();
+      }
     }
     this.installGlobalListeners();
     const settings = this.track?.getSettings() ?? {};
@@ -346,6 +369,8 @@ export class WebAudioBackend implements AudioBackend {
       await this.recreateContext(this.trackSampleRate);
     } else if (!this.node) {
       await this.buildGraph(ctx);
+    } else if (!this.srcNode && this.stream && ctx === this.ctx) {
+      this.attachInput(ctx);
     }
     this.route = this.computeRoute();
     return this.route;
@@ -420,7 +445,7 @@ export class WebAudioBackend implements AudioBackend {
     old?.stop();
     for (const t of this.stream?.getAudioTracks() ?? []) if (t !== old) t.stop();
     this.stream = null;
-    this.teardownGraph();
+    this.detachInput();
     this.inputId = id;
     this.inputFellBack = false;
     this.openedId = next.exactId;
@@ -471,22 +496,25 @@ export class WebAudioBackend implements AudioBackend {
     old.stop();
     for (const t of this.stream?.getAudioTracks() ?? []) if (t !== old) t.stop();
     this.stream = null;
-    this.teardownGraph();
+    this.detachInput();
     return this.completeUnlock(ctx);
   }
 
   /**
-   * Stops capture and the microphone tracks and tears down the capture graph, keeping the context (core/platform
-   * `releaseInput`). The next `unlock` opens the microphone again and rebuilds the graph. A no-op without a track.
+   * Stops capture and the microphone tracks and disconnects the microphone from the capture node (core/platform
+   * `releaseInput`). The context, the output buses and everything scheduled on them stay: a sound or a metronome
+   * click in flight is not cut. The next `unlock` opens the microphone again and connects it. An `unlock` that is
+   * still opening the microphone lets it go as soon as it opens.
    */
   releaseInput(): void {
     if (this.cap) this.stopCapture();
+    if (this.unlocking && this.unlockingInput && !this.switching && !this.trackLive()) this.abandonOpen = true;
     const old = this.track;
     this.track = null;
     old?.stop();
     for (const t of this.stream?.getAudioTracks() ?? []) if (t !== old) t.stop();
     this.stream = null;
-    this.teardownGraph();
+    this.detachInput();
   }
 
   private setStream(stream: MediaStreamLike, track: TrackLike): void {
@@ -564,18 +592,40 @@ export class WebAudioBackend implements AudioBackend {
     const mo = this.opts.clickGain !== undefined ? { clickGain: this.opts.clickGain } : {};
     this.metronome = new Metronome(ctx, bus, mo);
     this.soundMetronome = new Metronome(ctx, bus, mo);
+    this.beatMetronome = new Metronome(ctx, bus, mo);
     // The accent recipe of the new sounds follows the declared output (06 section 9.5): offbeat recipe on speakers.
     this.metronome.setOutputMode(this.outputMode);
     this.soundMetronome.setOutputMode(this.outputMode);
+    this.beatMetronome.setOutputMode(this.outputMode);
     const lb = ctx.createGain();
     lb.gain.value = LISTEN_BUS_GAIN;
     lb.connect(bus);
     this.listenBus = lb;
   }
 
+  /** Connects the open stream to the capture node that is already there (the output side is not rebuilt). */
+  private attachInput(ctx: AudioContextLike): void {
+    if (!this.node || !this.stream) return;
+    const src = ctx.createMediaStreamSource(this.stream);
+    src.connect(this.node);
+    this.srcNode = src;
+  }
+
+  /** Disconnects the microphone's source node. The capture node, the buses and the schedulers stay. */
+  private detachInput(): void {
+    try {
+      this.srcNode?.disconnect();
+    } catch {
+      // Already disconnected.
+    }
+    this.srcNode = null;
+  }
+
+  /** Everything goes: only for a context that is closed or replaced. */
   private teardownGraph(): void {
     this.metronome?.cancel();
     this.soundMetronome?.cancel();
+    this.beatMetronome?.cancel();
     this.stopTones();
     for (const n of [this.srcNode, this.node, this.zeroGain, this.clickBus, this.listenBus]) {
       try {
@@ -592,6 +642,7 @@ export class WebAudioBackend implements AudioBackend {
     this.listenBus = null;
     this.metronome = null;
     this.soundMetronome = null;
+    this.beatMetronome = null;
   }
 
   /** Close the context and build a fresh one on the same stream (W3; at most once per backend). */
@@ -682,6 +733,7 @@ export class WebAudioBackend implements AudioBackend {
     this.outputMode = mode;
     this.metronome?.setOutputMode(mode);
     this.soundMetronome?.setOutputMode(mode);
+    this.beatMetronome?.setOutputMode(mode);
     if (!this.ctx || !this.route) return;
     const before = this.route.routeKey;
     this.route = this.computeRoute();
@@ -803,10 +855,24 @@ export class WebAudioBackend implements AudioBackend {
     m.playClicks(times, sound, accents, CALIBRATION_ACCENT_DB);
   }
 
-  /** Stops every source from playNotes, playClicks, playTone and playCalibrationClicks at once; a running take is not touched. */
+  /**
+   * Stops every source from playNotes, playClicks, playTone and playCalibrationClicks at once; a running take and the
+   * standalone Metronome's clicks are not touched.
+   */
   stopSounds(): void {
     this.stopTones();
     this.soundMetronome?.cancel();
+  }
+
+  /** The standalone Metronome's clicks: the same recipes and bus, on a scheduler nothing else cancels. */
+  async playMetronomeClicks(times: ClockSeconds[], sound: MetronomeSound, accents: boolean[]): Promise<void> {
+    this.requireContext();
+    this.requireIdle();
+    (this.beatMetronome as Metronome).playClicks(times, sound, accents, CALIBRATION_ACCENT_DB);
+  }
+
+  stopMetronomeClicks(): void {
+    this.beatMetronome?.cancel();
   }
 
   private stopTones(): void {
@@ -882,6 +948,8 @@ export class WebAudioBackend implements AudioBackend {
     // A microphone change in flight has torn the graph down: the capture starts on the new one.
     if (this.switching) return this.switching.then(() => this.startCapture(sink), () => this.startCapture(sink));
     const node = this.requireContext() && (this.node as WorkletNodeLike);
+    // The capture node outlives the microphone now: without one there is nothing to capture.
+    if (!this.trackLive()) throw new Error('WebAudioBackend: the microphone is not open; call unlock() first');
     if (this.cap) this.stopCapture();
     let relay = typeof sink === 'function' || (this.opts.forceRelay ?? false);
     let resolveStarted: () => void = () => undefined;

@@ -145,7 +145,9 @@ describe('unlock (W1, W2, W3)', () => {
     expect(world.gumCount).toBe(2);
     expect(world.contexts).toHaveLength(1);
     expect(world.ctx.modules).toHaveLength(1);
-    expect(world.ctx.workletNodes).toHaveLength(2);
+    // The capture node and the output side stay; only the microphone's source node is new.
+    expect(world.ctx.workletNodes).toHaveLength(1);
+    expect(world.ctx.sources).toHaveLength(2);
     const port = workerPort();
     await startRunning(world, be, port.sink);
     await world.advance(50);
@@ -533,6 +535,128 @@ describe('input switching (R13 practise without listening; 01 §13.4 test clock)
     const port2 = workerPort();
     await startRunning(world, be, port2.sink);
     expect(be.captureOrigin()).not.toBeNull();
+  });
+});
+
+describe('the microphone comes and goes without touching the output', () => {
+  const liveTracks = (world: FakeAudioWorld): number => world.tracks.filter((t) => t.readyState === 'live').length;
+  const sounding = (world: FakeAudioWorld): number => world.ctx.bufferSources.filter((b) => b.startedAt !== null && !b.stopped).length;
+
+  it('releaseInput cuts no scheduled sound, and a sound can start after it without a new unlock', async () => {
+    const { world, be } = setup();
+    await be.unlock();
+    const t = (be.now() as number) + 0.3;
+    await be.playClicks([t as never, (t + 0.5) as never], 'classic', [true, false]);
+    await be.playNotes([{ hz: 440, startSec: 0, durSec: 1 }], { at: t as never, peak: 1 });
+    await be.playMetronomeClicks([t as never], 'classic', [false]);
+    expect(sounding(world)).toBe(4);
+    be.releaseInput();
+    expect(liveTracks(world)).toBe(0);
+    expect(sounding(world)).toBe(4);
+    expect(world.ctx.workletNodes).toHaveLength(1);
+    await be.playClicks([(t + 1) as never], 'classic', [false]);
+    await be.playMetronomeClicks([(t + 1) as never], 'classic', [false]);
+    expect(sounding(world)).toBe(6);
+  });
+
+  it('an unlock that opens the microphone cuts nothing an output-only unlock scheduled', async () => {
+    const { world, be } = setup();
+    be.setInputEnabled(false);
+    await be.unlock();
+    be.setInputEnabled(true);
+    expect(world.gumCount).toBe(0);
+    const t = (be.now() as number) + 0.3;
+    await be.playMetronomeClicks([t as never, (t + 0.5) as never], 'classic', [true, false]);
+    await be.playClicks([t as never], 'classic', [false]);
+    await be.unlock();
+    expect(world.gumCount).toBe(1);
+    expect(liveTracks(world)).toBe(1);
+    expect(sounding(world)).toBe(3);
+    // The same capture node now has the microphone: a capture runs.
+    expect(world.ctx.workletNodes).toHaveLength(1);
+    const port = workerPort();
+    await startRunning(world, be, port.sink);
+    await world.advance(50);
+    expect(port.blocks.length).toBeGreaterThan(5);
+  });
+
+  it('a capture cannot start after releaseInput until the microphone is open again', async () => {
+    const { world, be } = setup();
+    await be.unlock();
+    be.releaseInput();
+    expect(() => void be.startCapture(() => undefined)).toThrow(/microphone is not open/);
+    // Not while the next open is still in flight either: the caller waits for its unlock.
+    const u = be.unlock();
+    expect(() => void be.startCapture(() => undefined)).toThrow(/microphone is not open/);
+    await u;
+    await startRunning(world, be, workerPort().sink);
+  });
+
+  it('releaseInput while the microphone is still opening leaves no live track', async () => {
+    const { world, be } = setup();
+    const u = be.unlock();
+    be.releaseInput();
+    await u;
+    await flush();
+    expect(world.gumCount).toBe(1);
+    expect(liveTracks(world)).toBe(0);
+    // The output is open all the same, and the next unlock opens the microphone.
+    await be.playMetronomeClicks([((be.now() as number) + 0.2) as never], 'classic', [false]);
+    await be.unlock();
+    expect(liveTracks(world)).toBe(1);
+  });
+
+  it('an unlock after that releaseInput, before the open settles, keeps the microphone', async () => {
+    const { world, be } = setup();
+    const first = be.unlock();
+    be.releaseInput();
+    const second = be.unlock();
+    await Promise.all([first, second]);
+    expect(world.gumCount).toBe(1);
+    expect(liveTracks(world)).toBe(1);
+    await startRunning(world, be, workerPort().sink);
+  });
+
+  it('an unlock for the microphone during an output-only unlock opens the microphone after it', async () => {
+    const { world, be } = setup();
+    be.setInputEnabled(false);
+    const out = be.unlock();
+    be.setInputEnabled(true);
+    const mic = be.unlock();
+    await Promise.all([out, mic]);
+    expect(world.gumCount).toBe(1);
+    expect(liveTracks(world)).toBe(1);
+    expect(world.contexts).toHaveLength(1);
+  });
+});
+
+describe("the standalone Metronome's clicks have a scheduler of their own", () => {
+  const live = (world: FakeAudioWorld): number[] => world.ctx.bufferSources.filter((b) => b.startedAt !== null && !b.stopped).map((b) => b.startedAt as number);
+
+  it('stopSounds leaves them, and stopping them leaves every other sound', async () => {
+    const { world, be } = setup();
+    await be.unlock();
+    const t = (be.now() as number) + 0.3;
+    await be.playMetronomeClicks([t as never, (t + 0.5) as never], 'classic', [true, false]);
+    await be.playClicks([(t + 0.1) as never], 'classic', [false]);
+    await be.playNotes([{ hz: 440, startSec: 0, durSec: 1 }], { at: (t + 0.2) as never, peak: 1 });
+    be.stopSounds();
+    expect(live(world)).toEqual([t, t + 0.5]);
+    await be.playClicks([(t + 0.1) as never], 'classic', [false]);
+    await be.playNotes([{ hz: 440, startSec: 0, durSec: 1 }], { at: (t + 0.2) as never, peak: 1 });
+    be.stopMetronomeClicks();
+    expect(live(world)).toEqual([t + 0.1, t + 0.2]);
+  });
+
+  it('cancelTake leaves them, and they are refused while a take is scheduled', async () => {
+    const { world, be } = setup();
+    await be.unlock();
+    const t = (be.now() as number) + 0.3;
+    await be.playMetronomeClicks([t as never], 'classic', [false]);
+    await be.scheduleTake(takeParams());
+    await expect(be.playMetronomeClicks([(t + 0.5) as never], 'classic', [false])).rejects.toThrow(/take is scheduled/);
+    be.cancelTake();
+    expect(live(world)).toEqual([t]);
   });
 });
 

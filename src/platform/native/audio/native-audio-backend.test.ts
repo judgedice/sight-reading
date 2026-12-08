@@ -406,6 +406,55 @@ describe('input switching (R13 practise without listening)', () => {
     expect(be.captureOrigin()).not.toBeNull();
   });
 
+  it('a capture cannot start after releaseInput until the next unlock has opened the microphone', async () => {
+    const { be } = setup();
+    await be.unlock();
+    be.releaseInput();
+    await expect(be.startCapture(() => undefined)).rejects.toThrow(/microphone is not open/);
+    await be.unlock();
+    await be.startCapture(() => undefined);
+    expect(be.captureOrigin()).not.toBeNull();
+  });
+
+  it('releaseInput while the first unlock is still opening the engine leaves the microphone closed', async () => {
+    const { ipc, be } = setup();
+    const u = be.unlock();
+    be.releaseInput();
+    await u;
+    await tick();
+    expect(ipc.isOpen).toBe(true);
+    expect(ipc.calls[ipc.calls.length - 1]).toBe('releaseInput');
+    await expect(be.startCapture(() => undefined)).rejects.toThrow(/microphone is not open/);
+    await be.unlock();
+    expect(ipc.setInputCalls).toEqual([true]);
+    await be.startCapture(() => undefined);
+  });
+
+  it('releaseInput while a later unlock is switching the microphone on leaves it closed', async () => {
+    const { ipc, be } = setup();
+    be.setInputEnabled(false);
+    await be.unlock();
+    be.setInputEnabled(true);
+    const u = be.unlock();
+    be.releaseInput();
+    await u;
+    await tick();
+    expect(ipc.calls.slice(-2)).toEqual(['setInput', 'releaseInput']);
+    await expect(be.startCapture(() => undefined)).rejects.toThrow(/microphone is not open/);
+  });
+
+  it('an unlock again before that open settles keeps the microphone', async () => {
+    const { ipc, be } = setup();
+    const first = be.unlock();
+    be.releaseInput();
+    const second = be.unlock();
+    await Promise.all([first, second]);
+    await tick();
+    expect(ipc.calls.filter((c) => c === 'open')).toHaveLength(1);
+    await be.startCapture(() => undefined);
+    expect(be.captureOrigin()).not.toBeNull();
+  });
+
   it('releaseInput right after stopCapture waits for the capture to stop (the engine refuses the switch while it runs)', async () => {
     const { ipc, be } = setup();
     await be.unlock();
@@ -788,6 +837,28 @@ describe('Listen sounds (05 §9.2; playback-engine)', () => {
     expect(ipc.voices).toHaveLength(4);
     expect(ipc.voices.every((v) => v.endReason === 'cancelled')).toBe(true);
     expect(ipc.calls).toContain('cancel:sounds');
+  });
+
+  it("the standalone Metronome's clicks are their own group: stopSounds leaves them, stopping them leaves the rest", async () => {
+    const { ipc, be } = setup();
+    await be.unlock();
+    await be.playMetronomeClicks([5 as never, 5.5 as never], 'classic', [true, false]);
+    await be.playNotes([note(440, 0, 1)], { at: 5 as never, peak: 1 });
+    await be.playClicks([5 as never], 'classic', [true]);
+    expect(ipc.calls).toContain('schedule:metronome');
+    be.stopSounds();
+    await tick();
+    expect(ipc.liveVoices.map((v) => v.group)).toEqual(['metronome', 'metronome']);
+    await be.playNotes([note(440, 0, 1)], { at: 5 as never, peak: 1 });
+    be.stopMetronomeClicks();
+    await tick();
+    expect(ipc.calls).toContain('cancel:metronome');
+    expect(ipc.liveVoices.map((v) => v.group)).toEqual(['sounds']);
+    // Letting go of the microphone and opening it again touches neither.
+    await be.playMetronomeClicks([6 as never], 'classic', [false]);
+    be.releaseInput();
+    await be.unlock();
+    expect(ipc.liveVoices.map((v) => v.group)).toEqual(['sounds', 'metronome']);
   });
 
   it('stopSounds during a take leaves the take clicks; cancelTake then stops them', async () => {

@@ -394,8 +394,19 @@ export interface AudioBackend {
   prepareSound(id: SoundSetId): Promise<'ready' | 'fallback'>;
   /** Previews and lead-ins: one click per time; `accents[i]` true accents click i. Cancelled by `stopSounds`. */
   playClicks(times: ClockSeconds[], sound: MetronomeSound, accents: boolean[]): Promise<void>;
-  /** Cancels everything scheduled by playNotes (samples too), playClicks, playTone and playCalibrationClicks; never a running take. */
+  /**
+   * Cancels everything scheduled by playNotes (samples too), playClicks, playTone and playCalibrationClicks; never a
+   * running take, and never the standalone Metronome's clicks (`playMetronomeClicks`).
+   */
   stopSounds(): void;
+  /**
+   * The standalone Metronome's clicks, on a scheduler of their own: `stopSounds`, `cancelTake`, `releaseInput` and an
+   * `unlock` that opens the microphone leave them alone, and `stopMetronomeClicks` cancels nothing else. Refused while a
+   * take is scheduled (the microphone would hear them). Optional until every backend has it.
+   */
+  playMetronomeClicks?(times: ClockSeconds[], sound: MetronomeSound, accents: boolean[]): Promise<void>;
+  /** Drops the standalone Metronome's clicks that have not sounded yet. */
+  stopMetronomeClicks?(): void;
   /**
    * The microphone signal of the capture that is running or ended last, at the input's full band (the player's own
    * recording, for Listen after a try). Null when nothing was captured. Optional: a backend without it has no recording.
@@ -414,8 +425,11 @@ export interface AudioBackend {
   /** True when the main-thread relay is in use (AudioEnv.captureRelay). P0b addition. */
   readonly captureRelay: boolean;
   /**
-   * Stops the microphone track and its capture graph; output and the context stay (round 2, Match a note: leaving the
-   * screen releases the microphone). The next `unlock` opens the microphone again. Optional until every backend has it.
+   * Stops the microphone track and its capture; output, everything scheduled on it and the context stay (round 2,
+   * Match a note: leaving the screen releases the microphone). An `unlock` still opening the microphone is abandoned:
+   * it settles without one, unless `unlock` is called again first. The next `unlock` opens the microphone again.
+   * Features never call this themselves: the one owner is `InputLeases` (src/session/input-leases.ts). Optional until
+   * every backend has it.
    */
   releaseInput?(): void;
   /** The audio inputs the platform offers now. Never prompts. Optional until every backend has it. */
