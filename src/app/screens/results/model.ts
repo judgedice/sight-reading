@@ -222,10 +222,14 @@ export function rejudgedCount(record: AttemptRecord): number {
   return record.judgments.reduce((n, j) => n + (j.rejudged ? 1 : 0), 0);
 }
 
-/** More than 10% of the attempt's notes re-judged: results banner (6.6). */
+/** The banner says "several", so one or two changed marks never raise it, however short the piece. */
+const MIN_REJUDGED_FOR_BANNER = 3;
+
+/** At least three and more than 10% of the attempt's notes re-judged: results banner (6.6). */
 export function manyRejudged(record: AttemptRecord): boolean {
   const n = record.judgments.length;
-  return n > 0 && rejudgedCount(record) / n > 0.1;
+  const changed = rejudgedCount(record);
+  return changed >= MIN_REJUDGED_FOR_BANNER && changed / n > 0.1;
 }
 
 /** What the "marks changed" banner says: the mic may be the cause, or only the notes that wavered. */

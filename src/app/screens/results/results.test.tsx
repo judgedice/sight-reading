@@ -235,6 +235,14 @@ describe('model over fixtures/grade', () => {
     expect(manyRejudged(rej)).toBe(true);
   });
 
+  it('one changed mark in a nine-note scale is not "several"', () => {
+    const rec = attemptFrom('case01-perfect-flute-l4');
+    const nine = rec.judgments.slice(0, 9);
+    expect(manyRejudged({ ...rec, judgments: nine.map((j, i) => ({ ...j, rejudged: i === 0 })) })).toBe(false);
+    expect(manyRejudged({ ...rec, judgments: nine.map((j, i) => ({ ...j, rejudged: i < 2 })) })).toBe(false);
+    expect(manyRejudged({ ...rec, judgments: nine.map((j, i) => ({ ...j, rejudged: i < 3 })) })).toBe(true);
+  });
+
   it('tip preview uses the pattern name, never more than the primary tip', () => {
     const rec = attemptFrom('case05-key-signature-f-sharp');
     const tips = tipsFor(rec);
