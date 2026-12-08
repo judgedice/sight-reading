@@ -46,11 +46,17 @@ export function ChartScreen({ id }: { id: string }) {
   // The last view the player chose is remembered on this device, for every chart.
   const [chosen, setChosen] = useState<View | null>(null);
   const [stored, setStored] = useState<View | null>(null);
+  // The chart waits for the stored view, so it paints once in the right view instead of flipping from the default.
+  const [storedLoaded, setStoredLoaded] = useState(false);
   useEffect(() => {
     let live = true;
     svc.videos.kv.get(KV_CHART_VIEW).then(
-      (v) => live && isView(v) && setStored(v),
-      () => undefined,
+      (v) => {
+        if (!live) return;
+        if (isView(v)) setStored(v);
+        setStoredLoaded(true);
+      },
+      () => live && setStoredLoaded(true),
     );
     return () => {
       live = false;
@@ -140,7 +146,7 @@ export function ChartScreen({ id }: { id: string }) {
     setAdding(false);
   }, [id]);
 
-  if (state.status === 'loading') {
+  if (state.status === 'loading' || (!storedLoaded && chosen === null)) {
     return (
       <div className="ch" data-testid="screen-chords-chart">
         <p className="ch-note" role="status">
@@ -311,6 +317,11 @@ export function ChartScreen({ id }: { id: string }) {
         {playItems.length > 0 && view !== 'tones' ? <PlayAllButton player={player} state={playState} items={playItems} /> : null}
       </div>
 
+      {view === 'chart' && !instrument.guitar ? (
+        <p className="ch-note" data-testid="shapes-concert">
+          {chordsCopy('chords.chart.shapesConcert')}
+        </p>
+      ) : null}
       {hasPlayable && view !== 'tones' ? (
         <p className="ch-meta ch-summary" data-testid="chart-summary">
           {chordsCopy('chords.chart.travel', { n: total.totalTravel })} {chordsCopy('chords.chart.travelMax', { n: total.maxShift })}

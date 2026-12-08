@@ -367,7 +367,7 @@ describe('chart', () => {
     click(q('input[type=radio][value=chart]'));
     expect(document.querySelectorAll('[data-testid=chart-cell]')).toHaveLength(4);
     expect(document.querySelectorAll('[data-testid=chart-chord] svg.ch-box')).toHaveLength(7);
-    expect(q('.ch-print-title').textContent).toBe('Seed, guitar chords');
+    expect(q('.ch-print-title').textContent).toBe('Seed, guitar shapes');
   });
 
   it('the Chart view says under each box which note is on the bottom and on top, as the list does', async () => {
