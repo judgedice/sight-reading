@@ -830,7 +830,6 @@
   "tuner.verdict.sharp": "sharp",
   "tuner.reading": "{note}, {state}",
   "metronome.button": "Metronome",
-  "metronome.buttonRunning": "Metronome, running at {bpm} beats a minute",
   "metronome.title": "Metronome",
   "metronome.start": "Start",
   "metronome.stop": "Stop",

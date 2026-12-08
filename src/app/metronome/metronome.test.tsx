@@ -449,27 +449,46 @@ describe('Metronome button and panel', () => {
     await t.click(t.q('metronome-toggle'));
     expect(t.q('metronome-toggle')!.textContent).toBe('Stop');
     expect(t.q('metronome-status')!.textContent).toBe('Running at 80 beats a minute');
-    expect(t.button()!.getAttribute('aria-label')).toBe('Metronome, running at 80 beats a minute');
-    expect(t.button()!.getAttribute('title')).toBe('Metronome, running at 80 beats a minute');
-    expect(t.button()!.querySelector('.app-tool-dot')).not.toBeNull();
+    // The button has no running state of its own: the click lives and dies with the window.
+    expect(t.button()!.getAttribute('aria-label')).toBe('Metronome');
+    expect(t.button()!.querySelector('.app-tool-dot')).toBeNull();
+    expect(t.button()!.hasAttribute('data-running')).toBe(false);
     await t.click(t.q('metronome-toggle'));
     expect(t.q('metronome-toggle')!.textContent).toBe('Start');
     t.m.unmount();
   });
-  it('keeps running when the panel closes, with the button saying so', async () => {
+  it('stops the click when the window closes by Escape, and reopens stopped with the last settings', async () => {
     const t = setup();
     await t.click(t.button());
     await t.click(t.q('metronome-toggle'));
+    await t.click(t.q('metronome-accent'));
+    await t.click(document.querySelector('.mtr-step[aria-label="Faster by one"]'));
+    expect(t.r.c.getSnapshot().running).toBe(true);
     await t.key('Escape');
-    expect(t.q('metronome-panel')).toBeNull();
     expect(t.q('metronome-window')).toBeNull();
     expect(document.activeElement).toBe(t.button());
-    expect(t.r.c.getSnapshot().running).toBe(true);
-    expect(t.button()!.getAttribute('data-running')).toBe('true');
-    expect(t.button()!.getAttribute('aria-label')).toContain('running');
-    // The icon opens it again, still running.
+    expect(t.r.c.getSnapshot().running).toBe(false);
+    expect(t.r.calls.cancel).toBeGreaterThan(0);
+    expect(t.button()!.getAttribute('aria-label')).toBe('Metronome');
     await t.click(t.button());
-    expect(t.q('metronome-status')!.textContent).toBe('Running at 80 beats a minute');
+    expect(t.q('metronome-status')!.textContent).toBe('Stopped');
+    expect(t.q('metronome-toggle')!.textContent).toBe('Start');
+    expect((t.q('metronome-bpm') as HTMLInputElement).value).toBe('81');
+    expect((t.q('metronome-accent') as HTMLInputElement).checked).toBe(false);
+    t.m.unmount();
+  });
+  it('stops the click when the window closes by its close button or by the icon', async () => {
+    const t = setup();
+    await t.click(t.button());
+    await t.click(t.q('metronome-toggle'));
+    await t.click(document.querySelector('.mtr-window [aria-label="Close"]'));
+    expect(t.r.c.getSnapshot().running).toBe(false);
+    await t.click(t.button());
+    await t.click(t.q('metronome-toggle'));
+    expect(t.r.c.getSnapshot().running).toBe(true);
+    await t.click(t.button());
+    expect(t.q('metronome-window')).toBeNull();
+    expect(t.r.c.getSnapshot().running).toBe(false);
     t.m.unmount();
   });
   it('closes with its close button, and the button gets focus back', async () => {
@@ -499,24 +518,21 @@ describe('Metronome button and panel', () => {
       expect(t.q('metronome-window')).toBe(win);
       expect(t.button()).not.toBeNull();
       expect(t.r.c.getSnapshot().running).toBe(true);
-      expect(t.button()!.getAttribute('data-running')).toBe('true');
     }
     expect(t.r.calls.cancel).toBe(0);
-    // The welcome screen and the set-up steps carry neither icon nor window; both are back, still running, afterwards.
+    // The welcome screen and the set-up steps carry neither icon nor window, so the click that lived in it stops.
     await t.go('/welcome');
     expect(t.q('metronome-window')).toBeNull();
     expect(t.button()).toBeNull();
     expect(document.querySelector('button.app-tuner')).toBeNull();
+    expect(t.r.c.getSnapshot().running).toBe(false);
     await t.go('/');
     expect(t.button()).not.toBeNull();
-    expect(t.q('metronome-window')).not.toBeNull();
-    expect(t.r.c.getSnapshot().running).toBe(true);
-    // A window closed on one screen stays closed on the next, and the click still runs.
+    // A window closed on one screen stays closed on the next.
     await t.go('/practice/scan');
     await t.click(document.querySelector('.mtr-window [aria-label="Close"]'));
     await t.go('/');
     expect(t.q('metronome-window')).toBeNull();
-    expect(t.r.c.getSnapshot().running).toBe(true);
     t.m.unmount();
   });
   it('keeps the focus inside the window when a screen changes', async () => {

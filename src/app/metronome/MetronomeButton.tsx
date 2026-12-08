@@ -135,9 +135,9 @@ export interface MetronomeButtonProps {
 }
 
 /**
- * The Metronome's icon button, always visible. The click belongs to the app, not to the window: closing the window or
- * moving between screens leaves it running, and the button says so. Disabled, with the reason as its label, while a
- * count-in or a try runs (the click is stopped then and does not come back by itself).
+ * The Metronome's icon button, always visible. The click belongs to the window: it starts there, runs while the window
+ * is open (from one screen to the next), and stops when the window closes, by whatever way. Disabled, with the reason
+ * as its label, while a count-in or a try runs (the click is stopped then and does not come back by itself).
  */
 export function MetronomeButton({ open, onToggle, buttonRef, windowId }: MetronomeButtonProps) {
   const services = useMetronomeServices();
@@ -147,13 +147,12 @@ export function MetronomeButton({ open, onToggle, buttonRef, windowId }: Metrono
 
 function Inner({ c, open, onToggle, buttonRef, windowId }: MetronomeButtonProps & { c: MetronomeController }) {
   const s = useSnapshot(c);
-  const label = s.busy ? copy(s.busyReason === 'listening' ? 'tools.unavailableListening' : 'tools.unavailable', { tool: copy('metronome.button') }) : s.running ? copy('metronome.buttonRunning', { bpm: s.bpm }) : copy('metronome.button');
+  const label = s.busy ? copy(s.busyReason === 'listening' ? 'tools.unavailableListening' : 'tools.unavailable', { tool: copy('metronome.button') }) : copy('metronome.button');
   return (
     <button
       ref={buttonRef}
       type="button"
       className="app-tool app-metronome"
-      data-running={s.running}
       aria-haspopup="dialog"
       aria-expanded={open}
       aria-controls={open ? windowId : undefined}
@@ -165,7 +164,6 @@ function Inner({ c, open, onToggle, buttonRef, windowId }: MetronomeButtonProps 
       }}
     >
       <Glyph id="metronome" size={22} />
-      {s.running ? <span className="app-tool-dot" aria-hidden="true" /> : null}
     </button>
   );
 }
@@ -181,7 +179,8 @@ export interface MetronomeWindowProps {
 /**
  * The Metronome's floating window: a small tool window above every screen and below any dialog. It is not modal: no
  * scrim, no focus trap, nothing beneath is blocked, and it stays open from one screen to the next until it is closed.
- * Escape closes it when focus is inside. A count-in or a try closes it (and stops the click). On a wide screen it is
+ * Escape closes it when focus is inside. Closing it, by the close button, Escape, the icon or a count-in or a try,
+ * stops the click; opening it again shows it stopped, with the last settings. On a wide screen it is
  * dragged by its title bar, with the mouse or a finger, and stays where it was left; on a phone it is a strip docked
  * above the tab bar.
  */
@@ -202,6 +201,10 @@ function WindowInner({ c, onClose, id, returnFocus, kv }: MetronomeWindowProps &
   const drag = useRef<{ pointer: number; dx: number; dy: number } | null>(null);
   const [pos, setPos] = useState<WindowPosition | null>(null);
   const [dragging, setDragging] = useState(false);
+
+  // The click belongs to the window: however it closes (close button, Escape, the icon, a screen without the tools, a
+  // count-in), it stops. The settings are already saved, so the window opens again stopped with the last of them.
+  useEffect(() => () => c.stop(), [c]);
 
   // A count-in or a try closes the window. If focus was inside it, it goes to the screen, not to the page behind.
   useEffect(() => {
