@@ -1,9 +1,54 @@
-// Pure page-turn timing for the score frame (04 §4.3). The plan comes from layout-table.ts `planSwaps`; this file
-// turns its "enter system s, wait delayMs" triggers into score beats, so the slot assignment is a pure function of
-// the playhead beat. The playhead follows 01's audible clock, so turns land on the music, not on a wall-clock timer.
+// Pure page-turn planning and timing for the score frame. A frame with v lines (slots) shows consecutive lines, the
+// first above the second, as a page of music does: lines 1..v, then at the line break after the page's last line the
+// frame turns to lines v+1..2v, and so on. The beat line goes down the page and returns to the top only at a turn;
+// it never moves upward within a page and non-consecutive lines are never on screen together (owner's ruling,
+// 2026-12-08, replacing the one-slot-at-a-time swaps of 04 §4.3). The slot assignment is a pure function of the
+// playhead beat, which follows 01's audible clock, so turns land on the music, not on a wall-clock timer.
 
 import type { Beats, PreparedExcerpt } from '../../core/types.ts';
-import type { PagePlan } from '../layout-table.ts';
+
+/** WRAP_SWAP_FRACTION of layout-table.ts: a frame with room for one line only turns at 75% of the current line. */
+const SINGLE_SLOT_TURN_FRACTION = 0.75;
+
+/** One page turn: when the playhead enters `trigger.system`, wait `delayMs`, then the slots show `slots` (top first). */
+export interface PageTurn {
+  trigger: { system: number; delayMs: number };
+  slots: number[];
+}
+
+export interface PageTurnPlan {
+  /** True when there are more lines than slots. */
+  turns: boolean;
+  /** Lines in the slots at the start, top first. */
+  initialSlots: number[];
+  /** The turns in order. A last page with fewer lines than slots lists only those lines: the slots below stay empty. */
+  pages: PageTurn[];
+}
+
+/**
+ * The page-turn plan for `systemCount` lines (0-based) in `slots` slots. Pages hold `slots` consecutive lines and turn
+ * exactly at the line break (delay 0), so the player never reads a line out of order. An odd last line goes on top of
+ * its page with the slots below it empty: the beat line then starts at the top after every turn, as on the pages
+ * before, instead of at the bottom of a page that repeats a line just played. A frame with room for one line turns
+ * at 75% of each line (the owner's earlier ruling for very small windows).
+ */
+export function planPageTurns(systemCount: number, slots: number, systemDurationsMs: readonly number[]): PageTurnPlan {
+  const N = systemCount;
+  const v = Math.max(1, slots);
+  const initialSlots = Array.from({ length: Math.min(N, v) }, (_, i) => i);
+  if (N <= v) return { turns: false, initialSlots, pages: [] };
+  const pages: PageTurn[] = [];
+  if (v === 1) {
+    for (let s = 0; s < N - 1; s++) {
+      pages.push({ trigger: { system: s, delayMs: Math.round(SINGLE_SLOT_TURN_FRACTION * (systemDurationsMs[s] ?? 0)) }, slots: [s + 1] });
+    }
+    return { turns: true, initialSlots, pages };
+  }
+  for (let first = v; first < N; first += v) {
+    pages.push({ trigger: { system: first, delayMs: 0 }, slots: Array.from({ length: Math.min(v, N - first) }, (_, i) => first + i) });
+  }
+  return { turns: true, initialSlots, pages };
+}
 
 /** Where each system starts and how long it lasts, in score beats (bar 1 beat 1 = 0; a pickup is negative). */
 export interface SystemSpan {
@@ -41,35 +86,30 @@ export function systemDurationsMs(spans: readonly SystemSpan[], bpm: number): nu
   return spans.map((s) => s.beats * m);
 }
 
-/** One planned swap with the score beat at which it is due. */
-export interface TimedSwap {
-  slot: number;
-  newSystem: number;
+/** One page turn with the score beat at which it is due. */
+export interface TimedTurn {
+  slots: number[];
   dueBeat: Beats;
 }
 
-/** Each swap's due beat: the start of its trigger system plus `delayMs` at the take tempo. Order is kept. */
-export function timeSwaps(plan: PagePlan, spans: readonly SystemSpan[], bpm: number): TimedSwap[] {
+/** Each turn's due beat: the start of its trigger system plus `delayMs` at the take tempo. Order is kept. */
+export function timeTurns(plan: PageTurnPlan, spans: readonly SystemSpan[], bpm: number): TimedTurn[] {
   const m = beatMs(bpm);
-  return plan.swaps.map((s) => ({
-    slot: s.slot,
-    newSystem: s.newSystem,
-    dueBeat: (spans[s.trigger.system]?.startBeat ?? 0) + s.trigger.delayMs / m,
+  return plan.pages.map((t) => ({
+    slots: t.slots,
+    dueBeat: (spans[t.trigger.system]?.startBeat ?? 0) + t.trigger.delayMs / m,
   }));
 }
 
-/**
- * Systems in the slots when the playhead is at `beat` (null: before the take, the initial slots). Swaps are applied
- * in plan order, so the result equals the 4.3 algorithm for a playhead that moved forward to `beat`.
- */
-export function slotsAtBeat(plan: PagePlan, swaps: readonly TimedSwap[], beat: Beats | null): number[] {
-  const state = plan.initialSlots.slice();
-  if (beat === null) return state;
-  for (const s of swaps) {
-    if (s.dueBeat > beat + 1e-9) break;
-    state[s.slot] = s.newSystem;
+/** Lines in the slots when the playhead is at `beat` (null: before the take, the first page). Top first. */
+export function slotsAtBeat(plan: PageTurnPlan, turns: readonly TimedTurn[], beat: Beats | null): number[] {
+  let state = plan.initialSlots;
+  if (beat === null) return state.slice();
+  for (const t of turns) {
+    if (t.dueBeat > beat + 1e-9) break;
+    state = t.slots;
   }
-  return state;
+  return state.slice();
 }
 
 /** The system the beat falls in (clamped to the first and last system). */
@@ -77,17 +117,6 @@ export function systemAtBeat(spans: readonly SystemSpan[], beat: Beats): number 
   let s = 0;
   for (let i = 1; i < spans.length; i++) if (beat >= spans[i]!.startBeat - 1e-9) s = i;
   return s;
-}
-
-/**
- * The slot that gets the 3 px wrap bar (4.3 rule 5): the slot holding the system after `current`, when that slot
- * is not directly below the current system's slot. Null when the next system is below, not shown, or absent.
- */
-export function wrapSlot(slotSystems: readonly number[], current: number): number | null {
-  const cur = slotSystems.indexOf(current);
-  const nxt = slotSystems.indexOf(current + 1);
-  if (cur < 0 || nxt < 0 || nxt === cur + 1) return null;
-  return nxt;
 }
 
 /** 04 §4.4: one uniform scale for a frozen frame, `min(newW / oldW, newH / oldH)`. */

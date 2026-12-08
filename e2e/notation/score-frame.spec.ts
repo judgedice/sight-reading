@@ -103,7 +103,7 @@ function expectInside(s: Awaited<ReturnType<typeof screen>>, insets: { top: numb
 // 4/4 at 120 bpm with 2 bars per xs system: a system is 8 beats (4 s); 400 ms is 0.8 beat.
 const PHONE_CASES = [
   {
-    name: '390×844 home-screen app, insets 47/34: v = 5, one swap',
+    name: '390×844 home-screen app, insets 47/34: v = 5, a page of five then the sixth line alone',
     viewport: { width: 390, height: 844 },
     insets: { top: 47, bottom: 34 },
     slots: 5,
@@ -111,26 +111,27 @@ const PHONE_CASES = [
     steps: [
       { beat: 0, slots: [0, 1, 2, 3, 4] },
       { beat: 16.5, slots: [0, 1, 2, 3, 4] },
-      { beat: 16.9, slots: [5, 1, 2, 3, 4] },
-      { beat: 47, slots: [5, 1, 2, 3, 4] },
+      { beat: 39.9, slots: [0, 1, 2, 3, 4] },
+      { beat: 40.1, slots: [5] },
+      { beat: 47, slots: [5] },
     ],
   },
   {
-    name: '390×660 Safari tab, insets 0/34: v = 4, two swaps',
+    name: '390×660 Safari tab, insets 0/34: v = 4, one turn after line 4',
     viewport: { width: 390, height: 660 },
     insets: { top: 0, bottom: 34 },
     slots: 4,
     systems: 6,
     steps: [
       { beat: 0, slots: [0, 1, 2, 3] },
-      { beat: 16.9, slots: [4, 1, 2, 3] },
-      { beat: 24.5, slots: [4, 1, 2, 3], wrap: 0 },
-      { beat: 24.9, slots: [4, 5, 2, 3] },
-      { beat: 47, slots: [4, 5, 2, 3] },
+      { beat: 16.9, slots: [0, 1, 2, 3] },
+      { beat: 31.9, slots: [0, 1, 2, 3] },
+      { beat: 32.1, slots: [4, 5] },
+      { beat: 47, slots: [4, 5] },
     ],
   },
   {
-    name: '844×340 landscape tab, insets 0/21: v = 2, 3 systems, one swap 400 ms into system 2',
+    name: '844×340 landscape tab, insets 0/21: v = 2, 3 systems, the turn after line 2',
     viewport: { width: 844, height: 340 },
     insets: { top: 0, bottom: 21 },
     slots: 2,
@@ -138,7 +139,8 @@ const PHONE_CASES = [
     steps: [
       { beat: 0, slots: [0, 1] },
       { beat: 16.5, slots: [0, 1] },
-      { beat: 16.9, slots: [2, 1] },
+      { beat: 31.9, slots: [0, 1] },
+      { beat: 32.1, slots: [2] },
     ],
   },
 ];
@@ -162,10 +164,7 @@ for (const c of PHONE_CASES) {
       // Whenever pages turn, each line is numbered with its first bar (one per slot, in the left margin), from the
       // second line on: the first line starts the piece and has none, as in the mockups.
       expect(s.lines.map((l) => l.number)).toEqual(st.slots.map((x) => (x === 0 ? null : String(firstBars[x]))));
-      if ('wrap' in st) {
-        expect(s.lines.map((l) => l.wrap)).toEqual(st.slots.map((_, i) => i === st.wrap));
-        expect(s.lines[st.wrap!]!.wrapWidth).toBeCloseTo(3, 1);
-      }
+      expect(s.lines.some((l) => l.wrap)).toBe(false); // the beat line never wraps within a page
       // Slots are fixed: each is one system height below the last; nothing scrolls or leaves the safe area.
       s.slots.forEach((sl, i) => expect(sl.top - s.slots[0]!.top).toBeCloseTo(i * info.plan.systemHeightPx, 0));
       expectInside(s, c.insets);
@@ -174,23 +173,18 @@ for (const c of PHONE_CASES) {
   });
 }
 
-test('the outgoing system crossfades over about 160 ms and only its slot changes', async ({ page }) => {
+test('a page turn is instant: every line changes at once and nothing fades', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 660 });
   await mount(page, 12, { top: 0, bottom: 34 });
   await rigCall(page, (rig) => rig.setFrozen(true));
   await rigCall(page, (rig) => rig.setPlayhead(10));
-  const before = await screen(page);
   const during = await page.evaluate(() => {
     const rig = (window as unknown as { frameRig: { setPlayhead(b: number): void } }).frameRig;
-    rig.setPlayhead(17);
-    const fade = document.querySelector('.sf-fade')!;
-    return { clones: fade.children.length, system: fade.querySelector('svg')?.getAttribute('data-system') ?? null };
+    rig.setPlayhead(32.1);
+    const slots = Array.from(document.querySelectorAll('.sf-score .sr-slot')).map((e) => Number(e.getAttribute('data-system')));
+    return { slots, clones: document.querySelector('.sf-fade')!.children.length };
   });
-  expect(during).toEqual({ clones: 1, system: '0' });
-  await page.waitForTimeout(300);
-  expect(await page.evaluate(() => document.querySelector('.sf-fade')!.children.length)).toBe(0);
-  const after = await screen(page);
-  after.slots.slice(1).forEach((sl, i) => expect(sl).toEqual(before.slots[i + 1]));
+  expect(during).toEqual({ slots: [4, 5], clones: 0 });
 });
 
 const DESKTOP = [

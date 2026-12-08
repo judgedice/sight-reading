@@ -1,25 +1,25 @@
 // ScoreFrame controller (04 §4.2 to §4.4, §7.5; 05 §7 items 3, 4, 6): owns the system SVGs through notation's
-// ScoreView, places systems in slots, runs half-page turns from the playhead, draws system numbers and the wrap bar
+// ScoreView, places systems in slots, runs page turns from the playhead (consecutive lines, top to bottom), draws line numbers
 // in a gutter beside the slots, and freezes the layout for a take (a resize then scales, never re-renders).
 // Framework-free so the React wrapper, the e2e page and tests all drive the same code.
 
 import type { ScoreView } from '../../core/api.ts';
 import type { Beats, GhostNote, NoteVisualState, OverlayMode, PreparedExcerpt, ScoreLayout } from '../../core/types.ts';
-import { balanceSystems, CROSSFADE_MS, LANE_PX, MAX_SLOTS, MIN_BAR_WIDTH_SP, ONE_SYSTEM_NOTE_SP, planLayout, SYSTEM_STAFF_SP, planSwaps, systemHeightPx, type Insets, type LayoutPlan, type PagePlan } from '../layout-table.ts';
+import { balanceSystems, CROSSFADE_MS, LANE_PX, MAX_SLOTS, MIN_BAR_WIDTH_SP, ONE_SYSTEM_NOTE_SP, planLayout, SYSTEM_STAFF_SP, systemHeightPx, type Insets, type LayoutPlan } from '../layout-table.ts';
 import { breakpoints, score, tokens } from '../tokens.ts';
 import { buildLinePath, linePointAt, type LineAnchor, type LinePath } from './beat-line-path.ts';
 import { documentAppearance, type FrameNotation, type FrameScoreView, type FrameViewOptions } from './notation-binding.ts';
 import {
   frozenScale,
   orientationChanged,
+  planPageTurns,
   slotsAtBeat,
-  systemAtBeat,
   systemDurationsMs,
   systemSpans,
-  timeSwaps,
-  wrapSlot,
+  timeTurns,
+  type PageTurnPlan,
   type SystemSpan,
-  type TimedSwap,
+  type TimedTurn,
 } from './turns.ts';
 
 /** Width of the system-number gutter while page turns are active (12 px caption, 04 §4.3 rule 5). */
@@ -178,7 +178,7 @@ export interface FrameLayoutArgs {
 
 export interface FrameLayoutInfo {
   plan: LayoutPlan;
-  pages: PagePlan;
+  pages: PageTurnPlan;
   spans: SystemSpan[];
   layout: ScoreLayout;
   systemCount: number;
@@ -215,7 +215,7 @@ interface Laid {
   args: FrameLayoutArgs;
   tickables: readonly number[] | undefined;
   info: FrameLayoutInfo;
-  swaps: TimedSwap[];
+  swaps: TimedTurn[];
 }
 
 const px = (n: number): string => `${Math.round(n * 1000) / 1000}px`;
@@ -300,7 +300,7 @@ export class ScoreFrameController implements Omit<ScoreView<HTMLElement>, 'rende
     const scoreWidthPx = Math.max(1, Math.floor(args.widthPx - (turns ? GUTTER_PX : 0)));
     const plan: LayoutPlan = { ...base, renderOptions: { ...base.renderOptions, widthPx: scoreWidthPx } };
     const spans = systemSpans(p, plan.barsPerSystem);
-    const pages = planSwaps(systemCount, plan.slots, systemDurationsMs(spans, args.bpm));
+    const pages = planPageTurns(systemCount, plan.slots, systemDurationsMs(spans, args.bpm));
     this.cancelFades();
     const layout = this.view.render(p, this.score, plan.renderOptions);
     const info: FrameLayoutInfo = {
@@ -312,7 +312,7 @@ export class ScoreFrameController implements Omit<ScoreView<HTMLElement>, 'rende
       scoreWidthPx,
       slotsHeightPx: Math.min(systemCount, plan.slots) * plan.systemHeightPx,
     };
-    this.laid = { excerpt: p, args, tickables: tickablesPerBar, info, swaps: timeSwaps(pages, spans, args.bpm) };
+    this.laid = { excerpt: p, args, tickables: tickablesPerBar, info, swaps: timeTurns(pages, spans, args.bpm) };
     this.playhead = null;
     this.slotsKey = '';
     this.beatLine = null;
@@ -820,14 +820,16 @@ export class ScoreFrameController implements Omit<ScoreView<HTMLElement>, 'rende
   private applySlots(animate: boolean): void {
     const l = this.laid!;
     const next = this.targetSlots();
-    const current = this.playhead === null || this.mode === 'all' ? null : systemAtBeat(l.info.spans, this.playhead);
-    const key = `${this.mode}|${next.join(',')}|${current}`;
+    const key = `${this.mode}|${next.join(',')}`;
     if (animate && key === this.slotsKey) return;
     this.slotsKey = key;
     const prev = this.view.getSlotSystems();
     const same = prev.length === next.length && prev.every((s, i) => s === next[i]);
     if (!same) {
-      const changed = animate && prev.length === next.length ? next.map((_, i) => i).filter((i) => prev[i] !== next[i]) : [];
+      // A page turn is instant: it replaces every line at once, so a fade would only hide the first notes of the new page
+      // (the frame turns at the line break, with no look-ahead). Only a frame with one slot, which swaps that one line
+      // 75% through the current one, still crossfades (and not with reduced motion; canFade).
+      const changed = animate && l.info.plan.slots === 1 && prev.length === next.length ? next.map((_, i) => i).filter((i) => prev[i] !== next[i]) : [];
       const clones = this.canFade() ? changed.map((i) => this.cloneSlot(i)) : [];
       this.view.setSlotSystems(next);
       clones.forEach((c, k) => c && this.crossfade(changed[k]!, c));
@@ -856,8 +858,6 @@ export class ScoreFrameController implements Omit<ScoreView<HTMLElement>, 'rende
       this.gutter.appendChild(cell);
     }
     while (this.gutter.children.length > slotSystems.length) this.gutter.lastElementChild!.remove();
-    const current = this.playhead === null || this.mode === 'all' ? null : systemAtBeat(l.info.spans, this.playhead);
-    const wrap = current === null ? null : wrapSlot(slotSystems, current);
     slotSystems.forEach((s, i) => {
       const cell = this.gutter.children[i] as HTMLElement;
       // The number is drawn by CSS from data-line, so the frame holds no text node during a take (04 §6.7 item 4).
@@ -867,8 +867,6 @@ export class ScoreFrameController implements Omit<ScoreView<HTMLElement>, 'rende
       if (show && s > 0 && bar !== undefined) cell.setAttribute('data-line', String(bar));
       else cell.removeAttribute('data-line');
       cell.setAttribute('data-system', String(s));
-      if (wrap === i) cell.setAttribute('data-wrap', 'true');
-      else cell.removeAttribute('data-wrap');
     });
   }
 
