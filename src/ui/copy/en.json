@@ -162,6 +162,7 @@
   "play.click": "Click",
   "play.accent": "Accent beat one",
   "play.listening": "Listening",
+  "play.options": "Try options",
   "play.mic": "Mic",
   "play.status.bar": "Bar {n} of {total}",
   "play.status.countIn": "Count-in",

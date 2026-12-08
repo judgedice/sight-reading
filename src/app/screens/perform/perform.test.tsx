@@ -673,6 +673,32 @@ describe('Performance screen on the audible clock', () => {
     }
   });
 
+  it('the click, accent and listening switches are in the strip, and behind one "Try options" button for a phone', async () => {
+    const c = clocked();
+    const calls: unknown[] = [];
+    c.h.services.setTryOption = (o) => void calls.push(o);
+    await render(c.h);
+    expect($('[data-testid="try-switches"]').querySelectorAll('input[role="switch"]').length).toBe(3);
+    const menu = $<HTMLButtonElement>('[data-testid="try-options"] button');
+    expect(menu.getAttribute('aria-label')).toBe(copy('play.options'));
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    click(menu);
+    await flush();
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+    const popover = $('.ui-popover');
+    const labels = [...popover.querySelectorAll('label')].map((l) => l.textContent);
+    expect(labels).toEqual([copy('play.click'), copy('play.accent'), copy('play.listening')]);
+    click(popover.querySelectorAll<HTMLInputElement>('input[role="switch"]')[1]!);
+    expect(calls).toEqual([{ accentFirstBeat: false }]);
+    // Escape closes the menu and does not stop the try.
+    act(() => {
+      popover.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    await flush();
+    expect(document.querySelector('.ui-popover')).toBeNull();
+    expect(c.h.session.stop).not.toHaveBeenCalled();
+  });
+
   it('under reduced motion the line steps on the beat', async () => {
     const c = clocked();
     c.h.services.reducedMotion = () => true;

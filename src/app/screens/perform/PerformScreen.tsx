@@ -6,7 +6,7 @@
 // Beat line (round 2): what moves with the beat (the beat line, the count-in track, the beat dots, the bar number and
 // the page turns) follows the audible clock in one frame loop (`BeatDriver`), so the screen moves with the clicks the
 // player hears; the follower's clock, which runs a microphone round trip late, no longer moves anything on screen.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FollowerEvent, SessionEvent } from '../../../core/types.ts';
 import { visualStateFromJudgment } from '../../../notation/visual-states.ts';
 import { copy } from '../../../ui/copy/copy.ts';
@@ -14,7 +14,7 @@ import { countInBarsFor, idleSoundView, type SoundCaption, type SoundView } from
 import { createStore } from 'zustand/vanilla';
 import { BeatUnitText, meterZone } from '../../../ui/components/domain/index.ts';
 import { Button, Toggle } from '../../../ui/components/form/index.ts';
-import { Glyph, Modal, openOverlayCount } from '../../../ui/primitives/index.ts';
+import { Glyph, Modal, Popover, openOverlayCount } from '../../../ui/primitives/index.ts';
 import { CountInBand, ScoreFrame, type ScoreFrameController } from '../../../ui/score-frame/index.ts';
 import { useNavigate } from '../../router.tsx';
 import type { ScreenProps } from '../../route-types.ts';
@@ -44,6 +44,53 @@ import { PractiseWithoutListeningNotice } from '../states/States.tsx';
 import { musicFacts, timingFromCountIn, timingOf, type TakeTiming } from './beat-clock.ts';
 import { BeatDriver, type BeatView } from './beat-driver.ts';
 import './perform.css';
+
+type TryServices = Pick<PracticeFlowServices, 'setTryOption'>;
+type TrySettings = { practice: { metronome: string; accentFirstBeat?: boolean | undefined; listening: boolean } };
+
+/** The three switches of a try (click, accent, listening): a change applies from the next try. */
+function TrySwitches({ svc, settings }: { svc: TryServices; settings: TrySettings }) {
+  return (
+    <>
+      <Toggle label={copy('play.click')} checked={settings.practice.metronome === 'audible'} onChange={(v) => svc.setTryOption?.({ metronome: v ? 'audible' : 'countInOnly' })} />
+      <Toggle label={copy('play.accent')} checked={settings.practice.accentFirstBeat !== false} onChange={(v) => svc.setTryOption?.({ accentFirstBeat: v })} />
+      <Toggle label={copy('play.listening')} checked={settings.practice.listening} onChange={(v) => svc.setTryOption?.({ listening: v })} />
+    </>
+  );
+}
+
+/**
+ * On a phone the strip has no room for the three switches, and a second row would cost the score its height: they sit
+ * behind one icon button, in a popover that opens over the score and closes on Escape or a press outside it. Wider
+ * screens show the switches in the strip and hide this button.
+ */
+function TryOptionsMenu({ svc, settings }: { svc: TryServices; settings: TrySettings }) {
+  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const id = useId();
+  return (
+    <span className="perform-more" data-testid="try-options">
+      <button
+        ref={setAnchor}
+        type="button"
+        className="ui-icon-button perform-more-button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-label={copy('play.options')}
+        title={copy('play.options')}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Glyph id="more" />
+      </button>
+      <Popover open={open} anchor={anchor} onClose={() => setOpen(false)} label={copy('play.options')} title={copy('play.options')} id={id}>
+        <div className="perform-more-list">
+          <TrySwitches svc={svc} settings={settings} />
+        </div>
+      </Popover>
+    </span>
+  );
+}
 
 /** Applies one follower event to the overlay (the S1 reference wiring). */
 export function applyToFrame(frame: ScoreFrameController, ev: FollowerEvent): void {
@@ -369,11 +416,12 @@ export function PerformScreen(_props: ScreenProps) {
             </span>
           ) : null}
           {svc.setTryOption ? (
-            <span className="perform-switches" data-testid="try-switches">
-              <Toggle label={copy('play.click')} checked={settings.practice.metronome === 'audible'} onChange={(v) => svc.setTryOption?.({ metronome: v ? 'audible' : 'countInOnly' })} />
-              <Toggle label={copy('play.accent')} checked={settings.practice.accentFirstBeat !== false} onChange={(v) => svc.setTryOption?.({ accentFirstBeat: v })} />
-              <Toggle label={copy('play.listening')} checked={settings.practice.listening} onChange={(v) => svc.setTryOption?.({ listening: v })} />
-            </span>
+            <>
+              <span className="perform-switches" data-testid="try-switches">
+                <TrySwitches svc={svc} settings={settings} />
+              </span>
+              <TryOptionsMenu svc={svc} settings={settings} />
+            </>
           ) : null}
           {bars ? <span className="perform-lines">{copy('score.bars', { from: bars.first, to: bars.last, total: bars.total })}</span> : null}
           {marksStart ? <span className="perform-marks-start">{copy('countIn.marksStart')}</span> : listening ? <MicMeter svc={svc} /> : null}
