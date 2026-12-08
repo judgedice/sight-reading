@@ -1,7 +1,7 @@
 // The Metronome and Tuner icons, in Chromium against the production build. The Metronome's window opens from its icon,
-// starts the click, keeps running when the window closes (the icon says so), and Escape closes the window without
-// stopping the click. The icons are on every screen, the window and the click go with you from screen to screen, and
-// a try disables the icons and stops the click.
+// starts the click, and closing the window (Escape, the close button, the icon) stops it; reopened, it shows Stopped
+// with the last settings. The icons are on every screen, the window and the click go with you from screen to screen
+// while the window is open, and a try disables the icons, closes the window and stops the click.
 import { expect, test } from '@playwright/test';
 import { onboard, setupAndStart, watchErrors } from './loop/flow.ts';
 import { seedBaritone } from './pitch-needle/voice.ts';
@@ -13,7 +13,7 @@ test.beforeEach(() => {
   test.skip(test.info().project.name !== 'chromium', 'chromium project only');
 });
 
-test('the Metronome starts, pulses beat one, keeps running with the panel closed, and stops', async ({ page }) => {
+test('the Metronome starts, pulses beat one, and stops when its window closes, reopening stopped with the last settings', async ({ page }) => {
   await seedBaritone(page, { instrumentId: 'sax-alto' });
   const button = page.getByRole('button', { name: 'Metronome' });
   await expect(button).toBeVisible({ timeout: 15_000 });
@@ -31,12 +31,16 @@ test('the Metronome starts, pulses beat one, keeps running with the panel closed
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
   await expect(button).toBeFocused();
-  await expect(button).toHaveAttribute('data-running', 'true');
-  await expect(button).toHaveAccessibleName(/running at 81/);
+  // The click went with the window: the icon has no running state, and reopening shows it stopped, tempo kept.
+  await expect(button).toHaveAccessibleName('Metronome');
   await button.click();
+  await expect(page.getByTestId('metronome-panel')).toHaveAttribute('data-running', 'false');
+  await expect(page.getByTestId('metronome-status')).toHaveText('Stopped');
+  await expect(page.getByTestId('metronome-bpm')).toHaveValue('81');
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('metronome-status')).toContainText('Running at 81');
   await page.keyboard.press('Space');
   await expect(page.getByTestId('metronome-status')).toHaveText('Stopped');
-  await expect(button).toHaveAttribute('data-running', 'false');
 });
 
 test('the icons sit in the bar on Home and in a fixed cluster on a screen without the bar, with names and tooltips', async ({ page }) => {
@@ -64,7 +68,7 @@ test('the icons sit in the bar on Home and in a fixed cluster on a screen withou
   expect(progress.x + progress.width).toBeLessThanOrEqual(box.x);
 });
 
-test('the click keeps running, and the window stays open, from screen to screen, with the bar or without', async ({ page }) => {
+test('the click keeps running, and the window stays open, from screen to screen while it is open, with the bar or without', async ({ page }) => {
   const errors = watchErrors(page);
   await seedBaritone(page, { instrumentId: 'sax-alto' });
   const button = page.getByRole('button', { name: /^Metronome/ });
@@ -74,11 +78,11 @@ test('the click keeps running, and the window stays open, from screen to screen,
   await expect(win).toBeVisible();
   await expect(win.getByRole('heading', { name: 'Metronome' })).toBeVisible();
   await page.getByTestId('metronome-toggle').click();
-  await expect(button).toHaveAttribute('data-running', 'true');
+  await expect(page.getByTestId('metronome-panel')).toHaveAttribute('data-running', 'true');
 
   // Not modal: no scrim, and the screen beneath still takes clicks while the window is open.
   await expect(page.getByTestId('modal-scrim')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Progress' }).click();
+  await page.getByTestId('progress-bubble').click();
   await expect(page).toHaveURL(/#\/progress$/);
   await expect(win).toBeVisible();
 
@@ -88,21 +92,19 @@ test('the click keeps running, and the window stays open, from screen to screen,
   await expect(page.locator('.app-bar')).toHaveCount(0);
   await expect(win).toBeVisible();
   await expect(page.getByTestId('metronome-status')).toContainText('Running at 80');
-  await expect(button).toHaveAttribute('data-running', 'true');
   await expect(page.getByTestId('metronome-dot-1')).toHaveAttribute('data-on', 'true', { timeout: 5_000 });
   await expect(page.getByTestId('metronome-dot-2')).toHaveAttribute('data-on', 'true', { timeout: 5_000 });
 
-  // Closed from here, it stays closed on the next screen, still running; the icon opens it again.
+  // Closed from here, it stays closed on the next screen, and the click stopped with it; the icon opens it again, stopped.
   await win.getByRole('button', { name: 'Close' }).click();
   await expect(win).toBeHidden();
   await expect(button).toBeFocused();
   await page.evaluate(() => (location.hash = '#/'));
   await expect(page.getByTestId('screen-home')).toBeVisible();
   await expect(win).toBeHidden();
-  await expect(button).toHaveAttribute('data-running', 'true');
   await button.click();
   await expect(win).toBeVisible();
-  await expect(page.getByTestId('metronome-status')).toContainText('Running at 80');
+  await expect(page.getByTestId('metronome-status')).toHaveText('Stopped');
   await page.keyboard.press('Escape');
   await expect(win).toBeHidden();
   expect(errors).toEqual([]);
@@ -114,23 +116,21 @@ test('a try disables both icons with the reason, closes the window, stops the cl
   const tools = page.getByTestId('app-tools');
   const metro = tools.getByRole('button', { name: /^Metronome/ });
   const tuner = tools.getByRole('button', { name: /^Tuner/ });
+  const win = page.getByTestId('metronome-window');
   await expect(metro).toBeVisible({ timeout: 15_000 });
   await metro.click();
   await page.getByTestId('metronome-toggle').click();
-  await expect(metro).toHaveAttribute('data-running', 'true');
-  await page.getByTestId('metronome-window').getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByTestId('metronome-panel')).toHaveAttribute('data-running', 'true');
 
+  // The window is open and running as the player leaves Home for the read-through, which has no app bar and is not a try.
   await setupAndStart(page);
-  // The read-through has no app bar and is not a try: the icons work and the click still runs.
   await expect(page.locator('.app-bar')).toHaveCount(0);
-  await expect(metro).toHaveAttribute('data-running', 'true');
+  await expect(win).toBeVisible();
+  await expect(page.getByTestId('metronome-panel')).toHaveAttribute('data-running', 'true');
   await expect(tuner).not.toHaveAttribute('aria-disabled', 'true');
   await page.getByRole('button', { name: 'Show the music' }).click();
   await expect(page.getByTestId('screen-practice.scan')).toHaveAttribute('data-state', 'scanning');
-  await metro.click();
-  await expect(page.getByTestId('metronome-window')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('metronome-window')).toBeHidden();
+  await expect(win).toBeVisible();
   await page.getByRole('button', { name: 'Start playing' }).click();
 
   await expect(page.getByTestId('screen-practice.play')).toBeVisible({ timeout: 15_000 });
@@ -141,8 +141,7 @@ test('a try disables both icons with the reason, closes the window, stops the cl
     await expect(b).toHaveAccessibleName(`${tool}: not available during a try`);
     await expect(b).toHaveAttribute('title', `${tool}: not available during a try`);
   }
-  await expect(page.getByTestId('metronome-window')).toHaveCount(0);
-  await expect(metro).toHaveAttribute('data-running', 'false');
+  await expect(win).toHaveCount(0);
   // The icons sit clear of the take's toolbar.
   const t = (await tools.boundingBox())!;
   const right = (await page.locator('.perform-right').boundingBox())!;
@@ -153,8 +152,9 @@ test('a try disables both icons with the reason, closes the window, stops the cl
   await page.getByRole('dialog').getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(page.getByTestId('screen-practice.results')).toBeVisible({ timeout: 15_000 });
   await expect(metro).toBeEnabled();
-  await expect(metro).toHaveAttribute('data-running', 'false');
   await expect(tuner).toBeEnabled();
+  await metro.click();
+  await expect(page.getByTestId('metronome-status')).toHaveText('Stopped');
 });
 
 test('the window is small, rests clear of Start playing, is dragged by its title bar, stays inside the screen and is remembered', async ({ page }) => {
