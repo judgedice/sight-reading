@@ -40,7 +40,7 @@ import { countdownCrossing } from './read-model.ts';
 import { useReadSounds, type ReadSounds } from './read-sounds.tsx';
 import { usePracticeFlowServices, type PracticeFlowServices } from './services.ts';
 import { PractiseWithoutListeningNotice } from '../states/States.tsx';
-import { scaleTitle } from '../scales/index.ts';
+import { chartPathOf, scaleTitle } from '../scales/index.ts';
 import './scan.css';
 
 const NEVER: Readable<boolean> = { get: () => false, subscribe: () => () => undefined };
@@ -178,7 +178,7 @@ function ModeChip({ mode, reason, scanning, remainingSec, totalSec }: { mode: 'r
 function Toolbar({ prepared, reason, menu, mode, scanning, remainingSec, totalSec, onHome, overflowOpen, setOverflowOpen, setOverflowAnchor }: ToolbarProps) {
   return (
     <header className="scan-toolbar">
-      <Button label={copy('nav.home')} variant="quiet" size="compact" icon="chevron-left" onClick={onHome} className="scan-home" />
+      <Button label={copy(prepared?.scale?.changes ? 'action.backToChart' : 'nav.home')} variant="quiet" size="compact" icon="chevron-left" onClick={onHome} className="scan-home" />
       {scanning && prepared ? (
         <p className="scan-summary scan-summary-bar">
           <BeatUnitText text={scanSummary(prepared)} />
@@ -422,8 +422,8 @@ export function ScanScreen(_props: ScreenProps) {
     if (scanning && !isScale) {
       setLeaveAfterSkip(true);
       setDialog('skip');
-    } else navigate('/');
-  }, [scanning, isScale, navigate]);
+    } else navigate(chartPathOf(prepared?.scale) ?? '/');
+  }, [scanning, isScale, navigate, prepared?.scale]);
 
   const shortcuts = settings.accessibility.keyboardShortcuts;
   const press = sounds.press;
@@ -508,7 +508,7 @@ export function ScanScreen(_props: ScreenProps) {
   const requestedBars = settings.practice.bars;
   const note = prepared && !prepared.scale ? servedBarsNote(prepared, requestedBars) : null;
   const sLine = prepared && !prepared.scale ? sourceLine(prepared.source) : null;
-  const scaleChip = prepared?.scale ? copy('scales.scan.chip', { title: scaleTitle(prepared.scale) }) : null;
+  const scaleChip = prepared?.scale ? copy(prepared.scale.changes ? 'changes.scan.chip' : 'scales.scan.chip', { title: scaleTitle(prepared.scale) }) : null;
   // Practice has no reading timer: the same line for the whole read-through. Ranked says when the count-in is near.
   const soon = startingInSeconds(mode, remainingSec);
   const readHint = mode === 'practice' ? copy('scan.practice.readHint') : soon !== null ? copy('scan.ranked.soon', { seconds: soon }) : null;

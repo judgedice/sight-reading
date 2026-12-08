@@ -16,6 +16,7 @@ import type {
   PreparedEvent,
   PreparedExcerpt,
   PreparedMeasure,
+  ChangesRef,
   ScaleDef,
   ScaleMode,
   ScaleRef,
@@ -55,20 +56,22 @@ export function degreeInterval(degree: number, mode: ScaleMode, alter = 0): Inte
 }
 
 /** The scale's key signature: the tonic's own major or minor key. */
-export function scaleKey(ref: Pick<ScaleRef, 'tonic' | 'mode'>): KeySig {
+export function scaleKey(ref: Pick<ScaleRef, 'tonic' | 'mode' | 'changes'>): KeySig {
+  if (ref.changes) return { fifths: ref.changes.writtenFifths, mode: 'major' };
   const k = keyFromTonic(ref.tonic, ref.mode);
   if (!isValidKey(k)) throw new RangeError(`no key signature for ${ref.tonic.step}${ref.tonic.alter} ${ref.mode}`);
   return k;
 }
 
 /** The written pitches of the scale, in order. */
-export function scalePitches(ref: Pick<ScaleRef, 'tonic' | 'mode' | 'degrees' | 'alters'>): SpelledPitch[] {
+export function scalePitches(ref: Pick<ScaleRef, 'tonic' | 'mode' | 'degrees' | 'alters' | 'changes'>): SpelledPitch[] {
+  if (ref.changes) return ref.changes.notes.map((n) => n.written);
   if (ref.alters && ref.alters.length !== ref.degrees.length) throw new RangeError('a scale needs one alteration per degree, or none');
   return ref.degrees.map((d, i) => transposePitch(ref.tonic, degreeInterval(d, ref.mode, ref.alters?.[i] ?? 0)));
 }
 
 /** The lowest and highest written MIDI note of the scale. */
-export function scaleRange(ref: Pick<ScaleRef, 'tonic' | 'mode' | 'degrees' | 'alters'>): [number, number] {
+export function scaleRange(ref: Pick<ScaleRef, 'tonic' | 'mode' | 'degrees' | 'alters' | 'changes'>): [number, number] {
   const midis = scalePitches(ref).map(toMidi);
   return [Math.min(...midis), Math.max(...midis)];
 }
@@ -175,6 +178,43 @@ export function scaleRhythm(n: number, ref: Pick<ScaleRef, 'meter' | 'noteBeats'
   return { pieces, barTicks, bars: end / barTicks };
 }
 
+/** A changes drill's notes as pieces, one per bar they touch (a note across a barline is tied), and its bars. */
+function changesRhythm(c: ChangesRef, meterRef: Pick<ScaleRef, 'meter'>): { pieces: Piece[]; barTicks: number; bars: number } {
+  const meter = parseMeter(meterRef.meter);
+  const unit = meter.countUnitTicks;
+  const barTicks = unit * meter.countsPerBar;
+  const pieces: Piece[] = [];
+  c.notes.forEach((n, note) => {
+    const t0 = Math.round(n.beat * unit);
+    const end = t0 + Math.max(1, Math.round(n.beats * unit));
+    let start = t0;
+    while (start < end) {
+      const stop = Math.min(end, (Math.floor(start / barTicks) + 1) * barTicks);
+      pieces.push({ note, tick: start, dur: stop - start, tieStart: stop < end, tieStop: start > t0 });
+      start = stop;
+    }
+  });
+  const last = pieces[pieces.length - 1];
+  return { pieces, barTicks, bars: Math.max(1, last ? Math.ceil((last.tick + last.dur) / barTicks) : 1) };
+}
+
+/** A changes drill as a scale reference, so it runs through the scale try, grading, results and History as a scale does. */
+export function changesScaleRef(changes: ChangesRef): ScaleRef {
+  const first = changes.notes[0]?.written;
+  if (!first) throw new RangeError('a changes drill needs at least one note');
+  return {
+    id: `changes-${changes.chartId}-${changes.drill}-${changes.fromBar}-${changes.toBar}`,
+    pattern: `changes-${changes.drill}`,
+    degrees: [],
+    tonic: first,
+    mode: 'major',
+    meter: '4/4',
+    noteBeats: 1,
+    minLastBeats: 1,
+    changes,
+  };
+}
+
 const negate = (iv: Interval): Interval => ({ diatonic: -iv.diatonic || 0, chromatic: -iv.chromatic || 0 });
 
 export interface ScaleMusicOptions {
@@ -195,10 +235,11 @@ export function scaleExcerpt(ref: ScaleRef, inst: Instrument, cfg: Configs, o: S
   const written = scalePitches(ref);
   const writtenKey = scaleKey(ref);
   const toConcert = negate(inst.writtenMinusSounding);
-  const concertKey = transposeKey(writtenKey, toConcert);
-  const concert = written.map((p) => transposePitch(p, toConcert));
+  // A changes drill carries both spellings (the chart's concert names and the written ones); a scale is moved by the instrument's interval.
+  const concertKey: KeySig = ref.changes ? { fifths: ref.changes.concertFifths, mode: 'major' } : transposeKey(writtenKey, toConcert);
+  const concert = ref.changes ? ref.changes.notes.map((n) => n.concert) : written.map((p) => transposePitch(p, toConcert));
   const meter = parseMeter(ref.meter);
-  const { pieces, barTicks, bars } = scaleRhythm(written.length, ref);
+  const { pieces, barTicks, bars } = ref.changes ? changesRhythm(ref.changes, ref) : scaleRhythm(written.length, ref);
 
   const idOf = (p: Piece): string => (p.tieStop ? `n${p.note + 1}t${p.tick}` : `n${p.note + 1}`);
   const measures: PreparedMeasure[] = [];

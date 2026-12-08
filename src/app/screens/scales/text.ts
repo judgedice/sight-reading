@@ -15,7 +15,13 @@ export const noteName = (p: SpelledPitch): string => `${p.step}${SIGN[p.alter] ?
 const midiOf = (p: SpelledPitch): number => 12 * (p.octave + 1) + NATURAL[p.step] + p.alter;
 
 /** "Five-note scale in C major", "B♭ major scale", "A minor scale (natural)", "C major arpeggio", "Blues scale in A". */
-export function scaleTitle(ref: Pick<ScaleRef, 'pattern' | 'tonic' | 'mode'>): string {
+export function scaleTitle(ref: Pick<ScaleRef, 'pattern' | 'tonic' | 'mode' | 'changes'>): string {
+  // A "Play the changes" drill is named by its chart, its bars and its kind: "Autumn Leaves, bars 1 to 8: chord tones".
+  if (ref.changes) {
+    const c = ref.changes;
+    const vars = { chart: c.chartTitle, from: c.fromBar, to: c.toBar, drill: copy(`changes.drill.${c.drill}`) };
+    return copy(c.fromBar === c.toBar ? 'changes.title.bar' : 'changes.title', vars);
+  }
   const k = scaleKey(ref);
   const key = keyName(k);
   // A scale that is not simply major or minor is named by its tonic (PLAN R91): "Blues scale in A", "Dorian scale in D".
@@ -34,7 +40,7 @@ export function patternLine(pattern: string): string | null {
 }
 
 /** The lowest and highest notes, by name. */
-export function scaleSpan(ref: Pick<ScaleRef, 'tonic' | 'mode' | 'degrees' | 'alters'>): { low: string; high: string } {
+export function scaleSpan(ref: Pick<ScaleRef, 'tonic' | 'mode' | 'degrees' | 'alters' | 'changes'>): { low: string; high: string } {
   const pitches = scalePitches(ref);
   let lo = pitches[0] as SpelledPitch;
   let hi = lo;
@@ -77,3 +83,6 @@ export function tryTitle(a: Pick<AttemptRecord, 'kind' | 'scale' | 'credit'>): s
 export function rowTitle(row: Pick<AttemptSummary, 'kind' | 'scale' | 'title'>): string {
   return row.kind === 'scale' && row.scale ? scaleTitle(row.scale) : row.title;
 }
+
+/** Where a "Play the changes" drill goes back to: its chart. Null for any other try. */
+export const chartPathOf = (scale: Pick<ScaleRef, 'changes'> | undefined | null): string | null => (scale?.changes ? `/charts/${encodeURIComponent(scale.changes.chartId)}` : null);

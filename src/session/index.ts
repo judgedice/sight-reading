@@ -106,6 +106,7 @@ export {
 
 // Scales (PLAN ruling 68) live in corpus/; app/ reaches them through session/ (01 §4.2 boundaries).
 export {
+  changesScaleRef,
   isScaleExcerptId,
   loadScales,
   nextScaleId,

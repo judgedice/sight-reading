@@ -1,7 +1,7 @@
 /** What the Guitar chords screens need from the composition root. The screens never reach IndexedDB or the page reader directly. */
 import { createContext, useContext } from 'react';
 import type { KeyValue } from '../../../core/platform.ts';
-import type { Interval } from '../../../core/types.ts';
+import type { Interval, ScaleRef } from '../../../core/types.ts';
 import type { ChartStore } from '../../../store/charts.ts';
 import type { ChordsSound } from './chord-player.ts';
 import type { ReaderPort } from './reader.ts';
@@ -34,6 +34,8 @@ export interface ChartInstrument {
   /** Written pitch minus sounding pitch: 0 and 0 for a concert instrument. */
   written: Interval;
   guitar: boolean;
+  /** The written MIDI range "Play the changes" puts its notes in. Absent: the instrument has no drill (concert pitch, or no scales configured). */
+  drillRange?: readonly [number, number];
 }
 
 /** Concert pitch, not guitar: what the chart assumes when the shell gives no instrument. */
@@ -47,6 +49,8 @@ export interface ChordsServices {
   loadReader(): Promise<ReaderPort>;
   /** The audio backend for playing a shape, and the player's microphone setting. Output only: playing never asks for the microphone. */
   sound: ChordsSound;
+  /** Starts a "Play the changes" drill as a try (a scale reference with `changes`) at a tempo; the caller then goes to the try screen. Absent: no drill. */
+  startChanges?(ref: ScaleRef, bpm: number): void;
   /** Clips of a shape from the video site, played in place when the player asks. */
   videos: ChordVideoServices;
   /** A new unique id. */

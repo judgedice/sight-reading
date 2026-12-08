@@ -524,7 +524,7 @@ export function recordSummary(record: AttemptRecord, prepared?: { meter: { beats
   const meter = servedMeter(record, prepared);
   const asked = record.settingsResolved.bars;
   // A scale's length is its own, whatever length the setup asked for (PLAN ruling 68).
-  const bars = record.scale ? scaleRhythm(record.scale.degrees.length, record.scale).bars : typeof asked === 'number' ? asked : prepared ? prepared.measures.filter((m) => !m.isPickup).length : null;
+  const bars = record.scale?.changes ? record.scale.changes.bars : record.scale ? scaleRhythm(record.scale.degrees.length, record.scale).bars : typeof asked === 'number' ? asked : prepared ? prepared.measures.filter((m) => !m.isPickup).length : null;
   const parts = [
     // A scale try names itself a scale, never a difficulty (PLAN ruling 68); a piece carries its difficulty's number
     // and plain name (PLAN R91).

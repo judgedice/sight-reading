@@ -1186,6 +1186,45 @@ describe('a scale try on results (PLAN ruling 68)', () => {
     expect([...document.querySelectorAll('button')].some((b) => b.textContent === copy('action.sameScaleAgain'))).toBe(false);
   });
 
+  it('a "Play the changes" drill names its chart and bars, and the way on and back is the chart', () => {
+    const p = (step: 'D' | 'F' | 'A' | 'C', octave: number) => ({ step, alter: 0 as const, octave });
+    const changes = {
+      drill: 'chord-tones' as const,
+      chartId: 'chart 1',
+      chartTitle: 'Autumn Leaves',
+      fromBar: 1,
+      toBar: 4,
+      writtenFifths: 0,
+      concertFifths: 0,
+      bars: 4,
+      notes: [p('D', 4), p('F', 4), p('A', 4), p('C', 5)].map((w, i) => ({ written: w, concert: w, beat: i, beats: 1 })),
+    };
+    const rec = (): AttemptRecord => {
+      const r = scaleRecord();
+      return { ...r, scale: { ...r.scale!, id: 'changes-chart 1', pattern: 'changes-chord-tones', degrees: [], changes } };
+    };
+    const f = fixture({ record: rec() });
+    const done: string[] = [];
+    f.services.actions.nextScale = () => void done.push('nextScale');
+    f.services.actions.tryAgain = () => void done.push('again');
+    renderScreen(f);
+    expect($('[data-testid="res-scale-title"]').textContent).toBe('Autumn Leaves, bars 1 to 4: chord tones');
+    expect($('[data-testid="res-summary"]').textContent).toContain('4 bars');
+    // Back goes to the chart, and so does the primary button; "Next scale" is not offered.
+    expect([...document.querySelectorAll('button')].some((b) => b.textContent === copy('action.nextScale'))).toBe(false);
+    click($('.res-home'));
+    expect(f.hash.value).toBe('#/charts/chart%201');
+    f.hash.value = '#/practice/results';
+    act(() => f.loc.navigate('/practice/results', false));
+    click(button(copy('action.backToChart')));
+    expect(f.hash.value).toBe('#/charts/chart%201');
+    expect(done).toEqual([]);
+    f.hash.value = '#/practice/results';
+    act(() => f.loc.navigate('/practice/results', false));
+    click(button(copy('action.sameDrillAgain')));
+    expect(done).toEqual(['again']);
+  });
+
   it('never opens the session summary after a scale', () => {
     const rec = attemptFrom('case05-key-signature-f-sharp');
     const f = fixture({ record: scaleRecord() });
