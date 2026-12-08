@@ -30,9 +30,19 @@ Agent runs report their own token use, so those figures are exact. The main sess
 | 2026-12-08 | Metronome | at least 162 (the count after a container restart; use before it is not known) | 230 to 540 |
 
 Day total for 2026-12-07: 885 in agents, plus the main session's own use (not visible; several hundred at least). The day is at or over the 1,000,000 budget.
+| 2026-12-08 | Tools as icons, Metronome window, guitar default | 263 | not estimated (owner change) |
+| 2026-12-08 | Count-in always two bars, restarts removed | 320 | not estimated (owner change) |
+| 2026-12-08 | QA: code review | 225 | not estimated |
+| 2026-12-08 | QA: experience test in a browser | 213 | not estimated |
+| 2026-12-08 | QA fixes: microphone and audio ownership | 460 | not estimated |
+| 2026-12-08 | QA fixes: interface, chords, copy, recordings | 386 | not estimated |
 
-Day total for 2026-12-08 so far: at least 636 in agents, plus the main session's own use (not visible). Four pieces of work landed under their estimates.
+Day total for 2026-12-08 (one working stretch, afternoon through overnight): at least 2,503 in agents, plus the main session's own use (not visible). Over the 2,000,000 budget by at least 503. The four planned pieces cost 636 against 960 to 2,120 estimated; the overrun is the owner's changes (583), QA (438), and QA fixes (846), none of which had an estimate.
 
 ## Run-outs
 
-None recorded.
+No run-out (tokens never ran out).
+
+## Overruns
+
+- 2026-12-08: at least 2,503 spent against 2,000,000. Cause: QA and its fixes were added without an estimate, and the two fix agents were started with about 360 left. Adjustment: budget QA at about 40% of build cost for each step from now on, and start no agent whose low estimate exceeds what is left in the day.
