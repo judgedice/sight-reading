@@ -30,8 +30,8 @@ const isView = (v: unknown): v is View => typeof v === 'string' && (VIEWS as rea
 
 const NO_INSTRUMENT = { get: (): ChartInstrument => CONCERT_INSTRUMENT, subscribe: (): (() => void) => () => undefined };
 
-/** The view a chart opens in until the player chooses one: chord tones, or the guitar view (page and list) for a guitarist. */
-export const defaultView = (i: ChartInstrument): View => (i.guitar ? 'page' : 'tones');
+/** The view a chart opens in until the player chooses one: chord tones, or the guitar shapes for a guitarist. */
+export const defaultView = (i: ChartInstrument): View => (i.guitar ? 'chart' : 'tones');
 /** What the editor is open on: a chord, or a new chord not yet in the list. */
 type Editing = { kind: 'chord'; id: string } | { kind: 'new'; id: string; at: number; systemIndex: number; barIndex: number | null; box: ChartBox | null };
 

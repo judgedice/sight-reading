@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { axeSeriousViolations } from './design/helpers.ts';
 import { generatedPage } from './chords-fixture.ts';
 import { walkWizard, watchErrors } from './loop/flow.ts';
+import { seedBaritone } from './pitch-needle/voice.ts';
 
 test.beforeEach(() => {
   test.skip(test.info().project.name !== 'chromium', 'chromium project only');
@@ -375,5 +376,31 @@ test('chord tones: written for an alto saxophone, the chart shows A7 as A, C sha
   await expect(first.locator('[data-guide=true]')).toHaveCount(2);
   await expect(first.locator('[data-guide=true]').first()).toContainText('guide tone');
   expect(await axeSeriousViolations(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('a guitarist opens a chart on Guitar shapes, a stored choice wins, and an empty chart opens on Page', async ({ page }) => {
+  const errors = watchErrors(page);
+  // Settings as a guitarist who has finished setup (the wizard offers voices and band instruments).
+  await seedBaritone(page, { instrumentId: 'guitar' });
+  await page.goto('./#/charts');
+
+  // An empty chart shows the page and its list, where chords are added.
+  await page.getByRole('button', { name: 'Type the chords instead' }).click();
+  await expect(page).toHaveURL(/#\/charts\/.+/);
+  await expect(page.getByRole('radio', { name: 'Page' })).toBeChecked();
+  await page.getByLabel('Chords in order').fill('C7 Dm7 | Fmaj7');
+  await page.getByRole('button', { name: 'Add these chords' }).click();
+
+  // With chords in it, the same chart reads as Guitar shapes for a guitarist (no choice made yet).
+  await page.reload();
+  await expect(page.getByTestId('screen-chords-chart')).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Guitar shapes' })).toBeChecked();
+  await expect(page.getByTestId('chart-chord')).toHaveCount(3);
+
+  // A choice made by the player is remembered and wins over the default.
+  await page.getByRole('radio', { name: 'Page' }).check({ force: true });
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Page' })).toBeChecked();
   expect(errors).toEqual([]);
 });

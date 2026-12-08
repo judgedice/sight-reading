@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createChartStore, memoryPages } from '../../../store/charts.ts';
 import { STANDARD_TUNING } from '../../../guitar/index.ts';
+import { KV_CHART_VIEW } from '../../../store/keys.ts';
 import { MemoryKv } from '../../../store/test-data.ts';
 import { setNativePagePrinter } from '../../../ui/print-page.ts';
 import { act, click, mount, type Mounted } from '../../../ui/primitives/test-render.ts';
@@ -46,9 +47,14 @@ const GUITAR: ChartInstrument = { id: 'guitar', label: 'Guitar', written: { diat
 const ALTO: ChartInstrument = { id: 'sax-alto', label: 'Alto saxophone', written: { diatonic: 5, chromatic: 9 }, guitar: false };
 const fixed = (i: ChartInstrument) => ({ get: () => i, subscribe: () => () => undefined });
 
-function setup(reader?: ReaderPort, instrument: ChartInstrument = GUITAR) {
+/**
+ * `view` is the remembered choice: most tests here are about the page and its list, so a guitarist's setup remembers
+ * Page unless a test passes `null` to see the default (Guitar shapes).
+ */
+function setup(reader?: ReaderPort, instrument: ChartInstrument = GUITAR, view: 'page' | null = instrument.guitar ? 'page' : null) {
   const audio = fakeAudio();
   const kv = new MemoryKv();
+  if (view) void kv.set(KV_CHART_VIEW, view);
   const charts = createChartStore(kv, memoryPages());
   const svc: ChordsServices = {
     charts,
@@ -662,11 +668,12 @@ describe('Chord tones view', () => {
     expect(guides).toEqual(['C♯Third, guide tone', 'GFlat seventh, guide tone']);
   });
 
-  it('opens on the existing view for a guitarist, and remembers the last choice', async () => {
-    const guitar = setup();
+  it('opens on Guitar shapes for a guitarist, and remembers the last choice', async () => {
+    const guitar = setup(undefined, GUITAR, null);
     await seedChart(guitar.charts, 'C7');
     await render(guitar.svc, <ChartScreen id="c1" />);
-    expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('page');
+    expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('chart');
+    expect((q('[role=radiogroup] input:checked') as HTMLInputElement).parentElement!.textContent).toBe('Guitar shapes');
     click(byText('label', 'Chord tones'));
     await flush();
     expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('tones');
@@ -675,6 +682,21 @@ describe('Chord tones view', () => {
     const again: ChordsServices = { ...guitar.svc };
     await render(again, <ChartScreen id="c1" />);
     expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('tones');
+  });
+
+  it('lets a stored Page choice win for a guitarist, and still opens an empty chart on Page', async () => {
+    const guitar = setup(); // remembers Page
+    await seedChart(guitar.charts, 'C7');
+    await render(guitar.svc, <ChartScreen id="c1" />);
+    expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('page');
+    current!.unmount();
+    current = null;
+
+    const fresh = setup(undefined, GUITAR, null);
+    const { emptyChart } = await import('./model.ts');
+    await fresh.charts.save(emptyChart({ id: 'e1', title: 'Empty', now: '2026-03-01T00:00:00.000Z' }));
+    await render(fresh.svc, <ChartScreen id="e1" />);
+    expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('page');
   });
 
   it('shows a chord it cannot read with its symbol and a plain message, and keeps going', async () => {

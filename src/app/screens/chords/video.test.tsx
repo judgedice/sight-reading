@@ -9,7 +9,7 @@ import { shapePatternKey } from '../../../guitar/index.ts';
 import { KV_CHORD_VIDEO_PREFIX } from '../../../store/chord-videos.ts';
 import { createChartStore, memoryPages } from '../../../store/charts.ts';
 import { exportAll } from '../../../store/export-import.ts';
-import { KV_CHORD_VIDEO_NOTICE } from '../../../store/keys.ts';
+import { KV_CHART_VIEW, KV_CHORD_VIDEO_NOTICE } from '../../../store/keys.ts';
 import { MemoryKv, memoryRepos } from '../../../store/test-data.ts';
 import { act, click, mount, type Mounted } from '../../../ui/primitives/test-render.ts';
 import { RouterProvider, type LocationSource } from '../../router.tsx';
@@ -79,6 +79,8 @@ interface Opts {
 async function setup(o: Opts = {}) {
   const audio = fakeAudio();
   const kv = o.kv ?? new MemoryKv();
+  // These tests are about the page and its rows: a guitarist's default is the shapes, so remember Page.
+  await kv.set(KV_CHART_VIEW, 'page');
   const charts = createChartStore(kv, memoryPages());
   const doc = appendTyped(emptyChart({ id: 'c1', title: 'Seed', now: '2026-03-01T00:00:00.000Z' }), parseTyped(o.text ?? 'Em7b5 A7 Cm7 F7').chords, () => `k${++n}`);
   await charts.save(doc);
