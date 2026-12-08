@@ -3,6 +3,7 @@ import type { FollowerEvent, PreparedExcerpt, SessionState } from '../../../core
 import { copy } from '../../../ui/copy/copy.ts';
 import type { SessionStatus } from '../../../session/index.ts';
 import { beatUnit } from '../setup/model.ts';
+import { screenTurned as screenTurnedNow } from './screen-turn.ts';
 
 /** 1-based beat in the bar for a score beat; null before the first beat (the pickup lead-in counts back from the bar end). */
 export function beatInBar(scoreBeat: number, beatsPerBar: number): number {
@@ -47,11 +48,13 @@ export function stopVariant(mode: 'ranked' | 'practice', listening: boolean, fir
 
 /**
  * Whether a frozen-frame resize restarts the count-in (04 section 4.4: a rotation during the count-in). Only a
- * hand-held device rotates (`touchPoints` is `navigator.maxTouchPoints`); on a desktop window a resize or any layout
- * change that makes the frame cross from wide to tall is not a rotation and never replays the count-in.
+ * hand-held device rotates (`touchPoints` is `navigator.maxTouchPoints`), and only a real turn of its screen counts
+ * (`screenTurned`: the screen's own orientation changed, see `screen-turn.ts`). A resize or any layout change that
+ * makes the frame cross from wide to tall is not a rotation and never replays the count-in: not on a desktop window,
+ * and not on a touchscreen laptop or a tablet in split view, which have touch points but did not turn.
  */
-export function rotationRestartsCountIn(orientationChanged: boolean, state: SessionState, touchPoints: number): boolean {
-  return orientationChanged && state === 'count-in' && touchPoints > 0;
+export function rotationRestartsCountIn(orientationChanged: boolean, state: SessionState, touchPoints: number, screenTurned: boolean = screenTurnedNow()): boolean {
+  return orientationChanged && state === 'count-in' && touchPoints > 0 && screenTurned;
 }
 
 /** Bars in the strip's input meter (06 section 6.13). */

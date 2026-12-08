@@ -55,12 +55,16 @@ describe('performance model', () => {
     expect(barTempoText(1, '6/8', 60)).toBe('Bar 1 · ♩. = 60');
   });
 
-  it('only a rotation of a hand-held device during the count-in restarts it; a desktop window resize never does', () => {
-    expect(rotationRestartsCountIn(true, 'count-in', 5)).toBe(true);
-    expect(rotationRestartsCountIn(true, 'count-in', 0)).toBe(false);
-    expect(rotationRestartsCountIn(false, 'count-in', 5)).toBe(false);
-    expect(rotationRestartsCountIn(true, 'performing', 5)).toBe(false);
-    expect(rotationRestartsCountIn(true, 'scanning', 5)).toBe(false);
+  it('only a real turn of a hand-held device during the count-in restarts it; a window that changes shape never does', () => {
+    expect(rotationRestartsCountIn(true, 'count-in', 5, true)).toBe(true);
+    expect(rotationRestartsCountIn(true, 'count-in', 0, true)).toBe(false);
+    expect(rotationRestartsCountIn(false, 'count-in', 5, true)).toBe(false);
+    expect(rotationRestartsCountIn(true, 'performing', 5, true)).toBe(false);
+    expect(rotationRestartsCountIn(true, 'scanning', 5, true)).toBe(false);
+    // A touchscreen laptop (touch points, no turn): its window going from wide to tall is not a rotation.
+    expect(rotationRestartsCountIn(true, 'count-in', 10, false)).toBe(false);
+    // Where nothing says the screen turned (no orientation API here), the default is no restart.
+    expect(rotationRestartsCountIn(true, 'count-in', 5)).toBe(false);
   });
 
   it('picks the stop confirm per 04 section 5.10', () => {
