@@ -75,6 +75,7 @@ import type {
   RankedReason,
   RecheckResult,
   Rng,
+  ScaleRef,
   ScalesConfig,
   SelectionHistory,
   SelectionResult,
@@ -470,7 +471,7 @@ export class PracticeSession implements PracticeSessionInstance {
   /** The settings of the last `prepare`, for `retry` after a failed prepare. */
   private lastSettings: PracticeSettings | null = null;
   /** The last `prepareScale` request, for `retry` (null after an excerpt's `prepare`). */
-  private lastScale: { scaleId: string; bpm?: number; keep?: true } | null = null;
+  private lastScale: { scaleId: string; bpm?: number; keep?: true; changes?: ScaleRef } | null = null;
   private _lastError: SessionError | null = null;
   /** The audio clock at the last poll, to notice a context that was reopened (its clock starts at 0). */
   private lastPollClock: number | null = null;
@@ -624,10 +625,23 @@ export class PracticeSession implements PracticeSessionInstance {
    * the count-in, Listen and diagnostics are the excerpt's own.
    */
   async prepareScale(scaleId: string, s: PracticeSettings, bpm?: number, o: { keep?: boolean } = {}): Promise<PreparedExcerpt> {
+    return this.prepareScaleTry(scaleId, s, bpm, o.keep === true, null);
+  }
+
+  /**
+   * A "Play the changes" drill (roadmap item 4): notes written out from a chart's chords, run exactly as a scale try is
+   * (count-in, grading, results, History), never kept and never changing XP, rank or difficulty. `ref` is a scale
+   * reference with `changes` set (`changesScaleRef`).
+   */
+  async prepareChanges(ref: ScaleRef, s: PracticeSettings, bpm?: number): Promise<PreparedExcerpt> {
+    if (!ref.changes) throw new SessionError('unknown', 'prepareChanges needs a changes drill');
+    return this.prepareScaleTry(ref.id, s, bpm, false, ref);
+  }
+
+  private async prepareScaleTry(scaleId: string, s: PracticeSettings, bpm: number | undefined, keep: boolean, changes: ScaleRef | null): Promise<PreparedExcerpt> {
     if (this.inTake()) throw new SessionError('unknown', 'prepareScale during a take');
     this.lastSettings = s;
-    const keep = o.keep === true;
-    this.lastScale = { scaleId, ...(bpm !== undefined ? { bpm } : {}), ...(keep ? { keep: true as const } : {}) };
+    this.lastScale = { scaleId, ...(bpm !== undefined ? { bpm } : {}), ...(keep ? { keep: true as const } : {}), ...(changes ? { changes } : {}) };
     this.stopPolling();
     this.setState('loading');
     try {
@@ -635,7 +649,13 @@ export class PracticeSession implements PracticeSessionInstance {
       if (!scales) throw new SessionError('unknown', 'no scales are configured');
       // Everything up to the read-through happens at once, so the caller can open audio in the same gesture
       // (`ensureAudio` right after this call, as "Show the music" does for an excerpt).
-      const prepared = prepareScale(scales, this.cfg, s.instrumentId, scaleId, bpm);
+      let prepared: PreparedExcerpt;
+      if (changes) {
+        const inst = this.cfg.instrumentById[s.instrumentId];
+        if (!inst) throw new RangeError(`unknown instrument ${s.instrumentId}`);
+        const want = bpm !== undefined && Number.isFinite(bpm) ? bpm : 60;
+        prepared = scaleExcerpt(changes, inst, this.cfg, { level: scales.level, bpm: Math.round(Math.min(scales.tempo.maxBpm, Math.max(scales.tempo.minBpm, want))), tempo: scales.tempo });
+      } else prepared = prepareScale(scales, this.cfg, s.instrumentId, scaleId, bpm);
       const plan = planTake(prepared, this.cfg);
       // The record says what was sung: the scale's key, meter, tempo and difficulty, and the mode it was served in.
       const mode = keep ? 'ranked' : 'practice';
@@ -683,6 +703,8 @@ export class PracticeSession implements PracticeSessionInstance {
   /** "Next scale" on results (PLAN ruling 68): the scale after this one in the instrument's set, at the same tempo. */
   nextScale(): Promise<PreparedExcerpt> {
     const c = this.current;
+    // A changes drill has no set to step through: it starts again (the chart's own sections are chosen on the chart).
+    if (c?.scale && c.prepared.scale?.changes) return this.prepareChanges(c.prepared.scale, c.settings, c.scale.bpm);
     // The set that holds the scale: simple scales and harder scales each have their own (PLAN R91).
     const set = c?.scale ? scaleSetOf(this.opts.scales, c.settings.instrumentId, c.scale.scaleId) : null;
     if (!c?.scale || !set) return Promise.reject(new SessionError('unknown', 'nextScale without a scale on screen'));
@@ -783,7 +805,8 @@ export class PracticeSession implements PracticeSessionInstance {
     const s = this.lastSettings;
     if (!s) return false;
     const scale = this.lastScale;
-    if (scale) void this.prepareScale(scale.scaleId, s, scale.bpm, { keep: scale.keep === true }).catch(() => undefined);
+    if (scale?.changes) void this.prepareChanges(scale.changes, s, scale.bpm).catch(() => undefined);
+    else if (scale) void this.prepareScale(scale.scaleId, s, scale.bpm, { keep: scale.keep === true }).catch(() => undefined);
     else void this.prepare(s).catch(() => undefined);
     return true;
   }

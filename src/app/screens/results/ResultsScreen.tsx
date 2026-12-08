@@ -17,7 +17,7 @@ import { RankUpCard } from '../sheets/RankUpCard.tsx';
 import { SessionSummary } from '../sheets/SessionSummary.tsx';
 import { summarizeSession, summaryDue } from '../sheets/summary.ts';
 import { creditLine, rankUpEvent, recordSummary, reviewSubtitle, type HearSpan } from './model.ts';
-import { tryTitle } from '../scales/index.ts';
+import { chartPathOf, tryTitle } from '../scales/index.ts';
 import { ResultsListen, isListening, useResultsSound } from './ResultsListen.tsx';
 import { ResultsPanel } from './ResultsPanel.tsx';
 import type { ResultsServices } from './services.ts';
@@ -147,6 +147,12 @@ export function ResultsScreen(_props: ScreenProps) {
 
   const proceed = (): void => {
     services.stopSounds?.();
+    // After a "Play the changes" drill the way on is back to its chart.
+    const chart = chartPathOf(record?.scale);
+    if (chart) {
+      navigate(chart);
+      return;
+    }
     // After a scale try, Next is "Next scale" (PLAN ruling 68).
     const handled = record?.kind === 'scale' ? actions.nextScale?.() : actions.next?.();
     if (handled === true) return;
@@ -357,7 +363,7 @@ export function ResultsScreen(_props: ScreenProps) {
   return (
     <section className="res-screen" data-testid="screen-practice.results" data-route-id="practice.results">
       <header className="res-toolbar">
-        <Button label={text('nav.home')} variant="quiet" size="compact" icon="chevron-left" onClick={() => navigate('/')} className="res-home" />
+        <Button label={text(chartPathOf(record.scale) ? 'action.backToChart' : 'nav.home')} variant="quiet" size="compact" icon="chevron-left" onClick={() => navigate(chartPathOf(record.scale) ?? '/')} className="res-home" />
         <p className="res-summary" data-testid="res-summary">
           <BeatUnitText text={recordSummary(record, prepared)} />
         </p>

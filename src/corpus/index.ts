@@ -16,6 +16,7 @@ export {
 export { prepareExcerpt, TranspositionError, fitsInKey, type TranspositionErrorCode } from './transpose/index.ts';
 export { buildExpectedNotes } from './expected/index.ts';
 export {
+  changesScaleRef,
   isScaleExcerptId,
   loadScales,
   nextScaleId,

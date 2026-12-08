@@ -725,3 +725,77 @@ describe('Chord tones view', () => {
     expect(seen).toEqual(['tones', 'Seed, chord tones for Alto saxophone']);
   });
 });
+
+describe('Play the changes', () => {
+  const ALTO_DRILL: ChartInstrument = { ...ALTO, drillRange: [58, 84] };
+  const withDrill = (instrument: ChartInstrument = ALTO_DRILL) => {
+    const s = setup(undefined, instrument);
+    const start = vi.fn();
+    s.svc.startChanges = start;
+    return { ...s, start };
+  };
+  const written = (ref: { changes?: { notes: { written: { step: string; alter: number } }[] } }): string[] =>
+    (ref.changes?.notes ?? []).map((x) => `${x.written.step}${x.written.alter === 0 ? '' : x.written.alter > 0 ? '#' : 'b'}`);
+
+  it('starts the chosen drill for the chart, written for the player instrument, and opens the try screen', async () => {
+    const { svc, charts, start } = withDrill();
+    await seedChart(charts, 'Dm7 G7 | Cmaj7');
+    await render(svc, <ChartScreen id="c1" />);
+    click(q('[data-testid=play-changes-button]'));
+    await flush();
+    expect(q('[data-testid=play-changes]').textContent).toContain('Whole chart, bars 1 to 2');
+    click(byText('[data-testid=play-changes] label', 'Roots'));
+    await flush();
+    click(q('[data-testid=changes-start]'));
+    await flush();
+    expect(start).toHaveBeenCalledTimes(1);
+    const [ref, bpm] = start.mock.calls[0]!;
+    expect(bpm).toBe(60);
+    expect(ref.changes).toMatchObject({ drill: 'roots', chartId: 'c1', chartTitle: 'Seed', fromBar: 1, toBar: 2 });
+    // Concert Dm7 G7 Cmaj7 is B, E, A for an alto saxophone.
+    expect(written(ref)).toEqual(['B', 'E', 'A']);
+    expect(nav).toHaveBeenCalledWith('/practice/scan');
+  });
+
+  it('plays the arpeggios by default and the guide tones when chosen', async () => {
+    const { svc, charts, start } = withDrill();
+    await seedChart(charts, 'Dm7 | G7');
+    await render(svc, <ChartScreen id="c1" />);
+    click(q('[data-testid=play-changes-button]'));
+    await flush();
+    click(q('[data-testid=changes-start]'));
+    expect(written(start.mock.calls[0]![0])).toEqual(['B', 'D', 'F#', 'A', 'E', 'G#', 'B', 'D']);
+    click(byText('[data-testid=play-changes] label', 'Guide tones'));
+    await flush();
+    click(q('[data-testid=changes-start]'));
+    expect(start.mock.calls[1]![0].changes.drill).toBe('guide-tones');
+    expect(written(start.mock.calls[1]![0])).toEqual(['D', 'A', 'G#', 'D']);
+  });
+
+  it('offers a long chart a part at a time', async () => {
+    const { svc, charts, start } = withDrill();
+    await seedChart(charts, ['C', 'F', 'G', 'C', 'F', 'G', 'C', 'F', 'Dm7', 'G7', 'Cmaj7', 'Am7'].join(' | '));
+    await render(svc, <ChartScreen id="c1" />);
+    click(q('[data-testid=play-changes-button]'));
+    await flush();
+    const parts = [...document.querySelectorAll('[data-testid=play-changes] [role=radiogroup][aria-label="Part of the chart"] label')].map((e) => e.textContent);
+    expect(parts).toEqual(['Bars 1 to 8', 'Bars 9 to 12']);
+    click(byText('[data-testid=play-changes] label', 'Bars 9 to 12'));
+    await flush();
+    click(q('[data-testid=changes-start]'));
+    expect(start.mock.calls[0]![0].changes).toMatchObject({ fromBar: 9, toBar: 12 });
+  });
+
+  it('is not offered without a drill range (concert pitch) or without anything to start it', async () => {
+    const noRange = withDrill(ALTO);
+    await seedChart(noRange.charts, 'C7');
+    await render(noRange.svc, <ChartScreen id="c1" />);
+    expect(document.querySelector('[data-testid=play-changes-button]')).toBeNull();
+    current!.unmount();
+    current = null;
+    const noStart = setup(undefined, ALTO_DRILL);
+    await seedChart(noStart.charts, 'C7');
+    await render(noStart.svc, <ChartScreen id="c1" />);
+    expect(document.querySelector('[data-testid=play-changes-button]')).toBeNull();
+  });
+});

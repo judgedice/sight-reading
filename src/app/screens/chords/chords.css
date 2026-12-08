@@ -1079,6 +1079,7 @@
   .app-skip-link,
   .ch-bar,
   .ch-controls,
+  .ch-changes,
   .ch-title-input,
   .ch-summary,
   .ch-guess,
@@ -1206,4 +1207,15 @@
   color: var(--text-muted);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
+}
+
+/* Play the changes: the drill chooser under the chart's controls. */
+.ch-changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface);
 }

@@ -1,5 +1,6 @@
 /** Scales (PLAN ruling 68): generated drill material from `config/scales.json`, written as a `PreparedExcerpt`. */
 export {
+  changesScaleRef,
   degreeInterval,
   isScaleExcerptId,
   nextScaleId,

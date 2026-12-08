@@ -5,7 +5,7 @@
  */
 import { createElement, lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import type { AudioBackend, ClockSeconds, KeyValue, PlatformCapabilities, PlatformServices, WorkerLike, MessagePortLike } from '../../core/platform.ts';
-import type { AppSettings, AttemptRecord, AttributionsFile, Calibration, Configs, CorpusManifest, PlayerProfile, PracticeSettings, PreparedExcerpt, Rng, ScalesConfig } from '../../core/types.ts';
+import type { AppSettings, AttemptRecord, AttributionsFile, Calibration, Configs, CorpusManifest, PlayerProfile, PracticeSettings, PreparedExcerpt, Rng, ScaleRef, ScalesConfig } from '../../core/types.ts';
 import { InputLeases, MatchNoteService, PracticeSession, type PracticeSessionOptions, type RecordingBytes, type RankedAvailability, type SoundPrefs } from '../../session/index.ts';
 import { KV_METRONOME } from '../../store/keys.ts';
 import { metronomeSoundOf } from '../../core/click-sounds.ts';
@@ -376,6 +376,12 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     session.prepareScale(scaleId, settings.get().practice, bpm ?? undefined, { keep }).catch(() => undefined);
     // The click is the gesture that shows the music (no cover), so audio opens here, as "Show the music" opens it for
     // an excerpt (05 W1). The scale is already on screen: prepareScale is synchronous up to the scan.
+    session.ensureAudio().catch(() => undefined);
+  };
+  /** Starts a "Play the changes" drill: the same route as a scale try, with audio opened in the same gesture. */
+  const startChangesTry = (ref: ScaleRef, bpm: number): void => {
+    session.stopSounds();
+    session.prepareChanges(ref, settings.get().practice, bpm).catch(() => undefined);
     session.ensureAudio().catch(() => undefined);
   };
   /**
@@ -1052,7 +1058,9 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     if (!c) {
       const inst = cfg.instrumentById[id];
       const w = inst?.writtenMinusSounding;
-      c = { id, label: inst?.label ?? id, written: { diatonic: w?.diatonic ?? 0, chromatic: w?.chromatic ?? 0 }, guitar: inst?.family === 'guitar' };
+      // "Play the changes" is offered where the instrument has a written range to put the notes in (its tier C).
+      const range = inst?.tiers['C'];
+      c = { id, label: inst?.label ?? id, written: { diatonic: w?.diatonic ?? 0, chromatic: w?.chromatic ?? 0 }, guitar: inst?.family === 'guitar', ...(range && scales ? { drillRange: [range[0], range[1]] as const } : {}) };
       chartInstruments.set(id, c);
     }
     return c;
@@ -1063,6 +1071,8 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     loadReader: () => import('../screens/chords/reader.ts').then((m) => m.loadReaderPort()),
     // Playing a shape is output only (the same unlock as the sound controls); the microphone setting is put back after it.
     sound: { audio: platform.audio, listening: () => settings.get().practice.listening },
+    // "Play the changes": a drill from the chart runs as a scale try (the caller then opens the try screen).
+    startChanges: (ref, bpm) => startChangesTry(ref, bpm),
     videos: { kv, ...(rt.videoHost ? { loopbackPlayer: rt.videoHost } : {}) },
     newId: () => platform.idGen(),
     now: () => platform.clockWall(),

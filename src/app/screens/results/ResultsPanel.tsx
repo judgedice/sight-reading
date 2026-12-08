@@ -290,10 +290,13 @@ function TriesLine({ record, triesAtPiece, onSee }: { record: AttemptRecord; tri
   );
 }
 
-function NextButton({ onClick, testId, scale = false }: { onClick: () => void; testId?: string; scale?: boolean }) {
+/** After a "Play the changes" drill the way on is back to the chart. */
+const isChanges = (record: AttemptRecord): boolean => record.scale?.changes !== undefined;
+
+function NextButton({ onClick, testId, scale = false, chart = false }: { onClick: () => void; testId?: string; scale?: boolean; chart?: boolean }) {
   return (
     <button type="button" className="ui-button ui-button-primary ui-button-default res-next" onClick={onClick} data-autofocus="" {...(testId ? { 'data-testid': testId } : {})}>
-      <span>{text(scale ? 'action.nextScale' : 'action.nextExcerpt')}</span>
+      <span>{text(chart ? 'action.backToChart' : scale ? 'action.nextScale' : 'action.nextExcerpt')}</span>
       <Glyph id="arrow-right" size={16} />
     </button>
   );
@@ -321,8 +324,8 @@ function Actions({ state, record, h, where, barHasNext = false }: { state: Heade
   const scale = record.kind === 'scale';
   return (
     <div className={cls} data-testid={`res-actions-${where}`}>
-      {h.onNext && !barHasNext ? <NextButton onClick={h.onNext} scale={scale} /> : null}
-      {h.onTryAgain && scale ? <Button label={text(record.score?.ranked === true ? 'action.sameScaleAgainPractice' : 'action.sameScaleAgain')} onClick={h.onTryAgain} /> : null}
+      {h.onNext && !barHasNext ? <NextButton onClick={h.onNext} scale={scale} chart={isChanges(record)} /> : null}
+      {h.onTryAgain && scale ? <Button label={text(isChanges(record) ? 'action.sameDrillAgain' : record.score?.ranked === true ? 'action.sameScaleAgainPractice' : 'action.sameScaleAgain')} onClick={h.onTryAgain} /> : null}
       {h.onTryAgain && !scale ? (
         <span title={text('results.practice.tooltip')} className="res-try-again">
           <Button label={text('action.tryAgainPractice')} onClick={h.onTryAgain} />
@@ -495,8 +498,8 @@ export function ResultsPanel(props: ResultsPanelProps) {
 
       {pinned ? (
         <div className="res-pinned" data-testid="res-pinned">
-          {props.onNext ? <NextButton onClick={props.onNext} scale={isScale} /> : null}
-          {props.onTryAgain ? <Button label={text(isScale ? (scale ? 'action.sameScaleAgain' : 'action.sameScaleAgainPractice') : 'action.tryAgainPractice')} onClick={props.onTryAgain} /> : null}
+          {props.onNext ? <NextButton onClick={props.onNext} scale={isScale} chart={isChanges(record)} /> : null}
+          {props.onTryAgain ? <Button label={text(isChanges(record) ? 'action.sameDrillAgain' : isScale ? (scale ? 'action.sameScaleAgain' : 'action.sameScaleAgainPractice') : 'action.tryAgainPractice')} onClick={props.onTryAgain} /> : null}
         </div>
       ) : null}
     </div>

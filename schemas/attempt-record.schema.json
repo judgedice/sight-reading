@@ -830,6 +830,94 @@
       "type": "number",
       "description": "Float, in metronome beats (02 conventions: quarter in x/4, half in 2/2, dotted quarter in 6/8) (01 §5.1)."
     },
+    "ChangesDrill": {
+      "type": "string",
+      "enum": [
+        "roots",
+        "chord-tones",
+        "guide-tones"
+      ],
+      "description": "Which drill \"Play the changes\" makes from a chart's chords."
+    },
+    "ChangesNote": {
+      "type": "object",
+      "properties": {
+        "written": {
+          "$ref": "#/definitions/SpelledPitch"
+        },
+        "concert": {
+          "$ref": "#/definitions/SpelledPitch"
+        },
+        "beat": {
+          "type": "number",
+          "description": "Beats from the start of the drill (0 is the first beat of bar 1)."
+        },
+        "beats": {
+          "type": "number",
+          "description": "Length in beats; may cross a barline (it is written as tied notes)."
+        }
+      },
+      "required": [
+        "written",
+        "concert",
+        "beat",
+        "beats"
+      ],
+      "additionalProperties": false,
+      "description": "One note of a changes drill, written for the instrument and as it sounds, with its place in the drill in beats."
+    },
+    "ChangesRef": {
+      "type": "object",
+      "properties": {
+        "drill": {
+          "$ref": "#/definitions/ChangesDrill"
+        },
+        "chartId": {
+          "type": "string",
+          "description": "The chart the drill came from, for the way back and the label in History."
+        },
+        "chartTitle": {
+          "type": "string"
+        },
+        "fromBar": {
+          "type": "number",
+          "description": "The chart's bars the drill covers, from 1."
+        },
+        "toBar": {
+          "type": "number"
+        },
+        "writtenFifths": {
+          "type": "number",
+          "description": "Key signature fifths of the written and of the concert notation, chosen to fit the notes."
+        },
+        "concertFifths": {
+          "type": "number"
+        },
+        "bars": {
+          "type": "number",
+          "description": "Bars of the drill (it is in 4/4)."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ChangesNote"
+          }
+        }
+      },
+      "required": [
+        "drill",
+        "chartId",
+        "chartTitle",
+        "fromBar",
+        "toBar",
+        "writtenFifths",
+        "concertFifths",
+        "bars",
+        "notes"
+      ],
+      "additionalProperties": false,
+      "description": "The drill a chart's chords make, stored with the attempt so History plays and marks the same notes again."
+    },
     "Clef": {
       "type": "string",
       "enum": [
@@ -1631,6 +1719,10 @@
         "minLastBeats": {
           "type": "number",
           "description": "The last note is held to the end of its bar, and for at least this many beats."
+        },
+        "changes": {
+          "$ref": "#/definitions/ChangesRef",
+          "description": "Set for a \"Play the changes\" drill (roadmap item 4): the notes are those of the chart's chords, written out in full, so `degrees`, `tonic`, `mode`, `noteBeats` and `minLastBeats` are placeholders (the tonic is the first note)."
         }
       },
       "required": [

@@ -18,6 +18,7 @@ import { ChordEditor } from './ChordEditor.tsx';
 import { ChordRow } from './ChordRow.tsx';
 import { appendTyped, buildPlan, insertChord, lines, moveChord, pinShape, placeOnPage, removeChord, setProfile, setStyle, setSymbol, setTitle, unpinShape, type Row } from './model.ts';
 import { PageView } from './PageView.tsx';
+import { PlayChanges } from './PlayChanges.tsx';
 import { PlayAllButton, usePlayState } from './PlayButton.tsx';
 import { CONCERT_INSTRUMENT, useChordsServices, type ChartInstrument } from './services.ts';
 import { TypedEntry } from './TypedEntry.tsx';
@@ -76,6 +77,7 @@ export function ChartScreen({ id }: { id: string }) {
   const [zoom, setZoom] = useState('1');
   const [shapesFor, setShapesFor] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
+  const [changesOpen, setChangesOpen] = useState(false);
 
   const doc = state.status === 'ready' ? state.doc : null;
   const built = useMemo(() => (doc ? buildPlan(doc) : null), [doc]);
@@ -144,6 +146,7 @@ export function ChartScreen({ id }: { id: string }) {
     setEditing(null);
     setShapesFor(null);
     setAdding(false);
+    setChangesOpen(false);
   }, [id]);
 
   if (state.status === 'loading' || (!storedLoaded && chosen === null)) {
@@ -175,6 +178,8 @@ export function ChartScreen({ id }: { id: string }) {
   const total = built.plan;
   const hasPlayable = rows.some((r) => r.parsed);
   const playItems: PlayItem[] = rows.flatMap((r) => (r.step?.voicing ? [{ key: r.chord.id, voicing: r.step.voicing }] : []));
+  // "Play the changes" is offered when the app can start a drill and the instrument has a range to put the notes in.
+  const canDrill = svc.startChanges !== undefined && instrument.drillRange !== undefined;
   const unsureCount = rows.filter((r) => r.unsure).length;
   const showGuess = doc.reading === 'done' && unsureCount + rows.filter((r) => r.chord.confidence !== null).length > 0;
 
@@ -314,8 +319,13 @@ export function ChartScreen({ id }: { id: string }) {
           />
         </div>
         <Button label={chordsCopy('chords.chart.print')} variant="secondary" icon="download" onClick={onPrint} />
+        {canDrill && hasPlayable ? <Button label={chordsCopy('chords.changes.button')} variant={changesOpen ? 'primary' : 'secondary'} aria-expanded={changesOpen} data-testid="play-changes-button" onClick={() => setChangesOpen(!changesOpen)} /> : null}
         {playItems.length > 0 && view !== 'tones' ? <PlayAllButton player={player} state={playState} items={playItems} /> : null}
       </div>
+
+      {changesOpen && canDrill && svc.startChanges ? (
+        <PlayChanges rows={rows} instrument={instrument} chartId={doc.id} chartTitle={printTitle} onStart={svc.startChanges.bind(svc)} onClose={() => setChangesOpen(false)} />
+      ) : null}
 
       {view === 'chart' && !instrument.guitar ? (
         <p className="ch-note" data-testid="shapes-concert">

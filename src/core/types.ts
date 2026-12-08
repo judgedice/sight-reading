@@ -1476,6 +1476,41 @@ export interface ScaleRef {
   noteBeats: number;
   /** The last note is held to the end of its bar, and for at least this many beats. */
   minLastBeats: number;
+  /**
+   * Set for a "Play the changes" drill (roadmap item 4): the notes are those of the chart's chords, written out in full, so
+   * `degrees`, `tonic`, `mode`, `noteBeats` and `minLastBeats` are placeholders (the tonic is the first note).
+   */
+  changes?: ChangesRef;
+}
+
+/** Which drill "Play the changes" makes from a chart's chords. */
+export type ChangesDrill = 'roots' | 'chord-tones' | 'guide-tones';
+
+/** One note of a changes drill, written for the instrument and as it sounds, with its place in the drill in beats. */
+export interface ChangesNote {
+  written: SpelledPitch;
+  concert: SpelledPitch;
+  /** Beats from the start of the drill (0 is the first beat of bar 1). */
+  beat: number;
+  /** Length in beats; may cross a barline (it is written as tied notes). */
+  beats: number;
+}
+
+/** The drill a chart's chords make, stored with the attempt so History plays and marks the same notes again. */
+export interface ChangesRef {
+  drill: ChangesDrill;
+  /** The chart the drill came from, for the way back and the label in History. */
+  chartId: string;
+  chartTitle: string;
+  /** The chart's bars the drill covers, from 1. */
+  fromBar: number;
+  toBar: number;
+  /** Key signature fifths of the written and of the concert notation, chosen to fit the notes. */
+  writtenFifths: number;
+  concertFifths: number;
+  /** Bars of the drill (it is in 4/4). */
+  bars: number;
+  notes: ChangesNote[];
 }
 
 /** One shape of scale (`config/scales.json`). */
