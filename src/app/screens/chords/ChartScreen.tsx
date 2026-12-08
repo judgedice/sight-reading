@@ -123,7 +123,7 @@ export function ChartScreen({ id }: { id: string }) {
   if (!doc || !built) {
     return (
       <div className="ch" data-testid="screen-chords-chart">
-        <Link to="/chords" className="ch-back">
+        <Link to="/charts" className="ch-back">
           <Glyph id="chevron-left" size={22} />
           <span>{chordsCopy('chords.chart.back')}</span>
         </Link>
@@ -230,7 +230,7 @@ export function ChartScreen({ id }: { id: string }) {
     <VideoProvider services={svc.videos} player={player}>
     <div className="ch" data-testid="screen-chords-chart" data-view={shown}>
       <div className="ch-bar">
-        <Link to="/chords" className="ch-back">
+        <Link to="/charts" className="ch-back">
           <Glyph id="chevron-left" size={22} />
           <span>{chordsCopy('chords.chart.back')}</span>
         </Link>

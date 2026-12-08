@@ -76,7 +76,7 @@ export function RouterProvider({ table, dev = import.meta.env.DEV, source, resul
   const { route, redirectTo } = useMemo(() => {
     const path = pathFromHash(hash);
     const matched = matchRoute(table, path, dev) ?? { def: notFoundRoute, path, params: {} };
-    const to = matched.def.redirect?.({ resultOpen: resultOpen?.() ?? false });
+    const to = matched.def.redirect?.({ resultOpen: resultOpen?.() ?? false, params: matched.params });
     if (to === undefined) return { route: matched as ResolvedRoute, redirectTo: null };
     // Resolve at once so the redirecting screen never renders; the effect below fixes the address bar.
     const target = matchRoute(table, to, dev) ?? { def: notFoundRoute, path: to, params: {} };

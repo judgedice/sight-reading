@@ -7,7 +7,7 @@ import { ChordsServicesContext, type ChordsServices } from './services.ts';
 
 function ChordsRoute({ route }: ScreenProps) {
   const id = route.params['id'];
-  return route.def.id === 'chords.chart' && id !== undefined ? <ChartScreen key={id} id={id} /> : <ListScreen />;
+  return route.def.id === 'charts.chart' && id !== undefined ? <ChartScreen key={id} id={id} /> : <ListScreen />;
 }
 
 /** The two routes, with their services bound. */

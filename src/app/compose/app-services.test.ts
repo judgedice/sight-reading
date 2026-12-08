@@ -185,7 +185,7 @@ describe('values', () => {
 describe('composeApp', () => {
   it('binds a real screen to every non-dev route', async () => {
     const app = composeApp(await runtime());
-    const placeholders = app.table.filter((r) => !r.devOnly && r.Screen === PlaceholderScreen).map((r) => r.id);
+    const placeholders = app.table.filter((r) => !r.devOnly && !r.id.startsWith('chords.legacy') && r.Screen === PlaceholderScreen).map((r) => r.id);
     expect(placeholders).toEqual([]);
     app.dispose();
   });

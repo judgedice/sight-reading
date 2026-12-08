@@ -74,7 +74,7 @@ export function AddPanel() {
       }
       return;
     }
-    navigate(`/chords/${encodeURIComponent(doc.id)}`);
+    navigate(`/charts/${encodeURIComponent(doc.id)}`);
   };
 
   const readPage = async (file: File, page: PickedPage): Promise<void> => {

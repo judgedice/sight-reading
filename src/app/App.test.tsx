@@ -41,7 +41,7 @@ describe('App shell', () => {
     mounted = mount(<App location={fakeLocation('')} dev={false} />);
     expect(document.querySelector('[data-testid=screen-home]')).not.toBeNull();
     const tabs = Array.from(document.querySelectorAll('.app-tab'));
-    expect(tabs.map((t) => t.textContent)).toEqual([copy('nav.home'), copy('nav.progress'), copy('nav.history'), copy('nav.guitarChords')]);
+    expect(tabs.map((t) => t.textContent)).toEqual([copy('nav.home'), copy('nav.charts'), copy('nav.progress'), copy('nav.history')]);
     expect(tabs[0]?.getAttribute('aria-current')).toBe('page');
     expect(tabs[1]?.hasAttribute('aria-current')).toBe(false);
     expect(document.querySelector('.app-gear')?.getAttribute('aria-label')).toBe(copy('nav.settings'));
@@ -79,7 +79,7 @@ describe('App shell', () => {
         gear: document.querySelector('.app-gear') !== null,
       };
     };
-    for (const hash of ['', '#/progress', '#/history', '#/chords', '#/chords/c1', '#/settings', '#/credits', '#/calibrate']) {
+    for (const hash of ['', '#/progress', '#/history', '#/charts', '#/charts/c1', '#/chords', '#/chords/c1', '#/settings', '#/credits', '#/calibrate']) {
       expect(chromeAt(hash), hash).toEqual({ chrome: 'full', header: true, tabs: 4, gear: true });
     }
     // Onboarding: the brand and nothing else (Back belongs to the screen's steps).

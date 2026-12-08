@@ -52,8 +52,8 @@ describe('the tips step is gone from the loop (05 section 3.1)', () => {
     const record = attemptFrom('case01-perfect-flute-l4');
     const services = { configs: cfg, session: sessionStore({ record }), sessionAttempts: () => [] } as unknown as TipsServices;
     const tips = createRouteTable(tipsScreenOverrides(services)).find((r) => r.id === 'practice.tips')!;
-    expect(tips.redirect?.({ resultOpen: true } as never)).toBe('/practice/results');
-    expect(tips.redirect?.({ resultOpen: false } as never)).toBe('/');
+    expect(tips.redirect?.({ resultOpen: true, params: {} })).toBe('/practice/results');
+    expect(tips.redirect?.({ resultOpen: false, params: {} })).toBe('/');
     const run = (svc: TipsServices): string => {
       const hash = { value: '#/practice/tips' };
       const loc: LocationSource = { getHash: () => hash.value, subscribe: () => () => undefined, navigate: (p) => void (hash.value = `#${p}`) };

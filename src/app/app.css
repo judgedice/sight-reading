@@ -179,7 +179,7 @@ body {
     border-top: 0.0625rem solid var(--border);
   }
 
-  /* Four entries share the bar (R87): the sides give up their padding so "Guitar chords" fits on one line at 360 px. */
+  /* Four entries share the bar (R87): the sides give up their padding so "Charts" fits on one line at 360 px. */
   .app-tab {
     flex: 1;
     flex-direction: column;

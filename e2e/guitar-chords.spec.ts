@@ -61,16 +61,16 @@ test('type the chords, see seven diagrams, swap a shape, and the chart is still 
 
   // The entry sits beside the others in the navigation and opens its own section.
   const nav = page.getByRole('navigation', { name: 'Sightread' });
-  await expect(nav.getByRole('link')).toHaveText(['Home', 'Progress', 'History', 'Guitar chords']);
-  await nav.getByRole('link', { name: 'Guitar chords' }).click();
-  await expect(page).toHaveURL(/#\/chords$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Guitar chords' })).toBeVisible();
-  await expect(nav.getByRole('link', { name: 'Guitar chords' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link')).toHaveText(['Home', 'Charts', 'Progress', 'History']);
+  await nav.getByRole('link', { name: 'Charts' }).click();
+  await expect(page).toHaveURL(/#\/charts$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Charts' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Charts' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('chords-privacy')).toHaveText('The page stays on this device. Nothing is uploaded.');
   expect(await axeSeriousViolations(page)).toEqual([]);
 
   await page.getByRole('button', { name: 'Type the chords instead' }).click();
-  await expect(page).toHaveURL(/#\/chords\/.+/);
+  await expect(page).toHaveURL(/#\/charts\/.+/);
   await page.getByLabel('Chords in order').fill(PROGRESSION);
   await expect(page.getByText('7 chords ready')).toBeVisible();
   await page.getByRole('button', { name: 'Add these chords' }).click();
@@ -144,7 +144,7 @@ test('type the chords, see seven diagrams, swap a shape, and the chart is still 
   await expect(page.getByTestId('chord-row').nth(2).getByText('Your choice')).toBeVisible();
 
   // And it is in the list, and goes when deleted.
-  await page.getByRole('link', { name: 'Guitar chords' }).first().click();
+  await page.getByRole('link', { name: 'Charts' }).first().click();
   await expect(page.getByTestId('chords-saved').getByRole('link')).toHaveCount(1);
   await page.getByRole('button', { name: /^Delete/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete chart' }).click();
@@ -157,11 +157,11 @@ test('a generated page: the picture shows, reading finishes, boxes sit over the 
   const errors = watchErrors(page);
   const generated = await generatedPage(browser, 0);
   await onboard(page);
-  await page.goto('./#/chords');
+  await page.goto('./#/charts');
   await page.getByTestId('chords-file').setInputFiles(generated.path);
 
   // Reading ends on the chart, with the page saved beside it.
-  await expect(page).toHaveURL(/#\/chords\/.+/, { timeout: 90_000 });
+  await expect(page).toHaveURL(/#\/charts\/.+/, { timeout: 90_000 });
   const boxes = page.getByTestId('page-box');
   await expect(boxes.first()).toBeVisible({ timeout: 15_000 });
   expect(await boxes.count()).toBeGreaterThanOrEqual(Math.floor(generated.symbols * 0.8));
@@ -217,7 +217,7 @@ async function stubVideoHost(page: Page, html: string): Promise<string[]> {
 
 async function typedChart(page: Page): Promise<void> {
   await onboard(page);
-  await page.getByRole('navigation', { name: 'Sightread' }).getByRole('link', { name: 'Guitar chords' }).click();
+  await page.getByRole('navigation', { name: 'Sightread' }).getByRole('link', { name: 'Charts' }).click();
   await page.getByRole('button', { name: 'Type the chords instead' }).click();
   await page.getByLabel('Chords in order').fill(PROGRESSION);
   await page.getByRole('button', { name: 'Add these chords' }).click();

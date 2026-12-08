@@ -587,7 +587,7 @@ async function chordsScenario() {
     }
   };
   const goHash = (s, hash) => s.S(`location.hash = arguments[0];`, [hash]);
-  const chartId = (s) => s.S(`const m = /^#\\/chords\\/([^/?]+)/.exec(location.hash); return m ? decodeURIComponent(m[1]) : null;`);
+  const chartId = (s) => s.S(`const m = /^#\\/charts\\/([^/?]+)/.exec(location.hash); return m ? decodeURIComponent(m[1]) : null;`);
   const fileInput = async (s, path) => {
     const el = Object.values(await wd('POST', `/session/${s.id}/element`, { using: 'css selector', value: '[data-testid="chords-file"]' }))[0];
     await wd('POST', `/session/${s.id}/element/${el}/value`, { text: path });
@@ -632,16 +632,16 @@ async function chordsScenario() {
 
   // The entry sits in the navigation and opens its own section.
   const navLabels = await s.S(`return [...document.querySelectorAll('nav[aria-label="Sightread"] a')].map((a) => a.textContent.trim());`);
-  check(JSON.stringify(navLabels) === JSON.stringify(['Home', 'Progress', 'History', 'Guitar chords']), `the navigation lists the section (${JSON.stringify(navLabels)})`);
-  await s.S(`[...document.querySelectorAll('nav[aria-label="Sightread"] a')].find((a) => a.textContent.trim() === 'Guitar chords').click();`);
-  await s.wf(`${testid('screen-chords')} && location.hash === '#/chords'`, 'the Guitar chords section', 15000);
-  check(await s.S(`return document.querySelector('h1')?.textContent.trim() === 'Guitar chords' && document.querySelector('nav[aria-label="Sightread"] a[aria-current="page"]')?.textContent.trim() === 'Guitar chords';`), 'the section opens with its heading and the navigation entry is current');
+  check(JSON.stringify(navLabels) === JSON.stringify(['Home', 'Charts', 'Progress', 'History']), `the navigation lists the section (${JSON.stringify(navLabels)})`);
+  await s.S(`[...document.querySelectorAll('nav[aria-label="Sightread"] a')].find((a) => a.textContent.trim() === 'Charts').click();`);
+  await s.wf(`${testid('screen-chords')} && location.hash === '#/charts'`, 'the Charts section', 15000);
+  check(await s.S(`return document.querySelector('h1')?.textContent.trim() === 'Charts' && document.querySelector('nav[aria-label="Sightread"] a[aria-current="page"]')?.textContent.trim() === 'Charts';`), 'the section opens with its heading and the navigation entry is current');
   await s.shotAs('list');
 
   // Typed progression: seven diagrams with the expected symbols.
   const typedT0 = Date.now();
   await s.btn('Type the chords instead');
-  await s.wf(`/^#\\/chords\\/.+/.test(location.hash) && document.querySelector('textarea')`, 'the typed entry', 15000);
+  await s.wf(`/^#\\/charts\\/.+/.test(location.hash) && document.querySelector('textarea')`, 'the typed entry', 15000);
   await s.S(`const el = document.querySelector('textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, arguments[0]); el.dispatchEvent(new Event('input', { bubbles: true }));`, [PROGRESSION]);
   await s.wf(`/7 chords ready/.test(document.body.innerText)`, '"7 chords ready"', 10000);
   await s.btn('Add these chords');
@@ -693,12 +693,12 @@ async function chordsScenario() {
   const uploads = {};
   const uploaded = [{ name: 'png', file: 'page.png' }, { name: 'jpeg', file: 'page.jpg' }, { name: 'pdf-image', file: 'page-image.pdf' }];
   for (const up of uploaded) {
-    await goHash(s, '#/chords');
+    await goHash(s, '#/charts');
     await s.wf(`${testid('chords-file')}`, `the file input (${up.name})`, 15000);
     const before = await chartId(s);
     const t0 = Date.now();
     await fileInput(s, join(fixDir, up.file));
-    await s.wf(`/^#\\/chords\\/.+/.test(location.hash)`, `reading ${up.file} to end on a chart`, 120000);
+    await s.wf(`/^#\\/charts\\/.+/.test(location.hash)`, `reading ${up.file} to end on a chart`, 120000);
     const readMs = Date.now() - t0;
     await s.wf(`document.querySelectorAll('[data-testid="page-box"]').length > 0`, `boxes over the page (${up.name})`, 20000);
     await s.wf(`(() => { const i = document.querySelector('.ch-sheet-img'); return i && i.complete && i.naturalWidth > 0; })()`, `the page picture (${up.name})`, 20000);
@@ -717,11 +717,11 @@ async function chordsScenario() {
     await s.shotAs(`page-${up.name}`);
   }
   // A PDF with text and no picture: only pdf.js can draw it. Either the chart opens with its picture, or the existing message for a PDF that could not be opened shows.
-  await goHash(s, '#/chords');
+  await goHash(s, '#/charts');
   await s.wf(testid('chords-file'), 'the file input (text PDF)', 15000);
   const tPdf = Date.now();
   await fileInput(s, join(fixDir, 'page-text.pdf'));
-  await s.wf(`/^#\\/chords\\/.+/.test(location.hash) || document.querySelector('.ch-error')`, 'the text PDF to open or fail', 120000);
+  await s.wf(`/^#\\/charts\\/.+/.test(location.hash) || document.querySelector('.ch-error')`, 'the text PDF to open or fail', 120000);
   const pdfMs = Date.now() - tPdf;
   const pdfOutcome = await s.S(`return { hash: location.hash, error: document.querySelector('.ch-error')?.textContent ?? null };`);
   if (pdfOutcome.error === null) {
@@ -747,7 +747,7 @@ async function chordsScenario() {
 
   // ---- launch 2: persistence, print, delete --------------------------------------------------------------------------------
   s = await start('2');
-  await goHash(s, '#/chords');
+  await goHash(s, '#/charts');
   await s.wf(`document.querySelectorAll('[data-testid="chords-saved"] li').length >= 1`, 'the saved charts', 15000);
   const listed = await s.S(`return [...document.querySelectorAll('[data-testid="chords-saved"] a')].map((a) => decodeURIComponent(a.getAttribute('href')).split('/').pop());`);
   check(listed.length === idsBefore.length + 1 && idsBefore.every((i) => listed.includes(i)) && listed.includes(typedId), `launch 2: all ${listed.length} charts are listed after the relaunch`);
@@ -755,7 +755,7 @@ async function chordsScenario() {
   const kept = {};
   for (const [name, up] of Object.entries(uploads)) {
     if (!up.id) continue;
-    await goHash(s, `#/chords/${encodeURIComponent(up.id)}`);
+    await goHash(s, `#/charts/${encodeURIComponent(up.id)}`);
     await s.wf(`(() => { const i = document.querySelector('.ch-sheet-img'); return i && i.complete && i.naturalWidth > 0; })()`, `the page picture of ${name} after the relaunch`, 20000);
     const st = await sheetState(s);
     kept[name] = { boxes: st.boxes, naturalWidth: st.img.naturalWidth };
@@ -763,12 +763,12 @@ async function chordsScenario() {
     if (name === 'png') await s.shotAs('png-after-relaunch');
   }
   R.measurements.afterRelaunch = kept;
-  await goHash(s, `#/chords/${encodeURIComponent(typedId)}`);
+  await goHash(s, `#/charts/${encodeURIComponent(typedId)}`);
   await s.wf(`document.querySelectorAll('[data-testid="chord-row"] svg.ch-box').length === 7`, 'the typed chart after the relaunch', 15000);
   check(true, 'launch 2: the typed chart still shows seven diagrams');
 
   // Print: does it throw, does a print operation start. A modal print dialog would block the page, so the call has a timeout.
-  await goHash(s, `#/chords/${encodeURIComponent(uploads.png.id)}`);
+  await goHash(s, `#/charts/${encodeURIComponent(uploads.png.id)}`);
   await s.wf(`document.querySelectorAll('[data-testid="chord-row"]').length > 0`, 'a chart to print', 15000);
   await wd('POST', `/session/${s.id}/timeouts`, { script: 12000 });
   let print;
@@ -812,7 +812,7 @@ async function chordsScenario() {
   s = await start('3');
 
   // Delete every chart through the UI.
-  await goHash(s, '#/chords');
+  await goHash(s, '#/charts');
   await s.wf(`document.querySelectorAll('[data-testid="chords-saved"] li').length >= 1`, 'the saved charts', 15000);
   for (let n = listed.length; n > 0; n--) {
     await s.btn('Delete', { scope: '[data-testid="chords-saved"]' });
@@ -855,8 +855,8 @@ async function youtubeScenario() {
   await s.wf(testid('ob-ready'), 'the Ready step');
   await s.btn('Go to Home');
   await s.wf(testid('screen-home'), 'Home', 20000);
-  await s.S(`[...document.querySelectorAll('nav[aria-label="Sightread"] a')].find((a) => a.textContent.trim() === 'Guitar chords').click();`);
-  await s.wf(`${testid('screen-chords')}`, 'the Guitar chords section', 15000);
+  await s.S(`[...document.querySelectorAll('nav[aria-label="Sightread"] a')].find((a) => a.textContent.trim() === 'Charts').click();`);
+  await s.wf(`${testid('screen-chords')}`, 'the Charts section', 15000);
   await s.btn('Type the chords instead');
   await s.wf(`document.querySelector('textarea')`, 'the typed entry', 15000);
   await s.S(`const el = document.querySelector('textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, arguments[0]); el.dispatchEvent(new Event('input', { bubbles: true }));`, [PROGRESSION]);

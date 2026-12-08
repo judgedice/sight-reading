@@ -16,7 +16,7 @@ import { ChordsServicesContext, type ChordsServices } from './services.ts';
 let current: Mounted | null = null;
 let n = 0;
 const nav = vi.fn();
-const source: LocationSource = { getHash: () => '#/chords', subscribe: () => () => undefined, navigate: (p) => nav(p) };
+const source: LocationSource = { getHash: () => '#/charts', subscribe: () => () => undefined, navigate: (p) => nav(p) };
 
 beforeEach(() => {
   URL.createObjectURL = vi.fn(() => 'blob:test');
@@ -109,7 +109,7 @@ describe('list', () => {
     click(byText('button', 'Type the chords instead'));
     await flush();
     expect((await charts.list()).map((c) => c.reading)).toEqual(['typed']);
-    expect(nav).toHaveBeenCalledWith(expect.stringMatching(/^\/chords\/id\d+$/));
+    expect(nav).toHaveBeenCalledWith(expect.stringMatching(/^\/charts\/id\d+$/));
   });
 
   it('lists saved charts and deletes one after asking', async () => {
@@ -165,7 +165,7 @@ describe('add a page', () => {
     expect(saved?.reading).toBe('done');
     expect(saved?.chords.map((c) => c.symbol)).toEqual(['Cm7']);
     expect(await charts.image(saved!.id)).toBe(page.image);
-    expect(nav).toHaveBeenCalledWith(`/chords/${saved!.id}`);
+    expect(nav).toHaveBeenCalledWith(`/charts/${saved!.id}`);
   });
 
   it('shows progress with a Cancel, and a cancelled reading still saves the page for typing', async () => {

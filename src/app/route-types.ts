@@ -8,6 +8,8 @@ export type RouteChrome = 'full' | 'onboarding' | 'loop' | 'none';
 export interface RedirectContext {
   /** True while a take's result is open (a result the player has not left). */
   resultOpen: boolean;
+  /** The captured segments of the matched pattern (`:id` of `/chords/:id`). */
+  params: Readonly<Record<string, string>>;
 }
 
 export interface RouteDef extends PatternRoute {

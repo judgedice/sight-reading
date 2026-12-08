@@ -23,7 +23,7 @@ import { EMBED_ORIGIN } from './youtube.ts';
 
 let current: Mounted | null = null;
 let n = 0;
-const source: LocationSource = { getHash: () => '#/chords', subscribe: () => () => undefined, navigate: () => undefined };
+const source: LocationSource = { getHash: () => '#/charts', subscribe: () => () => undefined, navigate: () => undefined };
 
 beforeEach(() => {
   URL.createObjectURL = vi.fn(() => 'blob:test');

@@ -31,8 +31,8 @@ describe('route table (04 section 3.1)', () => {
     expect(ids('/progress')).toBe('progress');
     expect(ids('/history')).toBe('history');
     expect(ids('/history/att_1')).toBe('history.attempt');
-    expect(ids('/chords')).toBe('chords');
-    expect(ids('/chords/c_1')).toBe('chords.chart');
+    expect(ids('/charts')).toBe('charts');
+    expect(ids('/charts/c_1')).toBe('charts.chart');
     expect(ids('/settings')).toBe('settings');
     expect(ids('/calibrate')).toBe('calibrate');
     expect(ids('/credits')).toBe('credits');
@@ -109,10 +109,18 @@ describe('route chrome and redirects', () => {
 
   it('only the tips route redirects: to results when open, else to Practice', () => {
     const withRedirect = routeTable.filter((r) => r.redirect).map((r) => r.id);
-    expect(withRedirect).toEqual(['practice.tips']);
+    expect(withRedirect).toEqual(['practice.tips', 'chords.legacy', 'chords.legacy.chart']);
     const tips = def('/practice/tips');
-    expect(tips?.redirect?.({ resultOpen: true })).toBe('/practice/results');
-    expect(tips?.redirect?.({ resultOpen: false })).toBe('/');
+    expect(tips?.redirect?.({ resultOpen: true, params: {} })).toBe('/practice/results');
+    expect(tips?.redirect?.({ resultOpen: false, params: {} })).toBe('/');
+  });
+
+  it('the old /chords address redirects to /charts, keeping a chart id', () => {
+    const ctx = { resultOpen: false };
+    const list = matchRoute(routeTable, '/chords', false);
+    expect(list?.def.redirect?.({ ...ctx, params: list?.params ?? {} })).toBe('/charts');
+    const one = matchRoute(routeTable, '/chords/c%201', false);
+    expect(one?.def.redirect?.({ ...ctx, params: one?.params ?? {} })).toBe('/charts/c%201');
   });
 
   it('the redirect wins over a screen override for the tips route', () => {

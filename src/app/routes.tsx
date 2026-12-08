@@ -26,9 +26,20 @@ const specs: readonly Spec[] = [
   { id: 'progress', pattern: '/progress', titleKey: 'nav.progress', tab: 'progress', chrome: 'full', devOnly: false },
   { id: 'history', pattern: '/history', titleKey: 'nav.history', tab: 'history', chrome: 'full', devOnly: false },
   { id: 'history.attempt', pattern: '/history/:attemptId', titleKey: 'nav.history', tab: 'history', chrome: 'full', devOnly: false },
-  // Guitar chords (R87): its own section, loaded as its own lazy chunk by the composition root.
-  { id: 'chords', pattern: '/chords', titleKey: 'nav.guitarChords', tab: 'chords', chrome: 'full', devOnly: false },
-  { id: 'chords.chart', pattern: '/chords/:id', titleKey: 'nav.guitarChords', tab: 'chords', chrome: 'full', devOnly: false },
+  // Charts (R87, renamed from Guitar chords): its own section, loaded as its own lazy chunk by the composition root.
+  { id: 'charts', pattern: '/charts', titleKey: 'nav.charts', tab: 'charts', chrome: 'full', devOnly: false },
+  { id: 'charts.chart', pattern: '/charts/:id', titleKey: 'nav.charts', tab: 'charts', chrome: 'full', devOnly: false },
+  // The old address of Charts: any link or bookmark to /chords, with or without a chart id, lands on /charts.
+  { id: 'chords.legacy', pattern: '/chords', titleKey: 'nav.charts', tab: 'charts', chrome: 'full', devOnly: false, redirect: () => '/charts' },
+  {
+    id: 'chords.legacy.chart',
+    pattern: '/chords/:id',
+    titleKey: 'nav.charts',
+    tab: 'charts',
+    chrome: 'full',
+    devOnly: false,
+    redirect: ({ params }) => `/charts/${encodeURIComponent(params['id'] ?? '')}`,
+  },
   { id: 'settings', pattern: '/settings', titleKey: 'settings.title', tab: null, chrome: 'full', devOnly: false },
   {
     id: 'settings',
@@ -79,7 +90,7 @@ export const routeTable: readonly RouteDef[] = createRouteTable();
 /** Routes that appear in the app bar tabs, in order. */
 export const TABS: readonly { id: TabId; path: string; labelKey: CopyKey; glyph: GlyphId }[] = [
   { id: 'practice', path: '/', labelKey: 'nav.home', glyph: 'practice' },
+  { id: 'charts', path: '/charts', labelKey: 'nav.charts', glyph: 'chords' },
   { id: 'progress', path: '/progress', labelKey: 'nav.progress', glyph: 'progress' },
   { id: 'history', path: '/history', labelKey: 'nav.history', glyph: 'history' },
-  { id: 'chords', path: '/chords', labelKey: 'nav.guitarChords', glyph: 'chords' },
 ];

@@ -1,5 +1,5 @@
 {
-  "chords.title": "Guitar chords",
+  "chords.title": "Charts",
   "chords.intro": "Add a page of chord symbols to see guitar shapes for the whole tune, chosen so your hand moves as little as it can.",
   "chords.add.heading": "Add a page",
   "chords.add.choose": "Choose a file",
@@ -42,7 +42,7 @@
   "chords.list.deleteBody": "{title} and its page will be removed from this device.",
   "chords.list.deleteConfirm": "Delete chart",
   "chords.list.loadFailed": "Your saved charts couldn't be opened.",
-  "chords.chart.back": "Guitar chords",
+  "chords.chart.back": "Charts",
   "chords.chart.titleLabel": "Chart title",
   "chords.chart.untitled": "Untitled chart",
   "chords.chart.missing": "That chart isn't on this device.",

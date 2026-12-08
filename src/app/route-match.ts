@@ -1,6 +1,6 @@
 // Hash route matching (04 section 3.1). Pure: no React, no window.
 
-export type TabId = 'practice' | 'progress' | 'history' | 'chords';
+export type TabId = 'practice' | 'progress' | 'history' | 'charts';
 
 export type RouteId =
   | 'welcome'
@@ -12,8 +12,10 @@ export type RouteId =
   | 'progress'
   | 'history'
   | 'history.attempt'
-  | 'chords'
-  | 'chords.chart'
+  | 'charts'
+  | 'charts.chart'
+  | 'chords.legacy'
+  | 'chords.legacy.chart'
   | 'settings'
   | 'calibrate'
   | 'match'

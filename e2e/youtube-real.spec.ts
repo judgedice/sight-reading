@@ -34,7 +34,7 @@ test('the real player reaches onReady without an error event, and the panel play
   });
   await page.goto('./?testClock=1');
   await walkWizard(page, { mic: 'decline' });
-  await page.getByRole('navigation', { name: 'Sightread' }).getByRole('link', { name: 'Guitar chords' }).click();
+  await page.getByRole('navigation', { name: 'Sightread' }).getByRole('link', { name: 'Charts' }).click();
   await page.getByRole('button', { name: 'Type the chords instead' }).click();
   await page.getByLabel('Chords in order').fill('Em7b5 A7 Cm7 F7 Fm7 Bb7 Ebmaj7');
   await page.getByRole('button', { name: 'Add these chords' }).click();

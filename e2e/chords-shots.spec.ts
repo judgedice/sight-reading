@@ -33,7 +33,7 @@ for (const [sizeName, size] of Object.entries(SIZES)) {
       const shot = (name: string, full = false): Promise<Buffer> => page.screenshot({ path: join(OUT, `${sizeName}-${scheme}-${name}.png`), fullPage: full });
       await page.goto('./');
       await walkWizard(page, { mic: 'decline' });
-      await page.goto('./#/chords');
+      await page.goto('./#/charts');
 
       // A typed chart, bars known, for the Chart view.
       await typeChart(page);
@@ -57,7 +57,7 @@ for (const [sizeName, size] of Object.entries(SIZES)) {
       await shot('chart', true);
 
       // A generated page, read on the device.
-      await page.goto('./#/chords');
+      await page.goto('./#/charts');
       await page.getByTestId('chords-file').setInputFiles(generated.path);
       await expect(page.getByTestId('page-box').first()).toBeVisible({ timeout: 90_000 });
       await page.getByTestId('chord-row').nth(1).getByRole('button', { name: /Other shapes/ }).click();
@@ -65,7 +65,7 @@ for (const [sizeName, size] of Object.entries(SIZES)) {
       await page.waitForTimeout(300);
       await shot('page', sizeName === 'phone');
 
-      await page.goto('./#/chords');
+      await page.goto('./#/charts');
       await expect(page.getByTestId('chords-saved').getByRole('link')).toHaveCount(2);
       await page.waitForTimeout(300);
       await shot('list', true);

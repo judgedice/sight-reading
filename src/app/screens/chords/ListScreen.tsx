@@ -62,7 +62,7 @@ export function ListScreen() {
               <li key={c.id}>
                 <Card className="ch-saved-card">
                   <div className="ch-saved-main">
-                    <Link to={`/chords/${encodeURIComponent(c.id)}`} className="ch-saved-link">
+                    <Link to={`/charts/${encodeURIComponent(c.id)}`} className="ch-saved-link">
                       {c.title}
                     </Link>
                     <span className="ch-meta">
