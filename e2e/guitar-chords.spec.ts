@@ -53,6 +53,11 @@ function hzOfFrets(frets: string): number[] {
   return frets.split(' ').flatMap((f, s) => (f === 'x' ? [] : [440 * 2 ** ((open[s]! + Number(f) - 69) / 12)]));
 }
 
+/** A chart opens on Chord tones for a player who is not on guitar; these tests are about the page and its shapes. */
+async function showPage(page: Page): Promise<void> {
+  await page.getByRole('radio', { name: 'Page' }).check({ force: true });
+}
+
 const PROGRESSION = 'Em7b5 A7 Cm7 F7 Fm7 Bb7 Ebmaj7';
 
 test('type the chords, see seven diagrams, swap a shape, and the chart is still there after a reload', async ({ page }) => {
@@ -74,6 +79,7 @@ test('type the chords, see seven diagrams, swap a shape, and the chart is still 
   await page.getByLabel('Chords in order').fill(PROGRESSION);
   await expect(page.getByText('7 chords ready')).toBeVisible();
   await page.getByRole('button', { name: 'Add these chords' }).click();
+  await showPage(page);
 
   const rows = page.getByTestId('chord-row');
   await expect(rows).toHaveCount(7);
@@ -126,7 +132,7 @@ test('type the chords, see seven diagrams, swap a shape, and the chart is still 
   await expect(third.getByRole('button', { name: /Unpin chord 3/ })).toBeVisible();
 
   // The Chart view: bars are not known for typed text, so every chord has its own cell.
-  await page.getByRole('radio', { name: 'Chart' }).check({ force: true });
+  await page.getByRole('radio', { name: 'Guitar shapes' }).check({ force: true });
   await expect(page.getByTestId('chart-chord')).toHaveCount(7);
   await page.getByTestId('chart-chord').nth(1).getByRole('button', { name: /^Play chord 2/ }).click();
   await expect.poll(async () => (await soundSpy(page)).played.length).toBe(3);
@@ -162,6 +168,7 @@ test('a generated page: the picture shows, reading finishes, boxes sit over the 
 
   // Reading ends on the chart, with the page saved beside it.
   await expect(page).toHaveURL(/#\/charts\/.+/, { timeout: 90_000 });
+  await showPage(page);
   const boxes = page.getByTestId('page-box');
   await expect(boxes.first()).toBeVisible({ timeout: 15_000 });
   expect(await boxes.count()).toBeGreaterThanOrEqual(Math.floor(generated.symbols * 0.8));
@@ -221,6 +228,7 @@ async function typedChart(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Type the chords instead' }).click();
   await page.getByLabel('Chords in order').fill(PROGRESSION);
   await page.getByRole('button', { name: 'Add these chords' }).click();
+  await showPage(page);
   await expect(page.getByTestId('chord-row')).toHaveCount(7);
 }
 
@@ -274,6 +282,7 @@ test('a video button asks for the notice, and the video host is asked nothing be
 
   // A reload: the notice is not shown again, and the decision is still there.
   await page.reload();
+  await showPage(page);
   await page.getByTestId('chord-video').first().click();
   await expect(page.getByTestId('clip-notice')).toHaveCount(0);
   await expect(page.locator('iframe[data-testid=clip-frame]')).toHaveCount(1);
@@ -346,4 +355,25 @@ test('on a phone the panel is a sheet over the lower half, with the chord box ab
   expect(chordBox.y + chordBox.height).toBeLessThanOrEqual(stage.y + 1);
   expect(await axeSeriousViolations(page)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
+test('chord tones: written for an alto saxophone, the chart shows A7 as A, C sharp, E, G with the concert symbol beside it', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto('./?testClock=1');
+  await walkWizard(page, { mic: 'decline', instrument: /Alto sax/ });
+  await page.goto('./#/charts');
+  await page.getByRole('button', { name: 'Type the chords instead' }).click();
+  await page.getByLabel('Chords in order').fill('C7 Dm7 | Fmaj7');
+  await page.getByRole('button', { name: 'Add these chords' }).click();
+
+  // Chord tones is the first view and the one a saxophonist sees first.
+  await expect(page.getByRole('radio', { name: 'Chord tones' })).toBeChecked();
+  const first = page.getByTestId('tones-chord').first();
+  await expect(first.getByTestId('tones-symbol')).toHaveText('A7');
+  await expect(first.getByTestId('tones-concert')).toHaveText('Concert C7');
+  await expect(first.locator('.ch-tone-name')).toHaveText(['A', 'C♯', 'E', 'G']);
+  await expect(first.locator('[data-guide=true]')).toHaveCount(2);
+  await expect(first.locator('[data-guide=true]').first()).toContainText('guide tone');
+  expect(await axeSeriousViolations(page)).toEqual([]);
+  expect(errors).toEqual([]);
 });

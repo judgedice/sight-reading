@@ -8,20 +8,30 @@ import { SegmentedControl } from '../../../ui/components/form/SegmentedControl.t
 import { printPage } from '../../../ui/print-page.ts';
 import { Glyph } from '../../../ui/primitives/index.ts';
 import type { ChartBox, ChartProfile, ChartSymbolStyle } from '../../../store/charts.ts';
+import { KV_CHART_VIEW } from '../../../store/keys.ts';
 import { Link } from '../../router.tsx';
+import { useReadable } from '../scan/hooks.ts';
 import { ChartGrid } from './ChartGrid.tsx';
 import { ChordPlayer, type PlayItem } from './chord-player.ts';
+import { ChordTonesView } from './ChordTonesView.tsx';
 import { ChordEditor } from './ChordEditor.tsx';
 import { ChordRow } from './ChordRow.tsx';
 import { appendTyped, buildPlan, insertChord, lines, moveChord, pinShape, placeOnPage, removeChord, setProfile, setStyle, setSymbol, setTitle, unpinShape, type Row } from './model.ts';
 import { PageView } from './PageView.tsx';
 import { PlayAllButton, usePlayState } from './PlayButton.tsx';
-import { useChordsServices } from './services.ts';
+import { CONCERT_INSTRUMENT, useChordsServices, type ChartInstrument } from './services.ts';
 import { TypedEntry } from './TypedEntry.tsx';
 import { useChart } from './use-chart.ts';
 import { VideoProvider } from './video-context.tsx';
 
-type View = 'page' | 'chart';
+type View = 'tones' | 'chart' | 'page';
+const VIEWS: readonly View[] = ['tones', 'chart', 'page'];
+const isView = (v: unknown): v is View => typeof v === 'string' && (VIEWS as readonly string[]).includes(v);
+
+const NO_INSTRUMENT = { get: (): ChartInstrument => CONCERT_INSTRUMENT, subscribe: (): (() => void) => () => undefined };
+
+/** The view a chart opens in until the player chooses one: chord tones, or the guitar view (page and list) for a guitarist. */
+export const defaultView = (i: ChartInstrument): View => (i.guitar ? 'page' : 'tones');
 /** What the editor is open on: a chord, or a new chord not yet in the list. */
 type Editing = { kind: 'chord'; id: string } | { kind: 'new'; id: string; at: number; systemIndex: number; barIndex: number | null; box: ChartBox | null };
 
@@ -32,7 +42,27 @@ const STYLES: readonly ChartSymbolStyle[] = ['jazz', 'plain'];
 export function ChartScreen({ id }: { id: string }) {
   const svc = useChordsServices();
   const { state, imageUrl, update, saveFailed } = useChart(id);
-  const [view, setView] = useState<View>('page');
+  const instrument = useReadable(svc.instrument ?? NO_INSTRUMENT);
+  // The last view the player chose is remembered on this device, for every chart.
+  const [chosen, setChosen] = useState<View | null>(null);
+  const [stored, setStored] = useState<View | null>(null);
+  useEffect(() => {
+    let live = true;
+    svc.videos.kv.get(KV_CHART_VIEW).then(
+      (v) => live && isView(v) && setStored(v),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [svc.videos.kv]);
+  // A chart with no chords yet shows the page and its list, where chords are added; the tones have nothing to show.
+  const noChordsYet = state.status === 'ready' && state.doc.chords.length === 0;
+  const view: View = chosen ?? (noChordsYet ? 'page' : (stored ?? defaultView(instrument)));
+  const setView = (v: View): void => {
+    setChosen(v);
+    svc.videos.kv.set(KV_CHART_VIEW, v).catch(() => undefined);
+  };
   const [printing, setPrinting] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -108,7 +138,6 @@ export function ChartScreen({ id }: { id: string }) {
     setEditing(null);
     setShapesFor(null);
     setAdding(false);
-    setView('page');
   }, [id]);
 
   if (state.status === 'loading') {
@@ -134,7 +163,8 @@ export function ChartScreen({ id }: { id: string }) {
     );
   }
 
-  const shown: View = printing ? 'chart' : view;
+  // Print follows the view: the tones when they are showing, else the shapes grid.
+  const shown: View = printing && view !== 'tones' ? 'chart' : view;
   const rowAt = (rid: string): Row | undefined => rows.find((r) => r.chord.id === rid);
   const total = built.plan;
   const hasPlayable = rows.some((r) => r.parsed);
@@ -240,7 +270,7 @@ export function ChartScreen({ id }: { id: string }) {
           {chordsCopy('chords.chart.titleLabel')}
         </label>
         <input id="ch-title" className="ch-title-input" type="text" value={doc.title} placeholder={chordsCopy('chords.chart.untitled')} onChange={(e) => update((d, now) => setTitle(d, e.target.value, now))} />
-        <h1 className="ch-print-title">{chordsCopy('chords.print.title', { title: printTitle })}</h1>
+        <h1 className="ch-print-title">{shown === 'tones' ? chordsCopy('chords.tones.printTitle', { title: printTitle, instrument: instrument.label }) : chordsCopy('chords.print.title', { title: printTitle })}</h1>
       </header>
 
       <div className="ch-controls">
@@ -251,11 +281,13 @@ export function ChartScreen({ id }: { id: string }) {
             value={view}
             onChange={setView}
             options={[
-              { value: 'page', label: chordsCopy('chords.chart.view.page') },
+              { value: 'tones', label: chordsCopy('chords.chart.view.tones') },
               { value: 'chart', label: chordsCopy('chords.chart.view.chart') },
+              { value: 'page', label: chordsCopy('chords.chart.view.page') },
             ]}
           />
         </div>
+        {view !== 'tones' ? (
         <div className="ch-control">
           <span className="ch-control-label">{chordsCopy('chords.chart.profile')}</span>
           <SegmentedControl<ChartProfile>
@@ -265,6 +297,7 @@ export function ChartScreen({ id }: { id: string }) {
             options={PROFILES.map((p) => ({ value: p, label: chordsCopy(`chords.chart.profile.${p}`), tooltip: chordsCopy(`chords.chart.profile.${p}.hint`) }))}
           />
         </div>
+        ) : null}
         <div className="ch-control">
           <span className="ch-control-label">{chordsCopy('chords.chart.style')}</span>
           <SegmentedControl<ChartSymbolStyle>
@@ -275,10 +308,10 @@ export function ChartScreen({ id }: { id: string }) {
           />
         </div>
         <Button label={chordsCopy('chords.chart.print')} variant="secondary" icon="download" onClick={onPrint} />
-        {playItems.length > 0 ? <PlayAllButton player={player} state={playState} items={playItems} /> : null}
+        {playItems.length > 0 && view !== 'tones' ? <PlayAllButton player={player} state={playState} items={playItems} /> : null}
       </div>
 
-      {hasPlayable ? (
+      {hasPlayable && view !== 'tones' ? (
         <p className="ch-meta ch-summary" data-testid="chart-summary">
           {chordsCopy('chords.chart.travel', { n: total.totalTravel })} {chordsCopy('chords.chart.travelMax', { n: total.maxShift })}
         </p>
@@ -346,6 +379,8 @@ export function ChartScreen({ id }: { id: string }) {
           ) : null}
           {list}
         </div>
+      ) : shown === 'tones' ? (
+        <ChordTonesView rows={rows} instrument={instrument} style={doc.style} />
       ) : (
         <ChartGrid rows={rows} player={player} playState={playState} />
       )}
