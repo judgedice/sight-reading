@@ -797,11 +797,12 @@ export function composeApp(rt: AppRuntime): ComposedApp {
       // Everyone starts at difficulty 1 (round 3, R75): no question, no placement here.
       // Setup run again from Settings keeps the difficulty an instrument already reached.
       const keptLevel = p.instruments[r.instrumentId]?.level ?? null;
-      const level = keptLevel ?? START_LEVEL;
       p = { ...p, displayName: r.displayName, activeInstrumentId: r.instrumentId };
       if (keptLevel === null) p = setInstrumentLevel(p, r.instrumentId, START_LEVEL, cfg);
       await saveProfile(p);
       const s = settings.get();
+      // The same instrument again also keeps the practice difficulty chosen on Learn.
+      const level = keptLevel === null ? START_LEVEL : s.practice.instrumentId === r.instrumentId ? s.practice.level : keptLevel;
       const { onboardingProgress: _done, ...rest } = s;
       // Ranked only when the microphone is on and a timing check was accepted (R79); otherwise Practice.
       const ranked = r.micAllowed && r.calibration === 'calibrated';

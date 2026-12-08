@@ -232,7 +232,11 @@ describe('composeApp', () => {
     await flush();
     await app.services.onboarding.finish(result);
     expect((await rt.repos.profile.get())?.instruments['clarinet-bb']?.level).toBe(3);
-    expect((await rt.repos.settings.get()).practice.level).toBe(3);
+    // A practice difficulty chosen on Learn (different from the profile's) survives too.
+    const chosen = { ...app.services.settings.settings.get() };
+    app.services.settings.settings.set({ ...chosen, practice: { ...chosen.practice, level: 2 } });
+    await app.services.onboarding.finish(result);
+    expect((await rt.repos.settings.get()).practice.level).toBe(2);
     app.dispose();
   });
 
