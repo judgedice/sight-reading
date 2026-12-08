@@ -91,7 +91,8 @@
 .set-screen[data-open='practice'] .set-section[data-section='practice'],
 .set-screen[data-open='accessibility'] .set-section[data-section='accessibility'],
 .set-screen[data-open='data'] .set-section[data-section='data'],
-.set-screen[data-open='about'] .set-section[data-section='about'] {
+.set-screen[data-open='about'] .set-section[data-section='about'],
+.set-screen[data-open='advanced'] .set-section[data-section='advanced'] {
   display: flex;
 }
 
@@ -588,4 +589,66 @@
 /* The played-notes choice has three long labels: each stays on one line, the control scrolls only if it must. */
 .set-row-control .ui-segment-label {
   white-space: nowrap;
+}
+
+/* ---- Advanced: the message dictionary ------------------------------------------------------- */
+
+.set-dict {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.set-dict-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.set-dict-title {
+  margin: 0;
+  font-family: var(--type-h3-family);
+  font-size: var(--type-h3-size);
+  line-height: var(--type-h3-line);
+  font-weight: var(--type-h3-weight);
+}
+
+.set-msg-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.set-msg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.set-msg p {
+  margin: 0;
+}
+
+.set-msg-text {
+  font-weight: 600;
+}
+
+.set-msg-when,
+.set-msg-key {
+  color: var(--text-muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.set-msg-label {
+  color: var(--text);
+  font-weight: 600;
 }

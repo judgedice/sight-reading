@@ -25,7 +25,7 @@ export type RouteId =
   | 'not-found';
 
 /** The anchors of #/settings/:section (04 section 3.1). */
-export const SETTINGS_SECTIONS = ['audio', 'display', 'practice', 'accessibility', 'data', 'about'] as const;
+export const SETTINGS_SECTIONS = ['audio', 'display', 'practice', 'accessibility', 'data', 'about', 'advanced'] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 export interface PatternRoute {

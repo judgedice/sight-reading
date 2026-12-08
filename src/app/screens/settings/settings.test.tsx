@@ -162,6 +162,25 @@ describe('SettingsScreen', () => {
     expect(document.body.textContent).not.toContain(copy('app.beta'));
   });
 
+  it('keeps the message dictionary in Advanced, closed until asked, and lists text, condition and key', async () => {
+    const h = harness();
+    await render(h);
+    const advanced = document.getElementById('settings-advanced');
+    expect(advanced).not.toBeNull();
+    expect(advanced!.querySelector('h2')!.textContent).toBe(copy('settings.section.advanced'));
+    expect(document.querySelector('[data-testid="message-dictionary"]')).toBeNull();
+    click(buttonLabelled(copy('settings.advanced.show')));
+    const entries = [...document.querySelectorAll('[data-testid="dictionary-entry"]')];
+    const sure = entries.find((e) => e.getAttribute('data-key') === 'sure.mostly')!;
+    expect(sure.textContent).toContain('We heard most of it. 3 marks may be wrong.');
+    expect(sure.textContent).toContain(copy('settings.advanced.when'));
+    expect(sure.textContent).toContain(copy('settings.advanced.key'));
+    expect(entries.some((e) => e.getAttribute('data-key') === 'results.rejudged.banner')).toBe(true);
+    expect(entries.some((e) => (e.getAttribute('data-key') ?? '').startsWith('tips.json#'))).toBe(true);
+    click(buttonLabelled(copy('settings.advanced.hide')));
+    expect(document.querySelector('[data-testid="message-dictionary"]')).toBeNull();
+  });
+
   it('shows the iOS beta line when the platform is iOS', async () => {
     const h = harness({ about: { appVersion: '1', corpusVersion: '1', configVersion: '1', iosBeta: true } });
     await render(h);
