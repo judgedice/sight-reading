@@ -1,7 +1,7 @@
 /**
  * The standalone metronome's engine. It tops up a short window of beats ahead of the audio clock and hands each batch
- * to the backend's Metronome scheduler (`AudioBackend.playMetronomeClicks`, through `deps.play`): the click sounds are
- * the ones a try uses, on a scheduler of their own, so no other feature's Stop drops a beat and this one's Stop cuts
+ * to the backend's Metronome scheduler (`AudioBackend.playMetronomeClicks`, through `deps.play`): the backend plays
+ * the Metronome's own Tick and Bell (not a try's click sounds), on a scheduler of their own, so no other feature's Stop drops a beat and this one's Stop cuts
  * no other sound. The timer only wakes it to top up; every click's time comes from the audio clock, so a late wake-up
  * moves nothing that is already scheduled.
  *

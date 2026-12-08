@@ -22,12 +22,18 @@
  * because the low-band template they build is the plain click's (src/dsp/click.ts).
  */
 import type { ClickSpec, ClickTimbre, ClockSeconds, MetronomeSound, OutputMode, TakeSchedule } from '../../../core/platform.ts';
-import { renderClick, renderSpeakerAccent } from '../../../core/click-sounds.ts';
+import { BEAT_TICK_GAIN_DB, renderBeatClick, renderClick, renderSpeakerAccent } from '../../../core/click-sounds.ts';
 
 export { renderClick };
 
-/** A click buffer: the offbeat recipe, the accent recipe, or beat one on speakers (offbeat body with the ring). */
-type Variant = 'o' | 'a' | 's';
+/**
+ * A click buffer: the offbeat recipe, the accent recipe, beat one on speakers (offbeat body with the ring), or the
+ * standalone Metronome's own Tick (`bt`) and Bell (`bb`).
+ */
+type Variant = 'o' | 'a' | 's' | 'bt' | 'bb';
+
+/** The standalone Metronome's Bell over its reference level, dB (its Tick sits `BEAT_TICK_GAIN_DB` under it). */
+export const METRONOME_BELL_DB = 2;
 
 /** Minimum lead from now to the first count-in click, seconds (01 §7.1). */
 export const MIN_LEAD_SEC = 0.5;
@@ -169,6 +175,18 @@ export class Metronome {
     });
   }
 
+  /**
+   * The standalone Metronome's clicks (`AudioBackend.playMetronomeClicks`): its own Tick on every beat and its Bell on
+   * the beats `accents` marks, whatever the player's click sound is. It never runs while the app listens, so these
+   * sounds are not held to the click-bleed rules of a try's. `sound` only labels the history.
+   */
+  playBeatClicks(times: readonly number[], sound: MetronomeSound, accents: readonly boolean[], bellDb: number): void {
+    times.forEach((t, i) => {
+      const a = accents[i] === true;
+      this.schedule(t, a, sound, a ? 'bb' : 'bt', a ? bellDb : BEAT_TICK_GAIN_DB);
+    });
+  }
+
   /** Stop and drop every click that has not finished. */
   cancel(): void {
     for (const c of this.live) {
@@ -208,7 +226,7 @@ export class Metronome {
     let b = this.cache.get(key);
     if (!b) {
       const sr = this.ctx.sampleRate;
-      const burst = variant === 's' && timbre !== 'tick' && timbre !== 'wood' ? renderSpeakerAccent(timbre, sr) : renderClick(timbre, variant === 'a', sr);
+      const burst = variant === 'bt' || variant === 'bb' ? renderBeatClick(variant === 'bb', sr) : variant === 's' && timbre !== 'tick' && timbre !== 'wood' ? renderSpeakerAccent(timbre, sr) : renderClick(timbre, variant === 'a', sr);
       let peak = 0;
       for (let i = 0; i < burst.length; i++) peak = Math.max(peak, Math.abs(burst[i] as number));
       // Keep the accent below full scale (the ring can lift the peak of the sum above the body's 1).

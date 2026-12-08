@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
+import { fft, nextPow2 } from '../testkit/synth/dsp-util.ts';
 import { describe, expect, it } from 'vitest';
 import {
   CLICK_FADE_SEC,
+  BEAT_BELL,
+  BEAT_TICK,
   CLICK_RECIPES,
   clickArrivalShape,
   clickFoundInHiBand,
@@ -9,6 +12,7 @@ import {
   DEFAULT_METRONOME_SOUND,
   METRONOME_SOUNDS,
   metronomeSoundOf,
+  renderBeatClick,
   renderClick,
   renderRecipe,
   SOUND_ON_SPEAKERS,
@@ -183,5 +187,56 @@ describe('speaker gate verdict (06 section 9.5)', () => {
       expect(soundAllowed(sound, 'bluetooth')).toBe(true);
       expect(soundAllowed(sound, 'speakers')).toBe(SOUND_ON_SPEAKERS[sound]);
     }
+  });
+});
+
+/** Spectral centroid (Hz) of a render: the magnitude-weighted mean frequency, over a zero-padded FFT. */
+function centroidHz(x: Float32Array, rate: number): number {
+  const n = nextPow2(Math.max(8192, x.length));
+  const re = new Float64Array(n);
+  const im = new Float64Array(n);
+  x.forEach((v, i) => (re[i] = v));
+  fft(re, im);
+  let num = 0;
+  let den = 0;
+  for (let k = 1; k < n / 2; k++) {
+    const m = Math.hypot(re[k] as number, im[k] as number);
+    num += m * ((k * rate) / n);
+    den += m;
+  }
+  return num / den;
+}
+
+describe("the standalone Metronome's Tick and Bell", () => {
+  for (const rate of [48000, 44100]) {
+    it(`differ in spectral centroid by a wide margin, not only in level (${rate} Hz)`, () => {
+      const tick = renderBeatClick(false, rate);
+      const bell = renderBeatClick(true, rate);
+      // Both are peak-normalised to 1: at equal peak the two are still far apart in pitch and brightness.
+      expect(peakOf(tick)).toBeCloseTo(1, 6);
+      expect(peakOf(bell)).toBeCloseTo(1, 6);
+      const ct = centroidHz(tick, rate);
+      const cb = centroidHz(bell, rate);
+      expect(ct).toBeLessThan(1500);
+      expect(cb).toBeGreaterThan(3000);
+      expect(cb / ct).toBeGreaterThan(2.5);
+    });
+  }
+
+  it('is a short low dry knock and a longer bright bell, each ending on a fade to zero', () => {
+    expect(BEAT_TICK.lengthSec).toBeLessThanOrEqual(0.045);
+    expect(BEAT_BELL.lengthSec).toBeGreaterThan(BEAT_TICK.lengthSec * 2);
+    expect(BEAT_BELL.lengthSec).toBeLessThanOrEqual(0.15);
+    for (const accent of [false, true]) {
+      const x = renderBeatClick(accent, SR);
+      expect(x.length).toBe(Math.round((accent ? BEAT_BELL : BEAT_TICK).lengthSec * SR));
+      expect(Math.abs(x[x.length - 1] as number)).toBe(0);
+    }
+  });
+
+  it('leaves every sound a try or a calibration uses as it was', () => {
+    expect(sha(renderClick('classic', false, SR))).toBe(sha(renderRecipe(CLICK_RECIPES.classic.offbeat, SR)));
+    expect(sha(renderBeatClick(false, SR))).not.toBe(sha(renderClick('classic', false, SR)));
+    expect(sha(renderBeatClick(true, SR))).not.toBe(sha(renderClick('classic', true, SR)));
   });
 });

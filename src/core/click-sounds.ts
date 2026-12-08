@@ -159,6 +159,44 @@ export function renderSpeakerAccent(sound: MetronomeSound, sampleRate: number): 
   return out;
 }
 
+/**
+ * The standalone Metronome's own pair of sounds (owner's ruling, 2026-12-08: beat one is a different sound altogether,
+ * not a louder click). The Metronome never runs while the app listens (its icon is disabled during a count-in, a try
+ * and a timing check), so nothing here is bound by the click-bleed rules above: no low-band template to match, no
+ * Tick layer for arrivals, nothing to stay under 1 kHz or 60 ms. Neither depends on the player's click sound.
+ *
+ * - Tick (beats two and on, and every beat with "Accent beat one" off): a low, dry wooden knock, 40 ms: a damped
+ *   780 Hz partial (tau 8 ms) with a 1620 Hz overtone and a short 500 to 1400 Hz knock band, all dark.
+ * - Bell (beat one): a short bright bell, 140 ms: a 1760 Hz partial that rings (tau 30 ms) over inharmonic overtones
+ *   at 3520, 4870 and 7920 Hz and a Tick-band sparkle on the attack, so most of its energy is above 3 kHz.
+ * The Tick sits 1 dB under the Bell's reference level, so the two are told apart by timbre first and level second.
+ */
+export const BEAT_TICK: ClickRecipe = {
+  lengthSec: 0.04,
+  layers: [
+    { kind: 'partial', hz: 780, a: 1, attackSec: 0.0007, tauSec: 0.008 },
+    { kind: 'partial', hz: 1620, a: 0.3, attackSec: 0.0007, tauSec: 0.005 },
+    { kind: 'band', f1: 500, f2: 1400, a: 0.45, attackSec: 0.0005, tauSec: 0.004, seed: WOOD_SEED },
+  ],
+};
+export const BEAT_BELL: ClickRecipe = {
+  lengthSec: 0.14,
+  layers: [
+    { kind: 'partial', hz: 1760, a: 1, attackSec: 0.0005, tauSec: 0.03 },
+    { kind: 'partial', hz: 3520, a: 0.55, attackSec: 0.0005, tauSec: 0.022 },
+    { kind: 'partial', hz: 4870, a: 0.5, attackSec: 0.0005, tauSec: 0.018 },
+    { kind: 'partial', hz: 7920, a: 0.3, attackSec: 0.0005, tauSec: 0.01 },
+    { kind: 'tick', a: 0.2, lengthSec: 0.01 },
+  ],
+};
+/** Level of the Metronome's Tick under its Bell, dB. */
+export const BEAT_TICK_GAIN_DB = -1;
+
+/** The standalone Metronome's click: the Bell on beat one (`accent`), the Tick otherwise. Peak-normalised to 1. */
+export function renderBeatClick(accent: boolean, sampleRate: number): Float32Array {
+  return renderRecipe(accent ? BEAT_BELL : BEAT_TICK, sampleRate);
+}
+
 /** Legacy names: stored `tick` reads as Classic and `wood` as Woodblock (06 section 9.5, 08 decision 4). */
 export function metronomeSoundOf(t: ClickTimbre | string | null | undefined): MetronomeSound {
   if (t === 'woodblock' || t === 'wood') return 'woodblock';

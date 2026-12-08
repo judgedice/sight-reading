@@ -403,6 +403,9 @@ export interface AudioBackend {
    * The standalone Metronome's clicks, on a scheduler of their own: `stopSounds`, `cancelTake`, `releaseInput` and an
    * `unlock` that opens the microphone leave them alone, and `stopMetronomeClicks` cancels nothing else. Refused while a
    * take is scheduled (the microphone would hear them). Optional until every backend has it.
+   * The sounds are the Metronome's own (`BEAT_TICK`, and `BEAT_BELL` on an accented beat; src/core/click-sounds.ts),
+   * not the player's click sound, which `sound` only labels: it never runs while the app listens, so it is not bound
+   * by the click-bleed rules of a try's clicks.
    */
   playMetronomeClicks?(times: ClockSeconds[], sound: MetronomeSound, accents: boolean[]): Promise<void>;
   /** Drops the standalone Metronome's clicks that have not sounded yet. */

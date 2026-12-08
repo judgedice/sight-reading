@@ -40,7 +40,7 @@ import type {
   WorkerMessage,
 } from '../../../core/platform.ts';
 import budgetJson from '../../../../config/measurement-budget.json';
-import { CALIBRATION_ACCENT_DB, Metronome } from '../../shared/audio/metronome.ts';
+import { CALIBRATION_ACCENT_DB, METRONOME_BELL_DB, Metronome } from '../../shared/audio/metronome.ts';
 import { ListenVoiceCache, LISTEN_BUS_GAIN } from '../../shared/audio/listen-voice.ts';
 import { renderTone } from '../../shared/audio/render-tone.ts';
 import { CUT_FADE_SEC, midiOfHz, playSampledNotes, Sampler, SAMPLE_GAIN, type Decoder, type FetchLike } from '../../shared/audio/sampler.ts';
@@ -736,7 +736,7 @@ export class NativeAudioBackend implements AudioBackend {
   async playMetronomeClicks(times: ClockSeconds[], sound: MetronomeSound, accents: boolean[]): Promise<void> {
     this.requireOpen();
     this.requireIdle();
-    this.beatMetronome.playClicks(times, sound, accents, CALIBRATION_ACCENT_DB);
+    this.beatMetronome.playBeatClicks(times, sound, accents, METRONOME_BELL_DB);
     await this.beatCtx.flush();
   }
 

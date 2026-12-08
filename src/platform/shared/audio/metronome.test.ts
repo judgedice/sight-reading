@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { TakeSchedule } from '../../../core/platform.ts';
-import { renderClick as coreRenderClick, renderSpeakerAccent } from '../../../core/click-sounds.ts';
+import { BEAT_TICK_GAIN_DB, renderBeatClick, renderClick as coreRenderClick, renderSpeakerAccent } from '../../../core/click-sounds.ts';
 import { defaultAppSettings } from '../../../store/defaults.ts';
 import { normaliseSettings, readMetronomeSound } from '../../../store/settings-read.ts';
 import { clickBurst } from '../../../testkit/synth-min.ts';
-import { CALIBRATION_ACCENT_DB, Metronome, planTakeClicks, renderClick, takeT0 } from './metronome.ts';
+import { CALIBRATION_ACCENT_DB, METRONOME_BELL_DB, Metronome, planTakeClicks, renderClick, takeT0 } from './metronome.ts';
 import type { FakeBufferSource } from '../../web/audio/testing/fake-web-audio.ts';
 import { FakeAudioWorld } from '../../web/audio/testing/fake-web-audio.ts';
 
@@ -245,6 +245,22 @@ describe('Metronome with the player\'s sounds (06 §9)', () => {
     for (const s of srcs.slice(1)) expect(data(s)).toEqual(scaled(coreRenderClick('beep', false, sr), 0.5));
     m.cancel();
     expect(m.pending()).toHaveLength(0);
+  });
+
+  it('playBeatClicks (the standalone Metronome): its own Bell on beat one and Tick on the rest, whatever the click sound', () => {
+    const { world, m } = setup();
+    m.setOutputMode('speakers');
+    m.playBeatClicks([1, 1.5, 2, 2.5], 'woodblock', [true, false, false, false], METRONOME_BELL_DB);
+    const srcs = world.ctx.bufferSources;
+    expect(srcs.map((s) => s.startedAt)).toEqual([1, 1.5, 2, 2.5]);
+    expect(data(srcs[0] as FakeBufferSource)).toEqual(scaled(renderBeatClick(true, world.ctx.sampleRate), 0.5 * 10 ** (METRONOME_BELL_DB / 20)));
+    for (const s of srcs.slice(1)) expect(data(s)).toEqual(scaled(renderBeatClick(false, world.ctx.sampleRate), 0.5 * 10 ** (BEAT_TICK_GAIN_DB / 20)));
+    // With the accent off every beat is the plain Tick.
+    m.cancel();
+    m.playBeatClicks([3, 3.5], 'classic', [false, false], METRONOME_BELL_DB);
+    const [a, b] = world.ctx.bufferSources.slice(-2) as FakeBufferSource[];
+    expect(data(a as FakeBufferSource)).toEqual(data(b as FakeBufferSource));
+    expect(data(a as FakeBufferSource)).toEqual(data(srcs[1] as FakeBufferSource));
   });
 
   it('caps a loud accent below full scale', () => {

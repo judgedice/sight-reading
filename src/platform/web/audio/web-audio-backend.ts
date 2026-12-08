@@ -46,7 +46,7 @@ import type { ClickBuffer } from '../../shared/audio/metronome.ts';
 import { renderTone } from '../../shared/audio/render-tone.ts';
 import { ListenVoiceCache, LISTEN_BUS_GAIN } from '../../shared/audio/listen-voice.ts';
 import { isSamplerContext, midiOfHz, playSampledNotes, Sampler, SAMPLE_GAIN, type Decoder, type FetchLike, type SamplerNode } from '../../shared/audio/sampler.ts';
-import { CALIBRATION_ACCENT_DB, Metronome } from '../../shared/audio/metronome.ts';
+import { CALIBRATION_ACCENT_DB, METRONOME_BELL_DB, Metronome } from '../../shared/audio/metronome.ts';
 import { fitClockWindow, median, type ClockFit, type ClockSample } from '../../shared/audio/clock-fit.ts';
 import { CAPTURE_PROCESSOR_NAME, FRAMES_PER_BLOCK, type FromWorklet, type ToWorklet } from '../../shared/audio/protocol.ts';
 import { webInputs } from '../../shared/audio/input-devices.ts';
@@ -868,7 +868,7 @@ export class WebAudioBackend implements AudioBackend {
   async playMetronomeClicks(times: ClockSeconds[], sound: MetronomeSound, accents: boolean[]): Promise<void> {
     this.requireContext();
     this.requireIdle();
-    (this.beatMetronome as Metronome).playClicks(times, sound, accents, CALIBRATION_ACCENT_DB);
+    (this.beatMetronome as Metronome).playBeatClicks(times, sound, accents, METRONOME_BELL_DB);
   }
 
   stopMetronomeClicks(): void {
