@@ -22,6 +22,7 @@ import {
   levelCards,
   manyRejudged,
   rankBar,
+  rejudgedBanner,
   reviewSubtitle,
   tipPreview,
   typicalTiming,
@@ -568,6 +569,27 @@ describe('ResultsPanel', () => {
     expect(document.body.textContent).toContain(copy('results.banner.clipping'));
     expect(document.body.textContent).toContain(copy('results.rejudged.banner'));
     expect(document.body.textContent).toContain(copy('results.banner.recheckShift'));
+  });
+
+  it('many re-judged marks blame the mic only on evidence about the signal, not on a wavering pitch', () => {
+    const rec = attemptFrom('case01-perfect-flute-l4');
+    const n = rec.judgments.length;
+    const withSignal = (signal: { medianClarity: number | null; clippingFrac: number }, changed = Math.ceil(n * 0.2)): AttemptRecord => ({
+      ...rec,
+      judgments: rec.judgments.map((j, i) => ({ ...j, rejudged: i < changed })),
+      score: { ...rec.score!, diagnostics: { ...rec.score!.diagnostics, signal } },
+    });
+    // A clear, unclipped signal with many changed marks: the notes wavered, the mic is fine.
+    expect(rejudgedBanner(withSignal({ medianClarity: 0.97, clippingFrac: 0 }), cfg)).toBe('unsteady');
+    expect(rejudgedBanner(withSignal({ medianClarity: null, clippingFrac: 0 }), cfg)).toBe('unsteady');
+    // A weak or overloaded signal points at the mic.
+    expect(rejudgedBanner(withSignal({ medianClarity: 0.6, clippingFrac: 0 }), cfg)).toBe('mic');
+    expect(rejudgedBanner(withSignal({ medianClarity: 0.97, clippingFrac: 0.2 }), cfg)).toBe('mic');
+    // Few changed marks: no banner at all.
+    expect(rejudgedBanner(withSignal({ medianClarity: 0.6, clippingFrac: 0 }, 1), cfg)).toBeNull();
+    render({ record: withSignal({ medianClarity: 0.97, clippingFrac: 0 }) });
+    expect(document.body.textContent).toContain(copy('results.rejudged.banner.unsteady'));
+    expect(document.body.textContent).not.toContain('mic position');
   });
 
   it('reopening the same record renders identically', () => {

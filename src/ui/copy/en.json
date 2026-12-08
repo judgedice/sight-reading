@@ -239,6 +239,7 @@
   "results.rejudged": "{n, plural, one {# mark changed after the try} other {# marks changed after the try}}",
   "results.rejudged.why": "Listening live has a fraction of a second to decide. After the try we look at the whole performance.",
   "results.rejudged.banner": "Several marks changed after the try. Check your mic position.",
+  "results.rejudged.banner.unsteady": "Several marks changed after the try. Notes that wavered in pitch are hard to pin down while you play, so they can change once we hear all of it.",
   "results.banner.recheckShift": "Your audio delay changed. Calibrate again for fair timing.",
   "results.banner.clipping": "The mic was overloaded, so some notes may be misjudged. Move back a little or play softer.",
   "results.counts.total": "{n, plural, one {# note} other {# notes}}",

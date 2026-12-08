@@ -228,6 +228,23 @@ export function manyRejudged(record: AttemptRecord): boolean {
   return n > 0 && rejudgedCount(record) / n > 0.1;
 }
 
+/** What the "marks changed" banner says: the mic may be the cause, or only the notes that wavered. */
+export type RejudgedCause = 'mic' | 'unsteady';
+
+/**
+ * The banner for many re-judged marks (more than 10%), or null. A mic position is blamed only on evidence about the
+ * signal: a low median clarity or clipping, the same limits that keep pitch tips off a poor signal. A voice that
+ * wavers (vibrato, drift) is re-judged as well, because the whole note reads differently from the first moments
+ * the live view judged, so with a clear, unclipped signal the banner says that instead.
+ */
+export function rejudgedBanner(record: AttemptRecord, cfg: Configs): RejudgedCause | null {
+  if (!manyRejudged(record)) return null;
+  const { medianClarity, clippingFrac } = record.score?.diagnostics.signal ?? { medianClarity: null, clippingFrac: 0 };
+  const gate = cfg.tips.selection.signal;
+  const poor = (medianClarity !== null && medianClarity < gate.minMedianClarity) || clippingFrac > gate.maxClippingFrac;
+  return poor ? 'mic' : 'unsteady';
+}
+
 export function clippingBanner(record: AttemptRecord, cfg: Configs): boolean {
   const f = record.score?.diagnostics.signal.clippingFrac ?? 0;
   return f > cfg.grading.gates.clippingBannerFrac;

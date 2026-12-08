@@ -24,7 +24,7 @@ import {
   focusComponent,
   headerState,
   levelCards,
-  manyRejudged,
+  rejudgedBanner,
   personalBest,
   rankLine,
   rejudgedCount,
@@ -359,6 +359,7 @@ export function ResultsPanel(props: ResultsPanelProps) {
   if (ex && !scale && !cards.some((c) => c.kind === 'offer' || c.kind === 'auto')) {
     cards.unshift({ kind: 'offer', instrumentId: ex.instrumentId, from: ex.from, to: ex.to, text: text('setup.difficulty.exhausted', { level: ex.from, next: ex.to }) });
   }
+  const rejudged = rejudgedBanner(record, configs);
   const calibrateNow = props.onCalibrateNow ?? props.onRecalibrate;
   // Only a try with no measured calibration says so; a measured one says nothing (01-ux 5).
   const measured = record.calibration.method === 'loopback' || record.calibration.method === 'play-along';
@@ -448,7 +449,7 @@ export function ResultsPanel(props: ResultsPanelProps) {
       </header>
 
       {clippingBanner(record, configs) ? <ClippingBanner /> : null}
-      {manyRejudged(record) ? <RejudgedBanner /> : null}
+      {rejudged ? <RejudgedBanner cause={rejudged} /> : null}
       {(recheckShiftApplies(record.calibration) || (recalibrate && measured)) && props.onRecalibrate ? <RecheckShiftBanner onRecalibrate={props.onRecalibrate} /> : null}
 
       <TriesLine record={record} triesAtPiece={props.triesAtPiece} onSee={props.onSeeTries} />
