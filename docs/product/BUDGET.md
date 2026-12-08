@@ -27,10 +27,11 @@ Agent runs report their own token use, so those figures are exact. The main sess
 | 2026-12-08 | Navigation step 1 (rename to Charts, recordings row) | 135 | 160 to 340 |
 | 2026-12-08 | Tuner | 153 | 170 to 390 |
 | 2026-12-08 | Item 3, Chord tones view | 186 | 400 to 850 |
+| 2026-12-08 | Metronome | at least 162 (the count after a container restart; use before it is not known) | 230 to 540 |
 
 Day total for 2026-12-07: 885 in agents, plus the main session's own use (not visible; several hundred at least). The day is at or over the 1,000,000 budget.
 
-Day total for 2026-12-08 so far: 474 in agents, plus the main session's own use (not visible). Three pieces of work landed under their estimates.
+Day total for 2026-12-08 so far: at least 636 in agents, plus the main session's own use (not visible). Four pieces of work landed under their estimates.
 
 ## Run-outs
 
