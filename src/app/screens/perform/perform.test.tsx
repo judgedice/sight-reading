@@ -687,8 +687,8 @@ describe('Performance screen on the audible clock', () => {
     expect(menu.getAttribute('aria-expanded')).toBe('true');
     const popover = $('.ui-popover');
     const labels = [...popover.querySelectorAll('label')].map((l) => l.textContent);
-    expect(labels).toEqual([copy('play.click'), copy('play.accent'), copy('play.listening')]);
-    click(popover.querySelectorAll<HTMLInputElement>('input[role="switch"]')[1]!);
+    expect(labels).toEqual([copy('play.beatLine'), copy('play.click'), copy('play.accent'), copy('play.listening')]);
+    click(popover.querySelectorAll<HTMLInputElement>('input[role="switch"]')[2]!);
     expect(calls).toEqual([{ accentFirstBeat: false }]);
     // Escape closes the menu and does not stop the try.
     act(() => {

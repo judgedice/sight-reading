@@ -98,17 +98,19 @@ export function MetronomePanel({ controller: c }: { controller: MetronomeControl
         {copy(s.running ? 'metronome.stop' : 'metronome.start')}
       </button>
       <Tempo c={c} />
-      <div className="mtr-beats" role="group" aria-label={copy('metronome.beats')}>
-        {BEATS_OPTIONS.map((n) => (
-          <button key={n} type="button" className="mtr-beat" aria-pressed={s.beatsPerBar === n} aria-label={copy('metronome.beatsOption', { n })} onClick={() => c.setBeatsPerBar(n)}>
-            {n}
-          </button>
-        ))}
+      <div className="mtr-options">
+        <div className="mtr-beats" role="group" aria-label={copy('metronome.beats')}>
+          {BEATS_OPTIONS.map((n) => (
+            <button key={n} type="button" className="mtr-beat" aria-pressed={s.beatsPerBar === n} aria-label={copy('metronome.beatsOption', { n })} onClick={() => c.setBeatsPerBar(n)}>
+              {n}
+            </button>
+          ))}
+        </div>
+        <label className="mtr-accent">
+          <input type="checkbox" checked={s.accent} data-testid="metronome-accent" onChange={(e) => c.setAccent(e.target.checked)} />
+          <span>{copy('metronome.accent')}</span>
+        </label>
       </div>
-      <label className="mtr-accent">
-        <input type="checkbox" checked={s.accent} data-testid="metronome-accent" onChange={(e) => c.setAccent(e.target.checked)} />
-        <span>{copy('metronome.accent')}</span>
-      </label>
       <div className="mtr-dots" role="img" aria-label={copy('metronome.indicator')} data-testid="metronome-dots">
         {Array.from({ length: s.beatsPerBar }, (_, i) => {
           const on = s.running && s.beat === i;

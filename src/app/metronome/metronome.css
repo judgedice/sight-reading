@@ -60,12 +60,12 @@
 .mtr-window .mtr {
   min-inline-size: 0;
 }
-/* The beat dots sit in the title bar, between the title and the close button. */
+/* The beat dots sit in the title bar, beside the close button. */
 .mtr-window .mtr-dots {
   position: absolute;
-  inset-inline-start: 50%;
+  inset-inline-end: calc(var(--space-4) + var(--mtr-control) + var(--space-2));
   inset-block-start: calc(var(--space-2) + var(--mtr-control) / 2);
-  transform: translate(-50%, -50%);
+  transform: translateY(-50%);
   min-block-size: 0;
   pointer-events: none;
 }
@@ -139,8 +139,15 @@
   margin: 0;
   accent-color: var(--text);
 }
+.mtr-options {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
 .mtr-beats {
-  grid-column: 1 / span 2;
   display: flex;
   gap: var(--space-1);
 }
@@ -213,31 +220,34 @@
 }
 
 /* Where the tab bar is at the bottom of the screen, the window rests above it. */
-@media (max-width: 63.99em) and (orientation: portrait), (max-width: 35.49em) {
+@media (min-width: 40.01rem) and (max-width: 63.99em) and (orientation: portrait) {
   body:has(.app-shell[data-chrome='full']) .mtr-window:not([data-placed='true']) {
     inset-block-end: calc(var(--tabbar-height) + var(--sai-bottom) + var(--space-3));
   }
 }
 
-/* A phone: a slim strip docked across the bottom (above the tab bar where there is one). It is not dragged. The slider
+/* A phone: a slim strip docked across the top, under the screen's bar. The bottom of a phone screen belongs to its main
+   action (Start on the read-through) and to the tab bar, so the strip stays clear of both. It is not dragged. The slider
    steps aside; the minus and plus buttons and Tap tempo set the tempo. */
 @media (max-width: 40rem) {
   .mtr-window,
   .mtr-window[data-placed='true'] {
+    --mtr-control: max(2.25rem, var(--target-min));
     inset: auto;
     inset-inline: var(--space-2);
-    inset-block-end: max(var(--space-2), var(--sai-bottom));
+    inset-block-start: calc(var(--sai-top) + 3.75rem);
     inline-size: auto;
     padding: var(--space-1) var(--space-3) var(--space-2);
-  }
-  body:has(.app-shell[data-chrome='full']) .mtr-window,
-  body:has(.app-shell[data-chrome='full']) .mtr-window[data-placed='true'] {
-    inset-block-end: calc(var(--tabbar-height) + var(--sai-bottom) + var(--space-2));
   }
   .mtr-window-head {
     cursor: default;
     touch-action: auto;
     margin-block-end: 0;
+    min-block-size: 2rem;
+  }
+  .mtr-window .mtr-dots {
+    inset-block-start: calc(var(--space-1) + 1rem);
+    inset-inline-end: calc(var(--space-3) + var(--mtr-control) + var(--space-2));
   }
   .mtr-window-title {
     font-size: var(--type-label-size);

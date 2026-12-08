@@ -88,3 +88,9 @@
     transition: none;
   }
 }
+
+/* The Tuner's popover only shows a reading and has no control, so it never takes a click: on the read-through it hangs
+   over part of "Start playing", and a press there reaches the button (it also closes the popover, as any outside press does). */
+.ui-popover:has(> .ui-popover-body > .tn) {
+  pointer-events: none;
+}

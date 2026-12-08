@@ -60,11 +60,11 @@ function TrySwitches({ svc, settings }: { svc: TryServices; settings: TrySetting
 }
 
 /**
- * On a phone the strip has no room for the three switches, and a second row would cost the score its height: they sit
- * behind one icon button, in a popover that opens over the score and closes on Escape or a press outside it. Wider
+ * On a phone the strip has no room for the switches, and a second row would cost the score its height: the beat line
+ * switch and the three below sit behind one icon button, in a popover that opens over the score and closes on Escape or a press outside it. Wider
  * screens show the switches in the strip and hide this button.
  */
-function TryOptionsMenu({ svc, settings }: { svc: TryServices; settings: TrySettings }) {
+function TryOptionsMenu({ svc, settings, beatLine }: { svc: TryServices; settings: TrySettings; beatLine: { on: boolean; set: (on: boolean) => void } | null }) {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const id = useId();
@@ -85,6 +85,7 @@ function TryOptionsMenu({ svc, settings }: { svc: TryServices; settings: TrySett
       </button>
       <Popover open={open} anchor={anchor} onClose={() => setOpen(false)} label={copy('play.options')} title={copy('play.options')} id={id}>
         <div className="perform-more-list">
+          {beatLine ? <Toggle label={copy('play.beatLine')} checked={beatLine.on} onChange={beatLine.set} /> : null}
           <TrySwitches svc={svc} settings={settings} />
         </div>
       </Popover>
@@ -420,7 +421,7 @@ export function PerformScreen(_props: ScreenProps) {
               <span className="perform-switches" data-testid="try-switches">
                 <TrySwitches svc={svc} settings={settings} />
               </span>
-              <TryOptionsMenu svc={svc} settings={settings} />
+              <TryOptionsMenu svc={svc} settings={settings} beatLine={driven && svc.setBeatLine ? { on: beatLineOn, set: (v) => svc.setBeatLine?.(v) } : null} />
             </>
           ) : null}
           {bars ? <span className="perform-lines">{copy('score.bars', { from: bars.first, to: bars.last, total: bars.total })}</span> : null}

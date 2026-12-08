@@ -184,6 +184,11 @@
     display: inline-flex;
   }
 
+  /* The beat line switch moves into the same menu. */
+  .perform-beatline {
+    display: none;
+  }
+
   .perform-beatline .ui-toggle {
     justify-content: center;
     min-inline-size: var(--toggle-hit-size);
