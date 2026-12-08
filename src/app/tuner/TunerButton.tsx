@@ -74,6 +74,12 @@ function Needle({ r }: { r: TunerReading | null }) {
   );
 }
 
+/** What a screen reader hears: the note and whether it is in tune, flat or sharp, never the cents, which change many times a second. */
+function announceText(r: TunerReading): string {
+  const state = r.verdict === 'in-tune' ? copy('tuner.inTune') : r.verdict === 'flat' ? copy('tuner.verdict.flat') : copy('tuner.verdict.sharp');
+  return copy('tuner.reading', { note: r.written, state });
+}
+
 function stateText(r: TunerReading): string {
   return r.verdict === 'in-tune' ? copy('tuner.inTune') : r.verdict === 'flat' ? copy('tuner.flat', { cents: Math.abs(r.cents) }) : copy('tuner.sharp', { cents: r.cents });
 }
@@ -107,8 +113,11 @@ export function TunerPanel({ services, access }: TunerPanelProps) {
             {reading?.transposed ? copy('tuner.concert', { note: reading.concert }) : ' '}
           </p>
           <Needle r={reading} />
-          <p className="tn-state" data-testid="tuner-state" role="status" aria-live="polite">
+          <p className="tn-state" data-testid="tuner-state" aria-hidden="true">
             {phase === 'starting' ? copy('tuner.starting') : reading ? copy('tuner.reading', { note: reading.written, state: stateText(reading) }) : copy('tuner.play')}
+          </p>
+          <p className="ui-visually-hidden" data-testid="tuner-announce" role="status" aria-live="polite">
+            {phase === 'starting' ? copy('tuner.starting') : reading ? announceText(reading) : copy('tuner.play')}
           </p>
           <p className="tn-reference">{copy('tuner.reference', { hz: Math.round(services.a4Hz() * 10) / 10 })}</p>
         </>

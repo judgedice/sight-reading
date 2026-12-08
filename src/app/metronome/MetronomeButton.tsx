@@ -1,11 +1,12 @@
 import './metronome.css';
-import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { copy } from '../../ui/copy/copy.ts';
 import { Glyph } from '../../ui/primitives/index.ts';
 import type { MetronomeController } from './controller.ts';
 import { addTap, BEATS_OPTIONS, tapBpm } from './model.ts';
 import type { MetronomeServices } from './services.ts';
+import { clampPosition, loadPosition, savePosition, type WindowPosition } from './window-position.ts';
 
 const Ctx = createContext<MetronomeServices | null>(null);
 export const MetronomeServicesProvider = Ctx.Provider;
@@ -22,9 +23,11 @@ function Tempo({ c }: { c: MetronomeController }) {
     setDraft(null);
   };
   return (
-    <div className="mtr-tempo">
-      <span className="mtr-label" id="mtr-tempo-label">
+    <>
+      <span className="ui-visually-hidden" id="mtr-tempo-label">
         {copy('metronome.tempo')}
+        {', '}
+        {copy('metronome.tempoUnit')}
       </span>
       <div className="mtr-tempo-row">
         <button type="button" className="mtr-step" aria-label={copy('metronome.slower')} disabled={s.bpm <= s.range.min} onClick={() => c.setBpm(s.bpm - 1)}>
@@ -48,19 +51,7 @@ function Tempo({ c }: { c: MetronomeController }) {
         <button type="button" className="mtr-step" aria-label={copy('metronome.faster')} disabled={s.bpm >= s.range.max} onClick={() => c.setBpm(s.bpm + 1)}>
           {'+'}
         </button>
-        <span className="mtr-unit">{copy('metronome.tempoUnit')}</span>
       </div>
-      <input
-        className="mtr-slider"
-        type="range"
-        aria-label={copy('metronome.tempo')}
-        data-testid="metronome-slider"
-        min={s.range.min}
-        max={s.range.max}
-        step={1}
-        value={s.bpm}
-        onChange={(e) => c.setBpm(Number(e.target.value))}
-      />
       <button
         type="button"
         className="mtr-tap"
@@ -73,7 +64,18 @@ function Tempo({ c }: { c: MetronomeController }) {
       >
         {copy('metronome.tap')}
       </button>
-    </div>
+      <input
+        className="mtr-slider"
+        type="range"
+        aria-label={copy('metronome.tempo')}
+        data-testid="metronome-slider"
+        min={s.range.min}
+        max={s.range.max}
+        step={1}
+        value={s.bpm}
+        onChange={(e) => c.setBpm(Number(e.target.value))}
+      />
+    </>
   );
 }
 
@@ -95,30 +97,27 @@ export function MetronomePanel({ controller: c }: { controller: MetronomeControl
       <button ref={startRef} type="button" className="mtr-start" data-testid="metronome-toggle" onClick={() => c.toggle()}>
         {copy(s.running ? 'metronome.stop' : 'metronome.start')}
       </button>
+      <Tempo c={c} />
+      <div className="mtr-beats" role="group" aria-label={copy('metronome.beats')}>
+        {BEATS_OPTIONS.map((n) => (
+          <button key={n} type="button" className="mtr-beat" aria-pressed={s.beatsPerBar === n} aria-label={copy('metronome.beatsOption', { n })} onClick={() => c.setBeatsPerBar(n)}>
+            {n}
+          </button>
+        ))}
+      </div>
+      <label className="mtr-accent">
+        <input type="checkbox" checked={s.accent} data-testid="metronome-accent" onChange={(e) => c.setAccent(e.target.checked)} />
+        <span>{copy('metronome.accent')}</span>
+      </label>
       <div className="mtr-dots" role="img" aria-label={copy('metronome.indicator')} data-testid="metronome-dots">
         {Array.from({ length: s.beatsPerBar }, (_, i) => {
           const on = s.running && s.beat === i;
           return <span key={on ? `${i}-${s.pulse}` : i} className="mtr-dot" data-one={i === 0} data-on={on} data-testid={`metronome-dot-${i + 1}`} />;
         })}
       </div>
-      <p className="mtr-status" role="status" aria-live="polite" data-testid="metronome-status">
+      <p className={s.failed ? 'mtr-status' : 'mtr-status ui-visually-hidden'} role="status" aria-live="polite" data-testid="metronome-status">
         {s.failed ? copy('metronome.failed') : s.running ? copy('metronome.running', { bpm: s.bpm }) : copy('metronome.stopped')}
       </p>
-      <Tempo c={c} />
-      <div className="mtr-beats" role="group" aria-label={copy('metronome.beats')}>
-        <span className="mtr-label">{copy('metronome.beats')}</span>
-        <div className="mtr-beats-row">
-          {BEATS_OPTIONS.map((n) => (
-            <button key={n} type="button" className="mtr-beat" aria-pressed={s.beatsPerBar === n} aria-label={copy('metronome.beatsOption', { n })} onClick={() => c.setBeatsPerBar(n)}>
-              {n}
-            </button>
-          ))}
-        </div>
-      </div>
-      <label className="mtr-accent">
-        <input type="checkbox" checked={s.accent} data-testid="metronome-accent" onChange={(e) => c.setAccent(e.target.checked)} />
-        <span>{copy('metronome.accent')}</span>
-      </label>
     </div>
   );
 }
@@ -178,34 +177,108 @@ export interface MetronomeWindowProps {
 }
 
 /**
- * The Metronome's floating window: a small modal-style tool window above every screen. It is not modal in the way that
- * matters: no scrim, no focus trap, nothing beneath is blocked, and it stays open from one screen to the next until it
- * is closed. Escape closes it when focus is inside. A count-in or a try closes it (and stops the click).
+ * The Metronome's floating window: a small tool window above every screen and below any dialog. It is not modal: no
+ * scrim, no focus trap, nothing beneath is blocked, and it stays open from one screen to the next until it is closed.
+ * Escape closes it when focus is inside. A count-in or a try closes it (and stops the click). On a wide screen it is
+ * dragged by its title bar, with the mouse or a finger, and stays where it was left; on a phone it is a strip docked
+ * above the tab bar.
  */
 export function MetronomeWindow(props: MetronomeWindowProps) {
   const services = useMetronomeServices();
   if (!services || !props.open) return null;
-  return <WindowInner c={services.controller} {...props} />;
+  return <WindowInner c={services.controller} kv={services.kv} {...props} />;
 }
 
-function WindowInner({ c, onClose, id, returnFocus }: MetronomeWindowProps & { c: MetronomeController }) {
+/** The window is a docked strip on a phone, so it is only dragged where it floats. */
+const PHONE = '(max-width: 40rem)';
+
+function WindowInner({ c, onClose, id, returnFocus, kv }: MetronomeWindowProps & { c: MetronomeController; kv?: MetronomeServices['kv'] | undefined }) {
   const titleId = useId();
   const { busy } = useSnapshot(c);
+  const ref = useRef<HTMLDivElement>(null);
+  const hadFocus = useRef(false);
+  const drag = useRef<{ pointer: number; dx: number; dy: number } | null>(null);
+  const [pos, setPos] = useState<WindowPosition | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  // A count-in or a try closes the window. If focus was inside it, it goes to the screen, not to the page behind.
   useEffect(() => {
-    if (busy) onClose();
+    if (!busy) return;
+    if (hadFocus.current) document.getElementById('main')?.focus({ preventScroll: true });
+    onClose();
   }, [busy, onClose]);
+
+  const viewport = (): { width: number; height: number } => ({ width: document.documentElement.clientWidth, height: document.documentElement.clientHeight });
+  const keepInside = useCallback((p: WindowPosition): WindowPosition => {
+    const r = ref.current?.getBoundingClientRect();
+    return r ? clampPosition(p, { width: r.width, height: r.height }, viewport()) : p;
+  }, []);
+
+  // Where the player left it last time, kept inside this viewport.
+  useEffect(() => {
+    if (!kv) return undefined;
+    let live = true;
+    void loadPosition(kv).then((p) => {
+      if (live && p) setPos(keepInside(p));
+    });
+    return () => {
+      live = false;
+    };
+  }, [kv, keepInside]);
+
+  // A smaller viewport (a rotated phone, a resized window) pulls the window back in.
+  const placed = pos !== null;
+  useLayoutEffect(() => {
+    if (!placed) return undefined;
+    const fix = (): void => setPos((p) => (p ? keepInside(p) : p));
+    window.addEventListener('resize', fix);
+    return () => window.removeEventListener('resize', fix);
+  }, [placed, keepInside]);
+
   if (busy) return null;
   const close = (): void => {
     onClose();
     returnFocus?.current?.focus();
   };
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>): void => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button') || window.matchMedia?.(PHONE).matches) return;
+    const r = ref.current?.getBoundingClientRect();
+    if (!r) return;
+    drag.current = { pointer: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    setDragging(true);
+  };
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>): void => {
+    const d = drag.current;
+    if (!d || d.pointer !== e.pointerId) return;
+    setPos(keepInside({ x: e.clientX - d.dx, y: e.clientY - d.dy }));
+  };
+  const endDrag = (e: ReactPointerEvent<HTMLDivElement>): void => {
+    const d = drag.current;
+    if (!d || d.pointer !== e.pointerId) return;
+    drag.current = null;
+    setDragging(false);
+    if (pos && kv) void savePosition(kv, pos);
+  };
+
   return createPortal(
     <div
+      ref={ref}
       id={id}
       className="mtr-window"
       role="dialog"
       aria-labelledby={titleId}
       data-testid="metronome-window"
+      data-placed={pos ? 'true' : undefined}
+      data-dragging={dragging ? 'true' : undefined}
+      style={pos ? { ['--mtr-x' as string]: `${pos.x}px`, ['--mtr-y' as string]: `${pos.y}px` } : undefined}
+      onFocus={() => {
+        hadFocus.current = true;
+      }}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) hadFocus.current = false;
+      }}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
         e.preventDefault();
@@ -213,7 +286,7 @@ function WindowInner({ c, onClose, id, returnFocus }: MetronomeWindowProps & { c
         close();
       }}
     >
-      <div className="mtr-window-head">
+      <div className="mtr-window-head" data-testid="metronome-handle" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
         <h2 id={titleId} className="mtr-window-title">
           {copy('metronome.title')}
         </h2>

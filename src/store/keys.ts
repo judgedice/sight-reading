@@ -22,8 +22,10 @@ export const KV_CHART_VIEW = 'chartView';
 
 /** The standalone metronome's last tempo, beats per bar and accent, `{ bpm, beatsPerBar, accent }` (src/app/metronome): device-local. */
 export const KV_METRONOME = 'metronome';
+/** Where the player left the Metronome's window, `{ x, y }` in CSS pixels (src/app/metronome): device-local. */
+export const KV_METRONOME_WINDOW = 'metronomeWindow';
 
-export const RESERVED_KV_KEYS: readonly string[] = [KV_SETTINGS, KV_INSTALL, KV_PERSIST_REQUESTED, KV_CHORD_VIDEO_NOTICE, KV_AUDIO_INPUT, KV_CHART_VIEW, KV_METRONOME];
+export const RESERVED_KV_KEYS: readonly string[] = [KV_SETTINGS, KV_INSTALL, KV_PERSIST_REQUESTED, KV_CHORD_VIDEO_NOTICE, KV_AUDIO_INPUT, KV_CHART_VIEW, KV_METRONOME, KV_METRONOME_WINDOW];
 /** Per-try diagnostics traces and their setting (src/session/diagnostics.ts): device-local, never in a backup. */
 export const KV_DIAGNOSTICS_PREFIX = 'diag:';
 

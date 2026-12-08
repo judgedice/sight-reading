@@ -824,6 +824,8 @@
   "tuner.inTune": "In tune",
   "tuner.flat": "{cents} cents flat",
   "tuner.sharp": "{cents} cents sharp",
+  "tuner.verdict.flat": "flat",
+  "tuner.verdict.sharp": "sharp",
   "tuner.reading": "{note}, {state}",
   "metronome.button": "Metronome",
   "metronome.buttonRunning": "Metronome, running at {bpm} beats a minute",

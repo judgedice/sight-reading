@@ -300,7 +300,7 @@ export async function boot(root: Root): Promise<void> {
     const resultOpen = (): boolean => composed.session.view.getState().record !== null;
     root.render(
       <StrictMode>
-        <Root table={composed.table} settings={composed.settings} resultOpen={resultOpen} tuner={composed.tuner} metronome={composed.metronome} />
+        <Root table={composed.table} settings={composed.settings} resultOpen={resultOpen} tuner={composed.tuner} metronome={{ ...composed.metronome, kv }} />
       </StrictMode>,
     );
   } catch (e) {

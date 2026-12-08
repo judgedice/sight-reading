@@ -45,8 +45,9 @@ function Tools({ floating, metronomeOpen, onToggleMetronome, buttonRef, windowId
  * - `onboarding`: the brand only; the welcome screen draws its own large one and steps 2 to 5 hold Back;
  * - `loop`: no app bar and no tabs; the screen's own toolbar has Home at left;
  * - `none`: nothing, for the take.
- * Every chrome carries the Tuner and Metronome icons (in the bar, or floating at the top right where there is none),
- * and the Metronome's window above all of it.
+ * Every chrome but `onboarding` carries the Tuner and Metronome icons (in the bar, or floating at the top right where
+ * there is none) and the Metronome's window: the welcome screen and the set-up steps have their own microphone step,
+ * and the Tuner would ask for the microphone before it explains why. They are there once set-up is done.
  * Plus the skip link, the main landmark, the document title and the screen change motion.
  */
 export function Shell({ showBetaBadge = false, children }: ShellProps) {
@@ -140,8 +141,8 @@ export function Shell({ showBetaBadge = false, children }: ShellProps) {
           <span className="app-brand">{brand}</span>
         </header>
       ) : null}
-      {chrome === 'full' ? null : tools(true)}
-      <MetronomeWindow open={metronomeOpen} onClose={closeMetronome} id={metronomeWindowId} returnFocus={metronomeButton} />
+      {chrome === 'full' || chrome === 'onboarding' ? null : tools(true)}
+      {chrome === 'onboarding' ? null : <MetronomeWindow open={metronomeOpen} onClose={closeMetronome} id={metronomeWindowId} returnFocus={metronomeButton} />}
       <main ref={mainRef} id="main" className="app-main" tabIndex={-1}>
         <div key={def.id} className="app-screen">
           {children}

@@ -140,6 +140,24 @@ describe('Tuner button and panel', () => {
     await t.click();
     t.m.unmount();
   });
+  it('announces the note and whether it is flat, sharp or in tune, not every change in cents', async () => {
+    const t = setup();
+    await t.click();
+    const live = document.querySelector('[data-testid="tuner-announce"]')!;
+    expect(live.getAttribute('role')).toBe('status');
+    // The visible reading is not itself a live region.
+    expect(document.querySelector('[data-testid="tuner-state"]')!.getAttribute('role')).toBeNull();
+    expect(live.textContent).toBe('Play a note');
+    await t.send({ t: 0, midi: A4, cents: -12 });
+    expect(live.textContent).toBe('F♯5, flat');
+    await t.send({ t: 20, midi: A4, cents: -20 });
+    await t.send({ t: 40, midi: A4, cents: -25 });
+    expect(live.textContent).toBe('F♯5, flat');
+    for (let i = 0; i < 8; i++) await t.send({ t: 60 + i * 20, midi: A4, cents: 2 });
+    expect(live.textContent).toBe('F♯5, In tune');
+    await t.click();
+    t.m.unmount();
+  });
   it('says so when the microphone is blocked and never listens', async () => {
     const t = setup({ ok: false, problem: 'denied' });
     await t.click();
