@@ -789,7 +789,11 @@ export function composeApp(rt: AppRuntime): ComposedApp {
       const now = platform.clockWall();
       let p = profile.get() ?? createProfile(platform.idGen(), r.displayName, now, r.instrumentId, cfg);
       // Everyone starts at difficulty 1 (round 3, R75): no question, no placement here.
-      p = setInstrumentLevel({ ...p, displayName: r.displayName, activeInstrumentId: r.instrumentId }, r.instrumentId, START_LEVEL, cfg);
+      // Setup run again from Settings keeps the difficulty an instrument already reached.
+      const keptLevel = p.instruments[r.instrumentId]?.level ?? null;
+      const level = keptLevel ?? START_LEVEL;
+      p = { ...p, displayName: r.displayName, activeInstrumentId: r.instrumentId };
+      if (keptLevel === null) p = setInstrumentLevel(p, r.instrumentId, START_LEVEL, cfg);
       await saveProfile(p);
       const s = settings.get();
       const { onboardingProgress: _done, ...rest } = s;
@@ -798,7 +802,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
       const next: AppSettings = {
         ...rest,
         onboardingDone: true,
-        practice: { ...s.practice, instrumentId: r.instrumentId, level: START_LEVEL, listening: r.micAllowed, mode: ranked ? 'ranked' : 'practice' },
+        practice: { ...s.practice, instrumentId: r.instrumentId, level, listening: r.micAllowed, mode: ranked ? 'ranked' : 'practice' },
         practicePrefs: { ...s.practicePrefs, showBeta: r.showBeta },
       };
       settings.set(next);

@@ -220,6 +220,22 @@ describe('composeApp', () => {
     app.dispose();
   });
 
+  it('setup run again keeps the difficulty an instrument already reached', async () => {
+    const rt = await runtime();
+    const app = composeApp(rt);
+    const result = { displayName: 'Ada', instrumentId: 'clarinet-bb', showBeta: false, micAllowed: false, calibration: null, hear: 'n/a', start: 'home' } as const;
+    await app.services.onboarding.finish(result);
+    const first = (await rt.repos.profile.get())!;
+    const raised = { ...first, instruments: { ...first.instruments, 'clarinet-bb': { ...first.instruments['clarinet-bb']!, level: 3 } } };
+    app.services.settings.profile.set(raised);
+    await flush();
+    await flush();
+    await app.services.onboarding.finish(result);
+    expect((await rt.repos.profile.get())?.instruments['clarinet-bb']?.level).toBe(3);
+    expect((await rt.repos.settings.get()).practice.level).toBe(3);
+    app.dispose();
+  });
+
   // PLAN R91, the owner: "yes, 'Start my first piece' starts a scale." With the scales the app ships (`appScales`).
   it('"Start my first scale" opens a difficulty 1 scale on its read-through, in Practice when timing was skipped (R91)', async () => {
     const rt = await runtime({ scales: appScales() });

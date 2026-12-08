@@ -181,6 +181,16 @@ describe('SettingsScreen', () => {
     expect(document.querySelector('[data-testid="message-dictionary"]')).toBeNull();
   });
 
+  it('"Run setup again" marks setup as not done, saves it, and opens the wizard', async () => {
+    const h = harness();
+    await render(h);
+    click(buttonLabelled(copy('settings.advanced.setup.run')));
+    await flush();
+    expect(h.settings.get().onboardingDone).toBe(false);
+    expect((await h.repos.settings.get()).onboardingDone).toBe(false);
+    expect(h.src.navigated).toEqual(['/welcome']);
+  });
+
   it('shows the iOS beta line when the platform is iOS', async () => {
     const h = harness({ about: { appVersion: '1', corpusVersion: '1', configVersion: '1', iosBeta: true } });
     await render(h);

@@ -8,6 +8,7 @@ import { copy, type CopyKey } from '../../../ui/copy/copy.ts';
 import { Button } from '../../../ui/components/form/index.ts';
 import { MESSAGE_GROUPS, messageDictionary, type DictionaryRow, type MessageGroup } from '../results/messages.ts';
 import { Group, Row, Section } from './Section.tsx';
+import { useNavigate } from '../../router.tsx';
 import { useSettingsServices } from './context.ts';
 
 const GROUP_TITLE: Record<MessageGroup, CopyKey> = {
@@ -68,6 +69,14 @@ export function MessageDictionary() {
 export function AdvancedSection() {
   const [open, setOpen] = useState(false);
   const panel = useId();
+  const s = useSettingsServices();
+  const navigate = useNavigate();
+  const runSetup = (): void => {
+    const next = { ...s.settings.get(), onboardingDone: false };
+    s.settings.set(next);
+    void s.repos.settings.put(next).catch(() => undefined);
+    navigate('/welcome');
+  };
   return (
     <Section id="advanced" title={copy('settings.section.advanced')}>
       <Group>
@@ -81,6 +90,9 @@ export function AdvancedSection() {
             aria-controls={panel}
             onClick={() => setOpen(!open)}
           />
+        </Row>
+        <Row label={copy('settings.advanced.setup')} hint={copy('settings.advanced.setup.hint')} inline>
+          <Button label={copy('settings.advanced.setup.run')} variant="secondary" size="compact" onClick={runSetup} />
         </Row>
       </Group>
       <div id={panel}>{open ? <MessageDictionary /> : null}</div>
