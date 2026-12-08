@@ -42,6 +42,7 @@ import { acknowledgeStorageLoss, checkStorage } from '../store/storage-loss.ts';
 import { App } from './App.tsx';
 import { appearanceFromSettings } from './appearance.tsx';
 import { restoreInput } from './compose/input-picker.ts';
+import type { MetronomeServices } from './metronome/index.ts';
 import type { TunerServices } from './tuner/index.ts';
 import { composeApp, type AppBackend, type AppRuntime } from './compose/app-services.ts';
 import { appConfigs, appScales } from './compose/configs.ts';
@@ -90,9 +91,9 @@ class TestClockBackend extends WebAudioBackend {
   }
 }
 
-function Root({ table, settings, resultOpen, tuner }: { table: readonly RouteDef[]; settings: Readable<AppSettings>; resultOpen: () => boolean; tuner: TunerServices }) {
+function Root({ table, settings, resultOpen, tuner, metronome }: { table: readonly RouteDef[]; settings: Readable<AppSettings>; resultOpen: () => boolean; tuner: TunerServices; metronome: MetronomeServices }) {
   const s = useSyncExternalStore(settings.subscribe, settings.get, settings.get);
-  return <App table={table} appearance={appearanceFromSettings(s)} dev={import.meta.env.DEV} resultOpen={resultOpen} tuner={tuner} />;
+  return <App table={table} appearance={appearanceFromSettings(s)} dev={import.meta.env.DEV} resultOpen={resultOpen} tuner={tuner} metronome={metronome} />;
 }
 
 function bootError(root: Root, e: unknown): void {
@@ -294,7 +295,7 @@ export async function boot(root: Root): Promise<void> {
     const resultOpen = (): boolean => composed.session.view.getState().record !== null;
     root.render(
       <StrictMode>
-        <Root table={composed.table} settings={composed.settings} resultOpen={resultOpen} tuner={composed.tuner} />
+        <Root table={composed.table} settings={composed.settings} resultOpen={resultOpen} tuner={composed.tuner} metronome={composed.metronome} />
       </StrictMode>,
     );
   } catch (e) {

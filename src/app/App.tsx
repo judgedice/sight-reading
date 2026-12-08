@@ -6,6 +6,7 @@ import { AppearanceProvider, type AppearanceSettings } from './appearance.tsx';
 import { RouterProvider, useRoute, type LocationSource } from './router.tsx';
 import { routeTable, type RouteDef } from './routes.tsx';
 import { Shell } from './Shell.tsx';
+import { MetronomeServicesProvider, type MetronomeServices } from './metronome/index.ts';
 import { TunerServicesProvider, type TunerServices } from './tuner/index.ts';
 import { ToastProvider } from '../ui/primitives/index.ts';
 
@@ -23,6 +24,8 @@ export interface AppProps {
   resultOpen?: () => boolean;
   /** The Tuner's engine and gates. Absent: no Tuner button (a backend that cannot listen). */
   tuner?: TunerServices;
+  /** The Metronome's engine. Absent: no Metronome button. */
+  metronome?: MetronomeServices;
 }
 
 function Screen() {
@@ -43,12 +46,14 @@ function Providers({ showBetaBadge }: { showBetaBadge: boolean }) {
   );
 }
 
-export function App({ appearance, table = routeTable, dev, location, showBetaBadge = false, resultOpen, tuner }: AppProps) {
+export function App({ appearance, table = routeTable, dev, location, showBetaBadge = false, resultOpen, tuner, metronome }: AppProps) {
   return (
     <AppearanceProvider {...(appearance ? { settings: appearance } : {})}>
       <RouterProvider table={table} {...(dev !== undefined ? { dev } : {})} {...(location ? { source: location } : {})} {...(resultOpen ? { resultOpen } : {})}>
         <TunerServicesProvider value={tuner ?? null}>
-          <Providers showBetaBadge={showBetaBadge} />
+          <MetronomeServicesProvider value={metronome ?? null}>
+            <Providers showBetaBadge={showBetaBadge} />
+          </MetronomeServicesProvider>
         </TunerServicesProvider>
       </RouterProvider>
     </AppearanceProvider>

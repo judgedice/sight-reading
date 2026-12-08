@@ -4,6 +4,7 @@ import { Glyph, GlyphSprite } from '../ui/primitives/index.ts';
 import { Link, useRoute } from './router.tsx';
 import { TABS } from './routes.tsx';
 import { START_BUTTON_ID } from './screens/Placeholder.tsx';
+import { MetronomeButton } from './metronome/index.ts';
 import { TunerButton } from './tuner/index.ts';
 
 export interface ShellProps {
@@ -97,6 +98,7 @@ export function Shell({ showBetaBadge = false, children }: ShellProps) {
             ))}
           </nav>
           <TunerButton />
+          <MetronomeButton />
           <Link
             to="/settings"
             className="app-gear"

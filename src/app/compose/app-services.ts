@@ -4,15 +4,17 @@
  * module takes; here only modules are wired.
  */
 import { createElement, lazy, Suspense, type ComponentType, type ReactNode } from 'react';
-import type { AudioBackend, KeyValue, PlatformCapabilities, PlatformServices, WorkerLike, MessagePortLike } from '../../core/platform.ts';
+import type { AudioBackend, ClockSeconds, KeyValue, PlatformCapabilities, PlatformServices, WorkerLike, MessagePortLike } from '../../core/platform.ts';
 import type { AppSettings, AttemptRecord, AttributionsFile, Calibration, Configs, CorpusManifest, PlayerProfile, PracticeSettings, PreparedExcerpt, Rng, ScalesConfig } from '../../core/types.ts';
 import { MatchNoteService, PracticeSession, type PracticeSessionOptions, type RecordingBytes, type RankedAvailability, type SoundPrefs } from '../../session/index.ts';
+import { KV_METRONOME } from '../../store/keys.ts';
 import { metronomeSoundOf } from '../../core/click-sounds.ts';
 import { countEligible, countUnseenRanked, nextScaleId, prefetchNeighbours, scaleSetFor, scaleSetLevel, scaleSetOf, scaleSetsFor } from '../../corpus/index.ts';
 import { rulesLevelOf } from '../../rules/index.ts';
 import { createProfile, postRevealSkipAllowed, respondToLevelOffer, setInstrumentLevel, startPlacement } from '../../grade/index.ts';
 import { ghostPitch } from '../../follow/index.ts';
 import { bindNotation, type FrameNotation } from '../../ui/score-frame/index.ts';
+import { MetronomeController, metronomeRange, type MetronomeServices } from '../metronome/index.ts';
 import type { TunerServices } from '../tuner/index.ts';
 import { createRouteTable, type RouteDef, type ScreenOverrides } from '../routes.tsx';
 import type { ScreenComponent, ScreenProps } from '../route-types.ts';
@@ -138,6 +140,8 @@ export interface ComposedApp {
   };
   /** The Tuner in the app bar (its own pitch-engine instance). */
   tuner: TunerServices;
+  /** The Metronome in the app bar (the shared click scheduler, driven from the audio clock). */
+  metronome: MetronomeServices;
   dispose(): void;
 }
 
@@ -510,12 +514,54 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     ...(rt.createCaptureChannel ? { createCaptureChannel: rt.createCaptureChannel } : {}),
     a4Hz: () => settings.get().practice.a4Hz,
   });
+  const tryRunning = (): boolean => ['count-in', 'performing', 'finishing'].includes(session.state);
+  // The Metronome tops up a short window of clicks through the shared scheduler (`playClicks`), in the click sound and
+  // output route the practice settings name. Any `stopSounds` cancels that window, so the engine re-syncs after one.
+  const metronome = new MetronomeController({
+    now: () => platform.audio.now(),
+    unlock: () => {
+      // Output only, as every sound control does: the microphone stays shut (as `PracticeSession.unlockForSound`).
+      const a = platform.audio;
+      const canToggle = typeof a.setInputEnabled === 'function';
+      if (canToggle) a.setInputEnabled?.(false);
+      let p: Promise<unknown>;
+      try {
+        p = a.unlock();
+      } catch (e) {
+        p = Promise.reject(e);
+      }
+      if (canToggle) a.setInputEnabled?.(settings.get().practice.listening);
+      return p.then(() => {
+        a.setOutputMode?.(settings.get().practice.outputMode);
+      });
+    },
+    play: (times, accents) => platform.audio.playClicks(times as ClockSeconds[], metronomeSoundOf(settings.get().practice.clickTimbre), accents),
+    cancel: () => platform.audio.stopSounds(),
+    busy: tryRunning,
+    onBusyChange: (cb) => session.events.on((e) => (e.type === 'state' ? cb() : undefined)),
+    kv,
+    kvKey: KV_METRONOME,
+    range: metronomeRange(cfg),
+    defaultAccent: () => settings.get().practice.accentFirstBeat ?? true,
+    every: (fn, ms) => {
+      const h = setInterval(fn, ms);
+      return () => clearInterval(h);
+    },
+  });
+  void metronome.load();
   const tunerServices: TunerServices = {
-    service: tunerEngine,
+    // Letting go of the microphone calls `stopSounds`, which would drop the metronome's next clicks: re-sync after it.
+    service: {
+      listenAny: (...a) => tunerEngine.listenAny(...a),
+      stop: () => {
+        tunerEngine.stop();
+        metronome.resync();
+      },
+    },
     instrument: () => cfg.instrumentById[settings.get().practice.instrumentId] ?? Object.values(cfg.instrumentById)[0]!,
     a4Hz: () => settings.get().practice.a4Hz,
     requestMic,
-    busy: () => ['count-in', 'performing', 'finishing'].includes(session.state),
+    busy: tryRunning,
   };
   const openMatch = (): void => rt.navigate?.('/match');
 
@@ -941,6 +987,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     settings,
     session,
     tuner: tunerServices,
+    metronome: { controller: metronome },
     services: { home, onboarding, flow, results, tips, calibration, settings: settingsServices, history, match: matchServices },
     initialPath(current) {
       if (!settings.get().onboardingDone) return current === '/welcome' ? null : '/welcome';
@@ -952,6 +999,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
       unsubs.forEach((u) => u());
       matchService.stop();
       tunerEngine.stop();
+      metronome.dispose();
       session.dispose();
     },
   };
