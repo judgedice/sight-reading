@@ -2,7 +2,7 @@
 
 Set by the owner on 2026-12-07.
 
-- **Daily budget:** 1,000,000 tokens.
+- **Daily budget:** 2,000,000 tokens (raised from 1,000,000 by the owner on 2026-12-08).
 - **Allowance reset:** every Tuesday at 4 PM (assumed US Eastern; correct this line if wrong).
 - **Agent effort:** one step below the default (medium) on every agent, because time is not the constraint.
 - **Daily report:** spend against budget and against estimate, once a day.
