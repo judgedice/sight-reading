@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, click, mount, type Mounted } from '../../primitives/test-render.ts';
+import { ToastProvider } from '../../primitives/index.ts';
 import { DiagnosticsButton, SureLine, type DiagnosticsButtonServices } from './index.ts';
 
 let current: Mounted | null = null;
@@ -94,7 +95,8 @@ describe('DiagnosticsButton', () => {
     const save = [...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Save file') as HTMLElement;
     click(save);
     expect(s.download).toHaveBeenCalledWith('sightread-try-2026-11-19-1432.json', expect.any(String));
-    expect(dialog()?.textContent).toContain('Saved sightread-try-2026-11-19-1432.json.');
+    // A save that happened closes the dialog.
+    expect(dialog()).toBeNull();
     current?.unmount();
     document.body.innerHTML = '';
 
@@ -103,6 +105,61 @@ describe('DiagnosticsButton', () => {
     click(c2.querySelector('button') as HTMLElement);
     await flush();
     expect(names(dialog() as HTMLElement)).toContain('Share…');
+  });
+
+  const open = async (s: DiagnosticsButtonServices, inToast = false): Promise<HTMLElement> => {
+    const button = <DiagnosticsButton services={s} layout="dialog" />;
+    const c = m(inToast ? <ToastProvider>{button}</ToastProvider> : button);
+    click(c.querySelector('button') as HTMLElement);
+    await flush();
+    return c;
+  };
+  const press = async (label: string): Promise<void> => {
+    click([...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === label) as HTMLElement);
+    await flush();
+  };
+
+  it('closes after a save and confirms it in a toast, on a download that answers at once and on one that answers later', async () => {
+    const name = 'sightread-try-2026-11-19-1432.json';
+    await open(services({ download: vi.fn(() => Promise.resolve('saved' as const)) }), true);
+    await press('Save file');
+    expect(dialog()).toBeNull();
+    expect(document.body.textContent).toContain(`Saved ${name}.`);
+    current?.unmount();
+    document.body.innerHTML = '';
+    await open(services({ download: vi.fn(() => undefined) }), true);
+    await press('Save file');
+    expect(dialog()).toBeNull();
+    expect(document.body.textContent).toContain(`Saved ${name}.`);
+  });
+
+  it('keeps the dialog open and says so when the save is cancelled or fails', async () => {
+    await open(services({ download: vi.fn(() => Promise.resolve('cancelled' as const)) }), true);
+    await press('Save file');
+    expect(dialog()).not.toBeNull();
+    expect(dialog()?.querySelector('[role="status"]')?.textContent).toBe('Not saved. The save window was closed.');
+    expect(document.body.textContent).not.toContain('Saved sightread');
+    current?.unmount();
+    document.body.innerHTML = '';
+    await open(services({ download: vi.fn(() => Promise.reject(new Error('disk full'))) }), true);
+    await press('Save file');
+    expect(dialog()).not.toBeNull();
+    expect(dialog()?.querySelector('[role="status"]')?.textContent).toBe("The export didn't work. Try again.");
+  });
+
+  it('with the log folder on, says diagnostics are saved by themselves and makes Close the main action', async () => {
+    await open(services({ autoSaved: true }));
+    expect(dialog()?.querySelector('[data-testid="diagnostics-auto"]')?.textContent).toContain('saved automatically to your log folder');
+    const close = [...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Close') as HTMLElement;
+    const copyBtn = [...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Save a copy') as HTMLElement;
+    expect(close.className).toContain('ui-button-primary');
+    expect(copyBtn.className).not.toContain('ui-button-primary');
+    click(close);
+    expect(dialog()).toBeNull();
+    current?.unmount();
+    document.body.innerHTML = '';
+    await open(services());
+    expect(dialog()?.querySelector('[data-testid="diagnostics-auto"]')).toBeNull();
   });
 
   it('exports the named try when given a tryId', async () => {

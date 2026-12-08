@@ -261,8 +261,8 @@ export function ClippingBanner() {
   return <Banner tone="caution" text={text('results.banner.clipping')} />;
 }
 
-export function RejudgedBanner() {
-  return <Banner tone="caution" text={text('results.rejudged.banner')} />;
+export function RejudgedBanner({ cause = 'mic' }: { cause?: 'mic' | 'unsteady' }) {
+  return <Banner tone="caution" text={text(cause === 'mic' ? 'results.rejudged.banner' : 'results.rejudged.banner.unsteady')} />;
 }
 
 export function RecheckShiftBanner({ onRecalibrate }: { onRecalibrate: () => void }) {

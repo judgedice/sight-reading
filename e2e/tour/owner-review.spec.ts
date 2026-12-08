@@ -483,7 +483,7 @@ test('owner review: baritone at difficulty 1, the fifteen points, then a graded 
     expect(diag.tries[0]!.detected.length).toBeGreaterThan(0);
     expect(diag.tries[0]!.events.length).toBeGreaterThan(0);
     expect(diag.tries[0]!.frames).not.toBeNull();
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    // A save that happened closes the dialog by itself (no Cancel to press).
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 

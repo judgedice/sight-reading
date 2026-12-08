@@ -22,6 +22,8 @@ import {
   levelCards,
   manyRejudged,
   rankBar,
+  rejudgedBanner,
+  reviewSubtitle,
   tipPreview,
   typicalTiming,
   xpView,
@@ -332,6 +334,23 @@ describe('ResultsPanel', () => {
     expect(onSeeTries).toHaveBeenCalledTimes(2);
   });
 
+  it('reads as a review: a heading with the piece and tempo, what it is, and a key to the marks', () => {
+    const rec = attemptFrom('case01-perfect-flute-l4');
+    render({ record: rec, review: <div data-testid="fake-score" />, reviewSubtitle: reviewSubtitle(rec) });
+    const head = $('[data-testid="res-review-head"]');
+    expect(head.querySelector('h2')!.textContent).toBe(copy('review.title'));
+    expect($('[data-testid="res-score"]').getAttribute('aria-labelledby')).toBe(head.querySelector('h2')!.id);
+    expect($('[data-testid="res-review-sub"]').textContent).toContain(rec.credit.work);
+    expect(head.textContent).toContain(copy('review.explain'));
+    const legend = [...$('[data-testid="res-legend"]').querySelectorAll('li')].map((li) => li.textContent);
+    expect(legend).toEqual([copy('review.legend.right'), copy('review.legend.early'), copy('review.legend.late'), copy('review.legend.sharp'), copy('review.legend.flat'), copy('review.legend.wrong'), copy('review.legend.missed'), copy('review.legend.extra')]);
+    // The heading sits above the score, the key below it.
+    const card = $('[data-testid="res-score"]');
+    expect(head.compareDocumentPosition($('[data-testid="fake-score"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect($('[data-testid="fake-score"]').compareDocumentPosition($('[data-testid="res-legend"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card.contains($('[data-testid="res-legend"]'))).toBe(true);
+  });
+
   it('the sure line and the diagnostics button sit under the counts', () => {
     const diagnostics = { supportAddress: null, soundOptInShown: true, exportTry: vi.fn(), exportLast: vi.fn(), exportRecent: vi.fn(), settings: () => Promise.resolve({ includeAudio: false }), setSettings: vi.fn() };
     render({ record: attemptFrom('case01-perfect-flute-l4'), diagnostics: diagnostics as never });
@@ -550,6 +569,27 @@ describe('ResultsPanel', () => {
     expect(document.body.textContent).toContain(copy('results.banner.clipping'));
     expect(document.body.textContent).toContain(copy('results.rejudged.banner'));
     expect(document.body.textContent).toContain(copy('results.banner.recheckShift'));
+  });
+
+  it('many re-judged marks blame the mic only on evidence about the signal, not on a wavering pitch', () => {
+    const rec = attemptFrom('case01-perfect-flute-l4');
+    const n = rec.judgments.length;
+    const withSignal = (signal: { medianClarity: number | null; clippingFrac: number }, changed = Math.ceil(n * 0.2)): AttemptRecord => ({
+      ...rec,
+      judgments: rec.judgments.map((j, i) => ({ ...j, rejudged: i < changed })),
+      score: { ...rec.score!, diagnostics: { ...rec.score!.diagnostics, signal } },
+    });
+    // A clear, unclipped signal with many changed marks: the notes wavered, the mic is fine.
+    expect(rejudgedBanner(withSignal({ medianClarity: 0.97, clippingFrac: 0 }), cfg)).toBe('unsteady');
+    expect(rejudgedBanner(withSignal({ medianClarity: null, clippingFrac: 0 }), cfg)).toBe('unsteady');
+    // A weak or overloaded signal points at the mic.
+    expect(rejudgedBanner(withSignal({ medianClarity: 0.6, clippingFrac: 0 }), cfg)).toBe('mic');
+    expect(rejudgedBanner(withSignal({ medianClarity: 0.97, clippingFrac: 0.2 }), cfg)).toBe('mic');
+    // Few changed marks: no banner at all.
+    expect(rejudgedBanner(withSignal({ medianClarity: 0.6, clippingFrac: 0 }, 1), cfg)).toBeNull();
+    render({ record: withSignal({ medianClarity: 0.97, clippingFrac: 0 }) });
+    expect(document.body.textContent).toContain(copy('results.rejudged.banner.unsteady'));
+    expect(document.body.textContent).not.toContain('mic position');
   });
 
   it('reopening the same record renders identically', () => {
@@ -911,9 +951,27 @@ describe('Listen on results (05 section 9.3, section 16 item 12)', () => {
     expect($('.res-summary').textContent).toContain('bars');
     click($('[data-testid="listen-button"]'));
     expect(f.listen).toHaveBeenLastCalledWith({ slower: false });
-    click($<HTMLInputElement>('[data-testid="listen-controls"] input[role="switch"]'));
-    click($('[data-testid="listen-button"]'));
+    // Slower is a button beside Listen: one press hears the try at 75%.
+    expect($('[data-testid="slower-button"]').textContent).toBe(copy('listen.slower'));
+    click($('[data-testid="slower-button"]'));
     expect(f.listen).toHaveBeenLastCalledWith({ slower: true });
+    click($('[data-testid="listen-button"]'));
+    expect(f.listen).toHaveBeenLastCalledWith({ slower: false });
+  });
+
+  it('while Slower plays it reads Stop and Listen stays ready; Hear bar then keeps the last speed', () => {
+    const f = listenFixture();
+    const tip: Tip = { id: 'T1', patternId: cfg.tips.patterns[0]!.id, text: 'Tip.', evidence: 'Seen in bars 2 and 6.', bars: [2], primary: true };
+    act(() => f.store.setState({ tips: [tip] }));
+    renderScreen(f);
+    click($('[data-testid="slower-button"]'));
+    act(() => f.sounds.setState({ ...idleSoundView(), playing: 'listen', slower: true, caption: { kind: 'bar', bar: 1, of: 8 }, bar: 1 }));
+    expect($('[data-testid="slower-button"]').textContent).toBe(copy('action.stop'));
+    expect($('[data-testid="listen-button"]').textContent).toBe(copy('action.listen'));
+    click($('[data-testid="slower-button"]'));
+    expect(f.stop).toHaveBeenCalled();
+    click(button('Hear bar 2'));
+    expect(f.hearBar).toHaveBeenLastCalledWith(2, undefined, { slower: true });
   });
 
   it('a tapped bar shows "From bar n" and the bar wash; Listen then starts there', () => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { copy } from '../../copy/copy.ts';
 import { Modal } from '../../primitives/Modal.tsx';
+import { useOptionalToast } from '../../primitives/Toast.tsx';
 import { Sheet } from '../../primitives/Sheet.tsx';
 import { Button } from '../form/Button.tsx';
 import { Toggle } from '../form/Toggle.tsx';
@@ -37,7 +38,9 @@ export function DiagnosticsDialog({ open, onClose, services, tryId, layout = 'au
   const asSheet = layout === 'sheet' || (layout === 'auto' && phone);
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
   const [includeAudio, setIncludeAudio] = useState(false);
+  /** What happened to the save, shown while the dialog stays open: a cancelled or failed save. */
   const [saved, setSaved] = useState<string | null>(null);
+  const toast = useOptionalToast();
 
   useEffect(() => {
     if (!open) return undefined;
@@ -62,9 +65,19 @@ export function DiagnosticsDialog({ open, onClose, services, tryId, layout = 'au
 
   const save = (): void => {
     if (!file) return;
-    const done = (outcome: SaveOutcome | void): void => setSaved(outcome === 'cancelled' ? null : copy('diagnostics.saved', { file: file.fileName }));
+    // A save that happened closes the dialog and says so in a toast; a cancelled or failed one keeps it open and says what happened.
+    const done = (outcome: SaveOutcome | void): void => {
+      if (outcome === 'cancelled') {
+        setSaved(copy('diagnostics.cancelled'));
+        return;
+      }
+      setSaved(null);
+      toast?.show({ text: copy('diagnostics.saved', { file: file.fileName }) });
+      onClose();
+    };
+    setSaved(null);
     const sent = (services.download ?? downloadText)(file.fileName, file.text);
-    // A download helper that answers at once (the web's link click) is shown at once; the native shell answers once the player has chosen or the save has failed.
+    // A download helper that answers at once is taken as saved; the native shell answers once the player has chosen or the save has failed.
     if (sent instanceof Promise) sent.then(done, () => setSaved(copy('settings.data.exportFailed')));
     else done();
   };
@@ -77,17 +90,24 @@ export function DiagnosticsDialog({ open, onClose, services, tryId, layout = 'au
     void services.setSettings({ includeAudio: on });
   };
 
+  // With the log folder on, every try's file is already written: Close is the main action and saving a copy is optional.
+  const auto = services.autoSaved === true;
   const actions = (
     <>
-      <Button variant="quiet" label={copy('action.cancel')} onClick={onClose} />
+      <Button variant={auto ? 'primary' : 'quiet'} label={auto ? copy('common.close') : copy('action.cancel')} onClick={onClose} />
       {file && canShareFile(file.fileName, file.text) ? <Button variant="secondary" label={copy('diagnostics.share')} onClick={share} /> : null}
-      <Button variant="primary" label={copy('diagnostics.save')} disabled={!file} onClick={save} />
+      <Button variant={auto ? 'quiet' : 'primary'} label={auto ? copy('diagnostics.saveCopy') : copy('diagnostics.save')} disabled={!file} onClick={save} />
     </>
   );
 
   const body = (
     <div className="dg-dialog" data-testid="diagnostics-dialog">
       <p className="dg-body">{copy('diagnostics.body')}</p>
+      {auto ? (
+        <p className="dg-auto" data-testid="diagnostics-auto">
+          {copy('diagnostics.auto')}
+        </p>
+      ) : null}
       <ul className="dg-items">
         <li>{copy('diagnostics.item.notes')}</li>
         <li>{copy('diagnostics.item.marks')}</li>

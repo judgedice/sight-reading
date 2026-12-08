@@ -16,7 +16,7 @@ import { InstallCoach, installCoachDue } from '../sheets/InstallCoach.tsx';
 import { RankUpCard } from '../sheets/RankUpCard.tsx';
 import { SessionSummary } from '../sheets/SessionSummary.tsx';
 import { summarizeSession, summaryDue } from '../sheets/summary.ts';
-import { creditLine, rankUpEvent, recordSummary, type HearSpan } from './model.ts';
+import { creditLine, rankUpEvent, recordSummary, reviewSubtitle, type HearSpan } from './model.ts';
 import { tryTitle } from '../scales/index.ts';
 import { ResultsListen, isListening, useResultsSound } from './ResultsListen.tsx';
 import { ResultsPanel } from './ResultsPanel.tsx';
@@ -319,13 +319,11 @@ export function ResultsScreen(_props: ScreenProps) {
   const controls = canListen ? (
     <ResultsListen
       sound={sound}
-      slower={slower}
       fromBar={startBar}
-      onSlower={(v) => {
+      onListen={(v) => {
         setSlower(v);
-        if (playing && sound.playing === 'listen') listen({ slower: v, fromBar: sound.fromBar ?? startBar });
+        listen({ slower: v, fromBar: startBar });
       }}
-      onListen={() => listen({ slower, fromBar: startBar })}
       onStop={stop}
     />
   ) : null;
@@ -372,6 +370,7 @@ export function ResultsScreen(_props: ScreenProps) {
         progress={view.progress}
         tips={view.tips}
         review={review}
+        reviewSubtitle={reviewSubtitle(record, prepared)}
         wide={wide}
         showTips={settings.practicePrefs.showTips}
         showNumbers={settings.display.showCentsMs}

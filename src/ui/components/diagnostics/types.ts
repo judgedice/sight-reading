@@ -19,6 +19,8 @@ export interface DiagnosticsButtonServices {
   soundOptInShown: boolean;
   exportTry(attemptId: string): Promise<DiagnosticsExportView | null>;
   exportLast(): Promise<DiagnosticsExportView | null>;
+  /** The shell writes every try's file to its log folder (started with `SR_DIAG_DIR`): saving by hand is then optional. */
+  autoSaved?: boolean;
   settings(): Promise<{ includeAudio: boolean }>;
   setSettings(s: { includeAudio: boolean }): Promise<void>;
   /** Saves a file to the device. A promise that rejects means the file was not saved; `cancelled` means the player closed the save dialog. */

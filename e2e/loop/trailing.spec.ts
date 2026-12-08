@@ -98,6 +98,8 @@ test('trailing voice at difficulty 3: no ghost or extra mark during the try, no 
   expect(trace.verdicts.extras).toEqual([]);
   info.annotations.push({ type: 'trace', description: `${trace.detected.length} detected notes for ${plan.expected.length} written, ${trace.events.length} follower events` });
   expect(trace.audio, 'no sound unless the player turned it on').toBeUndefined();
+  // The dialog closes by itself once the file is saved.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   process.stdout.write(`[trailing] ${info.annotations.map((a) => `${a.type}: ${a.description}`).join(' | ')}\n`);
   expect(errors).toEqual([]);
 });

@@ -1,12 +1,12 @@
 /**
  * Listen on results (05 sections 8.11 and 9.3, designer's note 10, 06 section 6.15): the live caption ("Playing bar n
- * of m" while it plays, "From bar n" for a tapped bar), the "Slower" switch (75%) and Listen, which reads "Stop" with
- * the stop icon on a brass edge while it plays. The screen's one polite region says "Stopped"; bars are not announced.
+ * of m" while it plays, "From bar n" for a tapped bar), Listen at the take's tempo and "Slower" beside it at 75%. Each
+ * button reads "Stop" with the stop icon on a brass edge while its own sound plays. The screen's one polite region
+ * says "Stopped"; bars are not announced.
  */
 import { useMemo, useSyncExternalStore } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { idleSoundView, type SoundView } from '../../../session/index.ts';
-import { Toggle } from '../../../ui/components/form/index.ts';
 import { LiveCaption } from '../../../ui/components/sounds/index.ts';
 import { Glyph } from '../../../ui/primitives/index.ts';
 import { text } from './text.ts';
@@ -35,15 +35,17 @@ export function resultsListenCaption(sound: SoundView, fromBar: number | null): 
 
 export interface ResultsListenProps {
   sound: SoundView;
-  slower: boolean;
   fromBar: number | null;
-  onSlower: (on: boolean) => void;
-  onListen: () => void;
+  /** Start Listen, at 75% of the take's tempo with `slower`. */
+  onListen: (slower: boolean) => void;
   onStop: () => void;
 }
 
-export function ResultsListen({ sound, slower, fromBar, onSlower, onListen, onStop }: ResultsListenProps) {
+export function ResultsListen({ sound, fromBar, onListen, onStop }: ResultsListenProps) {
   const playing = isListening(sound);
+  // Listen or Slower reads "Stop" while its own speed plays; the other one starts its speed over.
+  const playingSlower = playing && sound.slower;
+  const playingNormal = playing && !sound.slower;
   const caption = resultsListenCaption(sound, fromBar);
   return (
     <div className="res-listen" data-testid="listen-controls" data-playing={playing ? 'true' : 'false'}>
@@ -56,15 +58,24 @@ export function ResultsListen({ sound, slower, fromBar, onSlower, onListen, onSt
           </p>
         )
       ) : null}
-      <Toggle checked={slower} label={text('listen.slower')} onChange={onSlower} />
       <button
         type="button"
-        className={playing ? 'ui-button ui-button-secondary ui-button-compact res-listen-button res-listen-playing' : 'ui-button ui-button-primary ui-button-compact res-listen-button'}
-        data-testid="listen-button"
-        onClick={playing ? onStop : onListen}
+        className={playingSlower ? 'ui-button ui-button-secondary ui-button-compact res-listen-button res-listen-playing' : 'ui-button ui-button-secondary ui-button-compact res-listen-button'}
+        data-testid="slower-button"
+        data-playing={playingSlower ? 'true' : 'false'}
+        onClick={playingSlower ? onStop : () => onListen(true)}
       >
-        <Glyph id={playing ? 'stop' : 'listen'} size={16} />
-        <span>{playing ? text('action.stop') : text('action.listen')}</span>
+        <Glyph id={playingSlower ? 'stop' : 'listen'} size={16} />
+        <span>{playingSlower ? text('action.stop') : text('listen.slower')}</span>
+      </button>
+      <button
+        type="button"
+        className={playingNormal ? 'ui-button ui-button-secondary ui-button-compact res-listen-button res-listen-playing' : 'ui-button ui-button-primary ui-button-compact res-listen-button'}
+        data-testid="listen-button"
+        onClick={playingNormal ? onStop : () => onListen(false)}
+      >
+        <Glyph id={playingNormal ? 'stop' : 'listen'} size={16} />
+        <span>{playingNormal ? text('action.stop') : text('action.listen')}</span>
       </button>
     </div>
   );

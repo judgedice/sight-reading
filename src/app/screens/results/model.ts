@@ -18,6 +18,7 @@ import { scaleRhythm } from '../../../session/index.ts';
 import { beatUnit } from '../setup/model.ts';
 import { keyName } from '../setup/key-names.ts';
 import { servedMeter } from '../history/model.ts';
+import { tryTitle } from '../scales/index.ts';
 import { text, type TextKey } from './text.ts';
 
 // ---- header credit line (5.5.1) -------------------------------------------------------------
@@ -225,6 +226,23 @@ export function rejudgedCount(record: AttemptRecord): number {
 export function manyRejudged(record: AttemptRecord): boolean {
   const n = record.judgments.length;
   return n > 0 && rejudgedCount(record) / n > 0.1;
+}
+
+/** What the "marks changed" banner says: the mic may be the cause, or only the notes that wavered. */
+export type RejudgedCause = 'mic' | 'unsteady';
+
+/**
+ * The banner for many re-judged marks (more than 10%), or null. A mic position is blamed only on evidence about the
+ * signal: a low median clarity or clipping, the same limits that keep pitch tips off a poor signal. A voice that
+ * wavers (vibrato, drift) is re-judged as well, because the whole note reads differently from the first moments
+ * the live view judged, so with a clear, unclipped signal the banner says that instead.
+ */
+export function rejudgedBanner(record: AttemptRecord, cfg: Configs): RejudgedCause | null {
+  if (!manyRejudged(record)) return null;
+  const { medianClarity, clippingFrac } = record.score?.diagnostics.signal ?? { medianClarity: null, clippingFrac: 0 };
+  const gate = cfg.tips.selection.signal;
+  const poor = (medianClarity !== null && medianClarity < gate.minMedianClarity) || clippingFrac > gate.maxClippingFrac;
+  return poor ? 'mic' : 'unsteady';
 }
 
 export function clippingBanner(record: AttemptRecord, cfg: Configs): boolean {
@@ -513,4 +531,10 @@ export function recordSummary(record: AttemptRecord, prepared?: { meter: { beats
     ...(bars !== null ? [copy('setup.length.chip', { bars })] : []),
   ];
   return parts.join(' \u00b7 ');
+}
+
+/** The review heading's second line: "Heidenröslein · ♩ = 60" (a scale names itself, as its history row does). */
+export function reviewSubtitle(record: AttemptRecord, prepared?: Parameters<typeof recordSummary>[1]): string {
+  const meter = servedMeter(record, prepared);
+  return `${tryTitle(record)} \u00b7 ${copy('tempo.marking', { unit: beatUnit(meter ?? '4/4'), bpm: record.bpm })}`;
 }

@@ -46,8 +46,8 @@ describe('route table (04 section 3.1)', () => {
     expect(matchRoute(routeTable, '/progress/history/a%20b', false)?.params).toEqual({ attemptId: 'a b' });
   });
 
-  it('accepts the six settings anchors and nothing else', () => {
-    for (const s of ['audio', 'display', 'practice', 'accessibility', 'data', 'about']) {
+  it('accepts the seven settings anchors and nothing else', () => {
+    for (const s of ['audio', 'display', 'practice', 'accessibility', 'data', 'about', 'advanced']) {
       expect(ids(`/settings/${s}`)).toBe('settings');
     }
     expect(ids('/settings/bogus')).toBeUndefined();

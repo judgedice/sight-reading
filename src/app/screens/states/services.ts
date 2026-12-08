@@ -23,6 +23,8 @@ export interface DiagnosticsServices {
   exportLast(): Promise<DiagnosticsExport | null>;
   /** Every stored trace in one file (Settings > Data), or null when none. */
   exportRecent(): Promise<DiagnosticsExport | null>;
+  /** The shell's log folder takes every try's file by itself (started with `SR_DIAG_DIR`). */
+  autoSaved?: boolean;
   settings(): Promise<DiagnosticsSettings>;
   setSettings(s: DiagnosticsSettings): Promise<void>;
   /** Saves a file to the device (the app's download helper). A rejection means it was not saved; `cancelled` means the player closed the save dialog. */

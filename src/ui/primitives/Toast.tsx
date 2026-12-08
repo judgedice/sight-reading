@@ -23,6 +23,11 @@ export function useToast(): ToastApi {
   return api;
 }
 
+/** As `useToast`, but null where no provider is mounted (a dialog shown on a story page or in a test). */
+export function useOptionalToast(): ToastApi | null {
+  return useContext(ToastContext);
+}
+
 export interface ToastProviderProps {
   /** true during a take: no toast is shown and any current one is removed (7.5, 8.4). */
   suppressed?: boolean;

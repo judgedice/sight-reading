@@ -5,6 +5,7 @@ import { Glyph } from '../../../ui/primitives/Glyph.tsx';
 import { Link } from '../../router.tsx';
 import type { ScreenProps } from '../../route-types.ts';
 import { AboutSection } from './AboutSection.tsx';
+import { AdvancedSection } from './AdvancedSection.tsx';
 import { DataSection } from './DataSection.tsx';
 import { SettingsServicesContext, type SettingsServices } from './context.ts';
 import { AccessibilitySection, DisplaySection, PracticeSection, ProfileSection } from './sections.tsx';
@@ -19,6 +20,7 @@ const SECTION_TITLE: Record<SettingsSection, Parameters<typeof copy>[0]> = {
   accessibility: 'settings.section.accessibility',
   data: 'settings.section.data',
   about: 'settings.section.about',
+  advanced: 'settings.section.advanced',
 };
 
 export function SettingsScreen({ route, services }: ScreenProps & { services: SettingsServices }) {
@@ -66,6 +68,7 @@ export function SettingsScreen({ route, services }: ScreenProps & { services: Se
             <AccessibilitySection />
             <DataSection />
             <AboutSection />
+            <AdvancedSection />
           </div>
         </div>
       </section>

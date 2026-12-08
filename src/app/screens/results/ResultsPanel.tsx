@@ -8,7 +8,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { AttemptRecord, Configs, PlayerProfile, ProgressEvent, Tip } from '../../../core/types.ts';
 import { copy } from '../../../ui/copy/copy.ts';
 import { Button } from '../../../ui/components/form/index.ts';
-import { GradeBadge, StarRow } from '../../../ui/components/domain/index.ts';
+import { BeatUnitText, GradeBadge, StarRow } from '../../../ui/components/domain/index.ts';
 import { ModePill } from '../../../ui/components/setup/index.ts';
 import { DiagnosticsButton, SureLine, diagnosticsPrompt, sureFacts, sureLevelOf } from '../../../ui/components/diagnostics/index.ts';
 import { Glyph } from '../../../ui/primitives/index.ts';
@@ -24,7 +24,7 @@ import {
   focusComponent,
   headerState,
   levelCards,
-  manyRejudged,
+  rejudgedBanner,
   personalBest,
   rankLine,
   rejudgedCount,
@@ -70,6 +70,8 @@ export interface ResultsPanelProps extends ResultsHandlers {
   tips?: readonly Tip[];
   /** The score card's content: the review with its toolbar. */
   review?: ReactNode;
+  /** The review heading's second line: the piece or scale name and the tempo. */
+  reviewSubtitle?: string | undefined;
   /** Desktop: actions in the header. Phones: at the page end, plus the pinned bar (default true). */
   wide?: boolean;
   /** "Show a tip after each take" (default on). Off: no "One thing to try". */
@@ -174,6 +176,34 @@ function Sure({ record, configs, diagnostics }: { record: AttemptRecord; configs
           <DiagnosticsButton services={diagnostics} tryId={record.id} className="res-diag-button" />
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** What the marks on the review's score mean: a glyph and a word each, then one line about the faint notes. */
+const LEGEND = [
+  { id: 'check', label: 'review.legend.right', tone: 'ok' },
+  { id: 'early', label: 'review.legend.early', tone: 'slip' },
+  { id: 'late', label: 'review.legend.late', tone: 'slip' },
+  { id: 'sharp', label: 'review.legend.sharp', tone: 'slip' },
+  { id: 'flat', label: 'review.legend.flat', tone: 'slip' },
+  { id: 'wrong', label: 'review.legend.wrong', tone: 'slip' },
+  { id: 'missed', label: 'review.legend.missed', tone: 'slip' },
+  { id: 'extra', label: 'review.legend.extra', tone: 'slip' },
+] as const;
+
+function MarksLegend() {
+  return (
+    <div className="res-legend" data-testid="res-legend">
+      <ul className="res-legend-list" aria-label={text('review.legend.label')}>
+        {LEGEND.map((l) => (
+          <li key={l.id} className="res-legend-item" data-tone={l.tone}>
+            <Glyph id={l.id} size={16} />
+            <span>{text(l.label)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="res-legend-ghost">{text('review.legend.ghost')}</p>
     </div>
   );
 }
@@ -329,6 +359,7 @@ export function ResultsPanel(props: ResultsPanelProps) {
   if (ex && !scale && !cards.some((c) => c.kind === 'offer' || c.kind === 'auto')) {
     cards.unshift({ kind: 'offer', instrumentId: ex.instrumentId, from: ex.from, to: ex.to, text: text('setup.difficulty.exhausted', { level: ex.from, next: ex.to }) });
   }
+  const rejudged = rejudgedBanner(record, configs);
   const calibrateNow = props.onCalibrateNow ?? props.onRecalibrate;
   // Only a try with no measured calibration says so; a measured one says nothing (01-ux 5).
   const measured = record.calibration.method === 'loopback' || record.calibration.method === 'play-along';
@@ -418,14 +449,29 @@ export function ResultsPanel(props: ResultsPanelProps) {
       </header>
 
       {clippingBanner(record, configs) ? <ClippingBanner /> : null}
-      {manyRejudged(record) ? <RejudgedBanner /> : null}
+      {rejudged ? <RejudgedBanner cause={rejudged} /> : null}
       {(recheckShiftApplies(record.calibration) || (recalibrate && measured)) && props.onRecalibrate ? <RecheckShiftBanner onRecalibrate={props.onRecalibrate} /> : null}
 
       <TriesLine record={record} triesAtPiece={props.triesAtPiece} onSee={props.onSeeTries} />
 
       {props.review || state.clean ? (
-        <section className="res-card res-score" data-testid="res-score" data-clean={state.clean ? 'true' : undefined} aria-label={text('results.myTake')}>
+        <section className="res-card res-score" data-testid="res-score" data-clean={state.clean ? 'true' : undefined} {...(state.clean ? { 'aria-label': text('results.myTake') } : { 'aria-labelledby': 'res-review-title' })}>
+          {/* A try that was not graded has nothing to review: its clean score keeps no heading. */}
+          {state.clean ? null : (
+            <header className="res-review-head" data-testid="res-review-head">
+              <h2 className="res-review-title" id="res-review-title">
+                {text('review.title')}
+              </h2>
+              {props.reviewSubtitle ? (
+                <p className="res-review-sub" data-testid="res-review-sub">
+                  <BeatUnitText text={props.reviewSubtitle} />
+                </p>
+              ) : null}
+              <p className="res-review-explain">{text('review.explain')}</p>
+            </header>
+          )}
           {props.review ?? <p className="res-clean-line">{text('results.void.cleanScore')}</p>}
+          {!state.clean && props.review ? <MarksLegend /> : null}
           {timingNote && graded ? <p className="res-timing-note">{text('badge.timingOffset')}</p> : null}
         </section>
       ) : null}
