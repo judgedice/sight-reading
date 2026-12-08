@@ -562,6 +562,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     a4Hz: () => settings.get().practice.a4Hz,
     requestMic,
     busy: tryRunning,
+    onBusyChange: (cb) => session.events.on((e) => (e.type === 'state' ? cb() : undefined)),
   };
   const openMatch = (): void => rt.navigate?.('/match');
 

@@ -810,6 +810,8 @@
   "picker.sound.line.short": "This is how it will sound: a sung “ah” made by the app, in {voice} range.",
   "picker.sound.instrument": "This is how it will sound. The starting pitch, Listen and Match a note use this {instrument} sound.",
   "match.title": "Match a note",
+  "tools.group": "Practice tools",
+  "tools.unavailable": "{tool}: not available during a try",
   "tuner.button": "Tuner",
   "tuner.title": "Tuner",
   "tuner.play": "Play a note",

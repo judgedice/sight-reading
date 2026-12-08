@@ -64,6 +64,8 @@ describe('tuner model', () => {
 function setup(access: MicOutcome = { ok: true }, busy = false) {
   let sink: ((f: { t: number; midi: number | null; cents: number | null }) => void) | null = null;
   const events: string[] = [];
+  let isBusy = busy;
+  let busyCb: (() => void) | null = null;
   const services: TunerServices = {
     service: {
       listenAny: vi.fn((_id: string, on: never) => {
@@ -79,7 +81,13 @@ function setup(access: MicOutcome = { ok: true }, busy = false) {
       events.push('request');
       return Promise.resolve(access);
     }),
-    busy: () => busy,
+    busy: () => isBusy,
+    onBusyChange: (cb) => {
+      busyCb = cb;
+      return () => {
+        busyCb = null;
+      };
+    },
   };
   const m = mount(
     <TunerServicesProvider value={services}>
@@ -93,13 +101,21 @@ function setup(access: MicOutcome = { ok: true }, busy = false) {
     });
   };
   const text = (id: string): string => document.querySelector(`[data-testid="${id}"]`)?.textContent ?? '';
-  return { m, services, events, click, button, text, send: (f: { t: number; midi: number | null; cents: number | null }) => act(() => sink?.(f)) };
+  const setBusy = async (b: boolean): Promise<void> => {
+    isBusy = b;
+    await act(async () => busyCb?.());
+  };
+  return { m, services, events, click, button, text, setBusy, send: (f: { t: number; midi: number | null; cents: number | null }) => act(() => sink?.(f)) };
 }
 
 describe('Tuner button and panel', () => {
   it('has a label, opens no microphone until clicked, and closes it on close', async () => {
     const t = setup();
-    expect(t.button()!.textContent).toBe('Tuner');
+    // An icon with a name and a tooltip, not a text pill.
+    expect(t.button()!.textContent).toBe('');
+    expect(t.button()!.querySelector('use')!.getAttribute('href')).toBe('#tuning-fork');
+    expect(t.button()!.getAttribute('aria-label')).toBe('Tuner');
+    expect(t.button()!.getAttribute('title')).toBe('Tuner');
     expect(t.events).toEqual([]);
     await t.click();
     expect(t.events).toEqual(['request', 'listen']);
@@ -144,9 +160,31 @@ describe('Tuner button and panel', () => {
     expect(t.events.at(-1)).toBe('stop');
     t.m.unmount();
   });
-  it('is absent during a count-in or a try', () => {
+  it('stays visible but disabled during a count-in or a try, and says why', async () => {
     const t = setup({ ok: true }, true);
-    expect(t.button()).toBeNull();
+    expect(t.button()!.getAttribute('aria-disabled')).toBe('true');
+    expect(t.button()!.getAttribute('aria-label')).toBe('Tuner: not available during a try');
+    expect(t.button()!.getAttribute('title')).toBe('Tuner: not available during a try');
+    await t.click();
+    expect(t.events).toEqual([]);
+    expect(document.querySelector('[data-testid="tuner-panel"]')).toBeNull();
+    await t.setBusy(false);
+    expect(t.button()!.getAttribute('aria-disabled')).toBeNull();
+    expect(t.button()!.getAttribute('aria-label')).toBe('Tuner');
+    t.m.unmount();
+  });
+  it('lets go of the microphone and closes when a try begins while it is open', async () => {
+    const t = setup();
+    await t.click();
+    expect(t.events).toEqual(['request', 'listen']);
+    await t.setBusy(true);
+    expect(document.querySelector('[data-testid="tuner-panel"]')).toBeNull();
+    expect(t.events.at(-1)).toBe('stop');
+    expect(t.button()!.getAttribute('aria-disabled')).toBe('true');
+    // It does not reopen by itself afterwards.
+    await t.setBusy(false);
+    expect(document.querySelector('[data-testid="tuner-panel"]')).toBeNull();
+    expect(t.button()!.getAttribute('aria-expanded')).toBe('false');
     t.m.unmount();
   });
   it('releases the microphone when the bar goes away', async () => {

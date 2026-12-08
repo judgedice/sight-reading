@@ -1,7 +1,7 @@
 import './tuner.css';
 import { createContext, useContext, useEffect, useId, useReducer, useRef, useState } from 'react';
 import { copy } from '../../ui/copy/copy.ts';
-import { Popover } from '../../ui/primitives/index.ts';
+import { Glyph, Popover } from '../../ui/primitives/index.ts';
 import type { MicOutcome } from '../screens/onboarding/services.ts';
 import { micProblemKey } from '../screens/states/mic.ts';
 import { initialTuner, NEEDLE_RANGE_CENTS, tunerReading, tunerStep, type TunerReading, type TunerState } from './tuner-model.ts';
@@ -117,20 +117,37 @@ export function TunerPanel({ services, access }: TunerPanelProps) {
   );
 }
 
-/** The bar's Tuner button and its popover. Absent while a count-in or a try runs. */
+/** True while a count-in or a try runs (the session owns the microphone then); follows the session's changes. */
+export function useBusy(services: TunerServices | null): boolean {
+  const [busy, setBusy] = useState(() => services?.busy() ?? false);
+  useEffect(() => {
+    if (!services) return undefined;
+    const read = (): void => setBusy(services.busy());
+    read();
+    return services.onBusyChange(read);
+  }, [services]);
+  return busy;
+}
+
+/**
+ * The Tuner's icon button and its popover, always visible. It is disabled, with the reason as its label, while a
+ * count-in or a try runs; the microphone is open only while the panel is.
+ */
 export function TunerButton() {
   const services = useTunerServices();
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const access = useRef<Promise<MicOutcome> | null>(null);
   const panelId = useId();
-  const busy = services?.busy() ?? false;
+  const busy = useBusy(services);
   // A count-in or a try started: let go of the microphone at once.
   useEffect(() => {
     if (busy) setOpen(false);
   }, [busy]);
-  if (!services || busy) return null;
+  if (!services) return null;
+  const label = busy ? copy('tools.unavailable', { tool: copy('tuner.button') }) : copy('tuner.button');
   const toggle = (): void => {
+    if (busy) return;
     if (open) {
       setOpen(false);
       return;
@@ -141,10 +158,21 @@ export function TunerButton() {
   };
   return (
     <>
-      <button ref={setAnchor} type="button" className="app-tuner" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={toggle}>
-        {copy('tuner.button')}
+      <button
+        ref={setAnchor}
+        type="button"
+        className="app-tool app-tuner"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        aria-disabled={busy || undefined}
+        aria-label={label}
+        title={label}
+        onClick={toggle}
+      >
+        <Glyph id="tuning-fork" size={22} />
       </button>
-      <Popover open={open} anchor={anchor} onClose={() => setOpen(false)} label={copy('tuner.title')} title={copy('tuner.title')} id={panelId}>
+      <Popover open={open && !busy} anchor={anchor} onClose={() => setOpen(false)} label={copy('tuner.title')} title={copy('tuner.title')} id={panelId}>
         <TunerPanel services={services} access={access.current} />
       </Popover>
     </>

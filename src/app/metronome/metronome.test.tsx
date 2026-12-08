@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { act } from 'react';
+import { copy } from '../../ui/copy/copy.ts';
 import { mount } from '../../ui/primitives/test-render.ts';
+import { App } from '../App.tsx';
+import type { LocationSource } from '../router.tsx';
 import { appConfigs } from '../compose/configs.ts';
 import { LOOKAHEAD_SEC, MetronomeController, START_LEAD_SEC, type MetronomeDeps } from './controller.ts';
-import { MetronomeButton, MetronomeServicesProvider } from './index.ts';
 import { addTap, metronomeRange, parsePrefs, tapBpm } from './model.ts';
 
 const RANGE = { min: 40, max: 176 };
@@ -259,15 +261,30 @@ describe('tempo range and tap tempo', () => {
   });
 });
 
+function fakeLocation(initial = ''): LocationSource & { hash: string } {
+  const listeners = new Set<() => void>();
+  const loc = {
+    hash: initial,
+    getHash: () => loc.hash,
+    subscribe(l: () => void) {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    navigate(path: string) {
+      loc.hash = `#${path}`;
+      listeners.forEach((l) => l());
+    },
+  };
+  return loc;
+}
+
+/** The whole app shell around the Metronome, on placeholder screens, so the button, the window and the screens are the real ones. */
 function setup(over: Partial<MetronomeDeps> = {}, busy = false) {
   const r = rig(over);
   if (busy) r.setBusy(true);
-  const m = mount(
-    <MetronomeServicesProvider value={{ controller: r.c }}>
-      <MetronomeButton />
-    </MetronomeServicesProvider>,
-  );
-  const button = (): HTMLButtonElement | null => m.container.querySelector('button.app-metronome');
+  const loc = fakeLocation('');
+  const m = mount(<App location={loc} dev={false} metronome={{ controller: r.c }} />);
+  const button = (): HTMLButtonElement | null => document.querySelector('button.app-metronome');
   const q = (id: string): HTMLElement | null => document.querySelector(`[data-testid="${id}"]`);
   const click = async (el: Element | null): Promise<void> => {
     await act(async () => {
@@ -279,16 +296,27 @@ function setup(over: Partial<MetronomeDeps> = {}, busy = false) {
       target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
     });
   };
-  return { r, m, button, q, click, key };
+  const go = async (path: string): Promise<void> => {
+    await act(async () => loc.navigate(path, false));
+  };
+  return { r, m, button, q, click, key, go };
 }
 
 describe('Metronome button and panel', () => {
   it('has an accessible name, opens a panel with its controls, and starts and stops', async () => {
     const t = setup();
-    expect(t.button()!.textContent).toBe('Metronome');
+    // An icon, not a text pill: the name and the tooltip carry the words.
+    expect(t.button()!.textContent).toBe('');
+    expect(t.button()!.querySelector('use')!.getAttribute('href')).toBe('#metronome');
     expect(t.button()!.getAttribute('aria-label')).toBe('Metronome');
+    expect(t.button()!.getAttribute('title')).toBe('Metronome');
     await t.click(t.button());
     expect(t.q('metronome-panel')).not.toBeNull();
+    expect(t.q('metronome-window')!.getAttribute('role')).toBe('dialog');
+    expect(t.q('metronome-window')!.getAttribute('aria-modal')).toBeNull();
+    expect(document.querySelector('.mtr-window h2')!.textContent).toBe('Metronome');
+    // Not modal: no scrim over the screen beneath.
+    expect(document.querySelector('.ui-scrim')).toBeNull();
     expect(t.q('metronome-status')!.textContent).toBe('Stopped');
     expect((t.q('metronome-bpm') as HTMLInputElement).value).toBe('80');
     expect(document.querySelectorAll('[data-testid^="metronome-dot-"]').length).toBe(4);
@@ -298,6 +326,8 @@ describe('Metronome button and panel', () => {
     expect(t.q('metronome-toggle')!.textContent).toBe('Stop');
     expect(t.q('metronome-status')!.textContent).toBe('Running at 80 beats a minute');
     expect(t.button()!.getAttribute('aria-label')).toBe('Metronome, running at 80 beats a minute');
+    expect(t.button()!.getAttribute('title')).toBe('Metronome, running at 80 beats a minute');
+    expect(t.button()!.querySelector('.app-tool-dot')).not.toBeNull();
     await t.click(t.q('metronome-toggle'));
     expect(t.q('metronome-toggle')!.textContent).toBe('Start');
     t.m.unmount();
@@ -308,9 +338,60 @@ describe('Metronome button and panel', () => {
     await t.click(t.q('metronome-toggle'));
     await t.key('Escape');
     expect(t.q('metronome-panel')).toBeNull();
+    expect(t.q('metronome-window')).toBeNull();
+    expect(document.activeElement).toBe(t.button());
     expect(t.r.c.getSnapshot().running).toBe(true);
     expect(t.button()!.getAttribute('data-running')).toBe('true');
     expect(t.button()!.getAttribute('aria-label')).toContain('running');
+    // The icon opens it again, still running.
+    await t.click(t.button());
+    expect(t.q('metronome-status')!.textContent).toBe('Running at 80 beats a minute');
+    t.m.unmount();
+  });
+  it('closes with its close button, and the button gets focus back', async () => {
+    const t = setup();
+    await t.click(t.button());
+    await t.click(document.querySelector('.mtr-window [aria-label="Close"]'));
+    expect(t.q('metronome-window')).toBeNull();
+    expect(document.activeElement).toBe(t.button());
+    t.m.unmount();
+  });
+  it('closes on Escape only when focus is inside it', async () => {
+    const t = setup();
+    await t.click(t.button());
+    await t.key('Escape', document.body);
+    expect(t.q('metronome-window')).not.toBeNull();
+    await t.key('Escape');
+    expect(t.q('metronome-window')).toBeNull();
+    t.m.unmount();
+  });
+  it('stays open, and keeps clicking, from one screen to the next, with the bar or without', async () => {
+    const t = setup();
+    await t.click(t.button());
+    await t.click(t.q('metronome-toggle'));
+    const win = t.q('metronome-window')!;
+    for (const path of ['/progress', '/practice/scan', '/practice/play', '/welcome', '/']) {
+      await t.go(path);
+      expect(t.q('metronome-window')).toBe(win);
+      expect(t.button()).not.toBeNull();
+      expect(t.r.c.getSnapshot().running).toBe(true);
+      expect(t.button()!.getAttribute('data-running')).toBe('true');
+    }
+    expect(t.r.calls.cancel).toBe(0);
+    // A window closed on one screen stays closed on the next, and the click still runs.
+    await t.go('/practice/scan');
+    await t.click(document.querySelector('.mtr-window [aria-label="Close"]'));
+    await t.go('/');
+    expect(t.q('metronome-window')).toBeNull();
+    expect(t.r.c.getSnapshot().running).toBe(true);
+    t.m.unmount();
+  });
+  it('keeps the focus inside the window when a screen changes', async () => {
+    const t = setup();
+    await t.click(t.button());
+    expect(document.activeElement).toBe(t.q('metronome-toggle'));
+    await t.go('/practice/scan');
+    expect(document.activeElement).toBe(t.q('metronome-toggle'));
     t.m.unmount();
   });
   it('sets tempo with the field, the buttons and the slider, within the range', async () => {
@@ -381,28 +462,30 @@ describe('Metronome button and panel', () => {
     expect(t.q('metronome-status')!.getAttribute('role')).toBe('status');
     t.m.unmount();
   });
-  it('is absent during a count-in or a try, and stops when one begins', async () => {
+  it('stays visible but disabled during a count-in or a try, says why, closes the window and stops the click', async () => {
     const t = setup();
     await t.click(t.button());
     await t.click(t.q('metronome-toggle'));
     await act(async () => t.r.setBusy(true));
-    expect(t.button()).toBeNull();
-    expect(t.q('metronome-panel')).toBeNull();
+    const b = t.button()!;
+    expect(b.getAttribute('aria-disabled')).toBe('true');
+    expect(b.getAttribute('aria-label')).toBe(copy('tools.unavailable', { tool: 'Metronome' }));
+    expect(b.getAttribute('aria-label')).toBe('Metronome: not available during a try');
+    expect(b.getAttribute('title')).toBe('Metronome: not available during a try');
+    expect(t.q('metronome-window')).toBeNull();
     expect(t.r.c.getSnapshot().running).toBe(false);
+    await t.click(b);
+    expect(t.q('metronome-window')).toBeNull();
+    // It does not start again by itself, and the icon works again afterwards.
     await act(async () => t.r.setBusy(false));
-    expect(t.button()).not.toBeNull();
+    expect(t.button()!.getAttribute('aria-disabled')).toBeNull();
+    expect(t.button()!.getAttribute('aria-label')).toBe('Metronome');
     expect(t.r.c.getSnapshot().running).toBe(false);
+    expect(t.q('metronome-window')).toBeNull();
     t.m.unmount();
-    const b = setup({}, true);
-    expect(b.button()).toBeNull();
-    b.m.unmount();
-  });
-  it('lets go of the click when the bar goes away', async () => {
-    const t = setup();
-    await t.click(t.button());
-    await t.click(t.q('metronome-toggle'));
-    t.m.unmount();
-    expect(t.r.c.getSnapshot().running).toBe(false);
+    const c = setup({}, true);
+    expect(c.button()!.getAttribute('aria-disabled')).toBe('true');
+    c.m.unmount();
   });
   it('taps a tempo: two quick taps give the fastest tempo allowed', async () => {
     const t = setup();

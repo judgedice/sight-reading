@@ -17,4 +17,6 @@ export interface TunerServices {
   requestMic(): Promise<MicOutcome>;
   /** True during a count-in and a try: the session owns the microphone then. */
   busy(): boolean;
+  /** Calls `cb` whenever `busy()` may have changed. Returns the way to stop. */
+  onBusyChange(cb: () => void): () => void;
 }

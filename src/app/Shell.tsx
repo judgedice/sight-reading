@@ -1,10 +1,10 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { copy } from '../ui/copy/copy.ts';
 import { Glyph, GlyphSprite } from '../ui/primitives/index.ts';
 import { Link, useRoute } from './router.tsx';
 import { TABS } from './routes.tsx';
 import { START_BUTTON_ID } from './screens/Placeholder.tsx';
-import { MetronomeButton } from './metronome/index.ts';
+import { MetronomeButton, MetronomeWindow } from './metronome/index.ts';
 import { TunerButton } from './tuner/index.ts';
 
 export interface ShellProps {
@@ -26,11 +26,27 @@ export function WordmarkMark({ size = 24 }: { size?: number }) {
 }
 
 /**
+ * The Tuner and Metronome icons: in the app bar where there is one, otherwise a small fixed cluster in the top right
+ * corner, so they are on every screen. The Metronome's window is drawn once, by the shell, so it stays open from one
+ * screen to the next.
+ */
+function Tools({ floating, metronomeOpen, onToggleMetronome, buttonRef, windowId }: { floating: boolean; metronomeOpen: boolean; onToggleMetronome: () => void; buttonRef: RefObject<HTMLButtonElement | null>; windowId: string }) {
+  return (
+    <div className={floating ? 'app-tools app-tools-float' : 'app-tools'} role="group" aria-label={copy('tools.group')} data-testid="app-tools">
+      <TunerButton />
+      <MetronomeButton open={metronomeOpen} onToggle={onToggleMetronome} buttonRef={buttonRef} windowId={windowId} />
+    </div>
+  );
+}
+
+/**
  * The chrome around every screen (05 section 3.1):
  * - `full`: wordmark, centre tabs (a bottom bar on phones) and the settings gear;
  * - `onboarding`: the brand only; the welcome screen draws its own large one and steps 2 to 5 hold Back;
  * - `loop`: no app bar and no tabs; the screen's own toolbar has Home at left;
  * - `none`: nothing, for the take.
+ * Every chrome carries the Tuner and Metronome icons (in the bar, or floating at the top right where there is none),
+ * and the Metronome's window above all of it.
  * Plus the skip link, the main landmark, the document title and the screen change motion.
  */
 export function Shell({ showBetaBadge = false, children }: ShellProps) {
@@ -39,6 +55,11 @@ export function Shell({ showBetaBadge = false, children }: ShellProps) {
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
   const chrome = def.chrome;
+  const [metronomeOpen, setMetronomeOpen] = useState(false);
+  const metronomeButton = useRef<HTMLButtonElement>(null);
+  const metronomeWindowId = useId();
+  const toggleMetronome = useCallback(() => setMetronomeOpen((o) => !o), []);
+  const closeMetronome = useCallback(() => setMetronomeOpen(false), []);
 
   // Document title follows the route.
   useEffect(() => {
@@ -56,7 +77,9 @@ export function Shell({ showBetaBadge = false, children }: ShellProps) {
     const page = document.scrollingElement;
     if (page) page.scrollTop = 0;
     const main = mainRef.current;
-    if (main && !main.contains(document.activeElement)) main.focus({ preventScroll: true });
+    // A tool window the player is using keeps its focus too.
+    const keep = main?.contains(document.activeElement) || document.activeElement?.closest('.mtr-window');
+    if (main && !keep) main.focus({ preventScroll: true });
   }, [route.path, def.id]);
 
   const brand = (
@@ -65,6 +88,10 @@ export function Shell({ showBetaBadge = false, children }: ShellProps) {
       <span className="app-brand-name">{copy('app.name')}</span>
       {showBetaBadge ? <span className="app-beta">{copy('app.beta')}</span> : null}
     </>
+  );
+
+  const tools = (floating: boolean): ReactNode => (
+    <Tools floating={floating} metronomeOpen={metronomeOpen} onToggleMetronome={toggleMetronome} buttonRef={metronomeButton} windowId={metronomeWindowId} />
   );
 
   return (
@@ -97,8 +124,7 @@ export function Shell({ showBetaBadge = false, children }: ShellProps) {
               </Link>
             ))}
           </nav>
-          <TunerButton />
-          <MetronomeButton />
+          {tools(false)}
           <Link
             to="/settings"
             className="app-gear"
@@ -114,6 +140,8 @@ export function Shell({ showBetaBadge = false, children }: ShellProps) {
           <span className="app-brand">{brand}</span>
         </header>
       ) : null}
+      {chrome === 'full' ? null : tools(true)}
+      <MetronomeWindow open={metronomeOpen} onClose={closeMetronome} id={metronomeWindowId} returnFocus={metronomeButton} />
       <main ref={mainRef} id="main" className="app-main" tabIndex={-1}>
         <div key={def.id} className="app-screen">
           {children}

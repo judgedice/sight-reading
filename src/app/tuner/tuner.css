@@ -1,37 +1,4 @@
-/* The Tuner (bar button and panel). Tokens only; rem, never px. */
-.app-tuner {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: max(2.5rem, var(--target-min));
-  padding: 0 var(--space-3);
-  margin-inline-start: auto;
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius-full);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-weight: var(--type-label-weight);
-  cursor: pointer;
-}
-
-.app-tuner:hover {
-  background: var(--surface-2-hover);
-}
-
-.app-tuner[aria-expanded='true'] {
-  background: var(--surface-2);
-}
-
-.app-tuner:focus-visible {
-  outline: 0.125rem solid var(--focus-ring);
-  outline-offset: 0.125rem;
-}
-
-/* The Tuner takes the auto margin; the gear follows it. */
-.app-tuner + .app-gear {
-  margin-inline-start: 0;
-}
-
+/* The Tuner (panel). Tokens only; rem, never px. */
 .tn {
   display: flex;
   flex-direction: column;
