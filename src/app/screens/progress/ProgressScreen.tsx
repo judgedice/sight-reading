@@ -9,6 +9,7 @@ import type { ScreenProps } from '../../route-types.ts';
 import { ladder, instrumentCards, slipsInstrument, topSlips, SLIPS_MIN_ATTEMPTS, type InstrumentCard } from './model.ts';
 import type { ProgressServices } from './services.ts';
 import { text } from './text.ts';
+import { ProgressTabs } from './ProgressTabs.tsx';
 import './progress.css';
 
 const Services = createContext<ProgressServices | null>(null);
@@ -82,6 +83,7 @@ export function ProgressScreen(_props: ScreenProps) {
   if (!profile) {
     return (
       <section className="prog-screen" data-testid="screen-progress" data-route-id="progress">
+        <ProgressTabs current="overview" />
         <h1 className="prog-title">{copy('nav.progress')}</h1>
         <EmptyState icon="mic" title={copy('empty.progress.title')} body={copy('empty.progress.body')} />
       </section>
@@ -98,6 +100,7 @@ export function ProgressScreen(_props: ScreenProps) {
 
   return (
     <section className="prog-screen" data-testid="screen-progress" data-route-id="progress">
+      <ProgressTabs current="overview" />
       <h1 className="prog-title">{copy('nav.progress')}</h1>
 
       <div className="prog-layout">

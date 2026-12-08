@@ -390,7 +390,7 @@ async function dataScenario() {
     await sleep(300);
     await s.btn('Next');
     await s.wf(testid('ob-ready'), 'the Ready step');
-    await s.btn('Go to Home');
+    await s.btn('Go to Learn');
     await s.wf(testid('screen-home'), 'Home', 20000);
   }
   await s.pg(`await sr.kv.set('e2e:marker', { n: 41, s: 'kept' }); localStorage.setItem('e2e-ls', 'kept');`);
@@ -627,7 +627,7 @@ async function chordsScenario() {
   await s.wf(testid('ob-mic'), 'the microphone stage');
   await s.btn('Not now');
   await s.wf(testid('ob-ready'), 'the Ready step');
-  await s.btn('Go to Home');
+  await s.btn('Go to Learn');
   await s.wf(testid('screen-home'), 'Home', 20000);
 
   // The entry sits in the navigation and opens its own section.
@@ -853,7 +853,7 @@ async function youtubeScenario() {
   await s.wf(testid('ob-mic'), 'the microphone stage');
   await s.btn('Not now');
   await s.wf(testid('ob-ready'), 'the Ready step');
-  await s.btn('Go to Home');
+  await s.btn('Go to Learn');
   await s.wf(testid('screen-home'), 'Home', 20000);
   await s.S(`[...document.querySelectorAll('nav[aria-label="Sightread"] a')].find((a) => a.textContent.trim() === 'Charts').click();`);
   await s.wf(`${testid('screen-chords')}`, 'the Charts section', 15000);
@@ -1060,7 +1060,7 @@ try {
   await waitFor(testid('ob-ready'), 'the Ready step');
   R.stages.ready = { stagesAtEnd: await stagesOf(), text: await sync(`return ${testid('ob-ready')}.innerText.slice(0, 600)`) };
   await shot('ready');
-  await click('Go to Home');
+  await click('Go to Learn');
   await waitFor(testid('screen-home'), 'Home', 20000);
   await shot('home');
   check(true, 'onboarding ran through: instrument, microphone, hear you, timing, ready, home');

@@ -10,7 +10,7 @@ test.beforeEach(() => {
   test.skip(test.info().project.name !== 'chromium', 'chromium project only');
 });
 
-/** Setup without the microphone, then the app on Home. */
+/** Setup without the microphone, then the app on Learn. */
 async function onboard(page: Page): Promise<void> {
   // The test clock exposes `window.__sr`, which the Play test reads the scheduled notes through.
   await page.goto('./?testClock=1');
@@ -67,7 +67,7 @@ test('type the chords, see seven diagrams, swap a shape, and the chart is still 
 
   // The entry sits beside the others in the navigation and opens its own section.
   const nav = page.getByRole('navigation', { name: 'Sightread' });
-  await expect(nav.getByRole('link')).toHaveText(['Home', 'Charts', 'Progress', 'History']);
+  await expect(nav.getByRole('link')).toHaveText(['Learn', 'Charts']);
   await nav.getByRole('link', { name: 'Charts' }).click();
   await expect(page).toHaveURL(/#\/charts$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Charts' })).toBeVisible();

@@ -14,6 +14,7 @@ import { rulesLevelOf } from '../../rules/index.ts';
 import { createProfile, postRevealSkipAllowed, respondToLevelOffer, setInstrumentLevel, startPlacement } from '../../grade/index.ts';
 import { ghostPitch } from '../../follow/index.ts';
 import { bindNotation, type FrameNotation } from '../../ui/score-frame/index.ts';
+import type { ProgressBubbleServices } from '../progress-bubble/index.ts';
 import { MetronomeController, metronomeRange, type MetronomeServices } from '../metronome/index.ts';
 import type { TunerServices } from '../tuner/index.ts';
 import { createRouteTable, type RouteDef, type ScreenOverrides } from '../routes.tsx';
@@ -142,6 +143,8 @@ export interface ComposedApp {
   tuner: TunerServices;
   /** The Metronome in the app bar (the backend's Metronome scheduler, driven from the audio clock). */
   metronome: MetronomeServices;
+  /** The Progress bubble in the app bar: the profile (kept current after every try) and the rank table. */
+  progress: ProgressBubbleServices;
   /**
    * Closes audio for the interruption policy (05 W2), in place of `audio.close()`: the session lets go, and what is
    * actually closed depends on who still uses audio. `hidden` (the page went away) always closes the microphone;
@@ -1091,6 +1094,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     session,
     tuner: tunerServices,
     metronome: { controller: metronome },
+    progress: { configs: cfg, profile },
     closeAudio,
     services: { home, onboarding, flow, results, tips, calibration, settings: settingsServices, history, match: matchServices },
     initialPath(current) {

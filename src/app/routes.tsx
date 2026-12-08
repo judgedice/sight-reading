@@ -24,8 +24,20 @@ const specs: readonly Spec[] = [
     redirect: ({ resultOpen }) => (resultOpen ? '/practice/results' : '/'),
   },
   { id: 'progress', pattern: '/progress', titleKey: 'nav.progress', tab: 'progress', chrome: 'full', devOnly: false },
-  { id: 'history', pattern: '/history', titleKey: 'nav.history', tab: 'history', chrome: 'full', devOnly: false },
-  { id: 'history.attempt', pattern: '/history/:attemptId', titleKey: 'nav.history', tab: 'history', chrome: 'full', devOnly: false },
+  // History lives inside Progress (NAVIGATION 9): the second section of the Progress screen, and one try under it.
+  { id: 'history', pattern: '/progress/history', titleKey: 'nav.history', tab: 'progress', chrome: 'full', devOnly: false },
+  { id: 'history.attempt', pattern: '/progress/history/:attemptId', titleKey: 'nav.history', tab: 'progress', chrome: 'full', devOnly: false },
+  // The old addresses of History: a link or bookmark to /history, with its filters or a try id, lands inside Progress.
+  { id: 'history.legacy', pattern: '/history', titleKey: 'nav.history', tab: 'progress', chrome: 'full', devOnly: false, redirect: ({ query }) => `/progress/history${query ?? ''}` },
+  {
+    id: 'history.legacy.attempt',
+    pattern: '/history/:attemptId',
+    titleKey: 'nav.history',
+    tab: 'progress',
+    chrome: 'full',
+    devOnly: false,
+    redirect: ({ params, query }) => `/progress/history/${encodeURIComponent(params['attemptId'] ?? '')}${query ?? ''}`,
+  },
   // Charts (R87, renamed from Guitar chords): its own section, loaded as its own lazy chunk by the composition root.
   { id: 'charts', pattern: '/charts', titleKey: 'nav.charts', tab: 'charts', chrome: 'full', devOnly: false },
   { id: 'charts.chart', pattern: '/charts/:id', titleKey: 'nav.charts', tab: 'charts', chrome: 'full', devOnly: false },
@@ -87,10 +99,11 @@ export function createRouteTable(overrides: ScreenOverrides = {}): readonly Rout
 
 export const routeTable: readonly RouteDef[] = createRouteTable();
 
-/** Routes that appear in the app bar tabs, in order. */
+/**
+ * Routes that appear in the app bar tabs, in order: Learn (the old Home) and Charts. Progress is the bubble at the
+ * right of the bar, and History is its second section.
+ */
 export const TABS: readonly { id: TabId; path: string; labelKey: CopyKey; glyph: GlyphId }[] = [
   { id: 'practice', path: '/', labelKey: 'nav.home', glyph: 'practice' },
   { id: 'charts', path: '/charts', labelKey: 'nav.charts', glyph: 'chords' },
-  { id: 'progress', path: '/progress', labelKey: 'nav.progress', glyph: 'progress' },
-  { id: 'history', path: '/history', labelKey: 'nav.history', glyph: 'history' },
 ];

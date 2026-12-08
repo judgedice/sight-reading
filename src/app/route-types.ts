@@ -10,6 +10,8 @@ export interface RedirectContext {
   resultOpen: boolean;
   /** The captured segments of the matched pattern (`:id` of `/chords/:id`). */
   params: Readonly<Record<string, string>>;
+  /** The query of the address (`?piece=x`), or empty: a redirect that moves a screen keeps the player's filters. */
+  query?: string;
 }
 
 export interface RouteDef extends PatternRoute {

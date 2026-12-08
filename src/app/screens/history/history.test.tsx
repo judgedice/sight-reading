@@ -88,12 +88,12 @@ describe('HistoryScreen', () => {
     const repos = await seed(25, (i) => (i % 2 === 0 ? { instrumentId: 'flute' } : { instrumentId: 'violin' }));
     const newest = (await repos.attempts.recent(1))[0]!;
     const services: HistoryServices = { configs: cfg, repos, localDay: () => localDayOf(newest.createdAt) };
-    await renderAt('#/history', services);
+    await renderAt('#/progress/history', services);
     const rows = document.querySelectorAll('[data-testid="history-row"]');
     expect(rows).toHaveLength(25);
     // Each row carries the small mode pill (round 3, R79).
     expect(rows[0]?.querySelector('[data-testid="history-mode"]')?.getAttribute('data-mode')).toMatch(/^(ranked|practice)$/);
-    expect(rows[0]?.getAttribute('href')).toBe(`#/history/${newest.id}`);
+    expect(rows[0]?.getAttribute('href')).toBe(`#/progress/history/${newest.id}`);
     // Round 2: the day heading counts its tries, with the one definition (compose/tries.ts).
     const day = localDayOf(newest.createdAt);
     const sameDay = (await repos.attempts.all()).filter((a) => localDayOf(a.createdAt) === day).length;
@@ -103,20 +103,20 @@ describe('HistoryScreen', () => {
   it('filters by instrument and writes the choice to the URL query', async () => {
     const repos = await seed(6, (i) => ({ instrumentId: i % 2 === 0 ? 'flute' : 'violin' }));
     const services: HistoryServices = { configs: cfg, repos, localDay: () => '2026-02-01' };
-    const src = await renderAt('#/history', services);
+    const src = await renderAt('#/progress/history', services);
     setNativeValue(q<HTMLSelectElement>('select'), 'flute', 'change');
     await flush();
-    expect(src.navigated).toContain('/history?instrument=flute');
+    expect(src.navigated).toContain('/progress/history?instrument=flute');
     expect(document.querySelectorAll('[data-testid="history-row"]')).toHaveLength(3);
   });
 
   it('shows ranked-only takes when the toggle is on', async () => {
     const repos = await seed(4, (i) => ({ score: i < 2 ? makeScore(80, true) : null }));
     const services: HistoryServices = { configs: cfg, repos, localDay: () => '2026-02-01' };
-    const src = await renderAt('#/history', services);
+    const src = await renderAt('#/progress/history', services);
     click(q('[role="switch"]'));
     await flush();
-    expect(src.navigated).toContain('/history?ranked=1');
+    expect(src.navigated).toContain('/progress/history?ranked=1');
     expect(document.querySelectorAll('[data-testid="history-row"]')).toHaveLength(2);
   });
 
@@ -124,14 +124,14 @@ describe('HistoryScreen', () => {
     const repos = await seed(2, () => ({ instrumentId: 'flute' }));
     const services: HistoryServices = { configs: cfg, repos, localDay: () => '2026-02-01' };
     // The screen reads its filter from the browser's hash (the router does not expose the query).
-    window.location.hash = '#/history?instrument=cello';
-    await renderAt('#/history?instrument=cello', services);
+    window.location.hash = '#/progress/history?instrument=cello';
+    await renderAt('#/progress/history?instrument=cello', services);
     expect(document.body.textContent).toContain(copy('empty.historyFiltered.title'));
   });
 
   it('shows the plain empty state with no takes at all', async () => {
     const services: HistoryServices = { configs: cfg, repos: memoryRepos(), localDay: () => '2026-02-01' };
-    await renderAt('#/history', services);
+    await renderAt('#/progress/history', services);
     expect(document.body.textContent).toContain(copy('empty.history.title'));
   });
 });
@@ -149,7 +149,7 @@ describe('AttemptScreen', () => {
       profile: { get: () => profile, subscribe: () => () => undefined },
       playAgain: (r) => played.push(r.id),
     };
-    await renderAt(`#/history/${only!.id}`, services);
+    await renderAt(`#/progress/history/${only!.id}`, services);
     expect(document.querySelector('[data-testid="screen-history.attempt"]')).not.toBeNull();
     expect(document.body.textContent).toContain(creditLine(only!.credit));
     const again = [...document.querySelectorAll('button')].find((b) => b.textContent === copy('action.playThisAgain'));
@@ -160,7 +160,7 @@ describe('AttemptScreen', () => {
 
   it('says so when the take is not on this device', async () => {
     const services: HistoryServices = { configs: cfg, repos: memoryRepos(), localDay: () => '2026-02-01' };
-    await renderAt('#/history/missing', services);
+    await renderAt('#/progress/history/missing', services);
     expect(document.body.textContent).toContain(text('history.notFound'));
   });
 
@@ -168,7 +168,7 @@ describe('AttemptScreen', () => {
     const repos = await seed(1, () => ({ score: makeScore(70, true) }));
     const [only] = await repos.attempts.all();
     const services: HistoryServices = { configs: cfg, repos, localDay: () => '2026-02-01' };
-    await renderAt(`#/history/${only!.id}`, services);
+    await renderAt(`#/progress/history/${only!.id}`, services);
     expect([...document.querySelectorAll('button')].some((b) => b.textContent === copy('action.playThisAgain'))).toBe(false);
   });
 
@@ -176,7 +176,7 @@ describe('AttemptScreen', () => {
     const repos = await seed(1, () => ({ score: makeScore(70, true) }));
     const [only] = await repos.attempts.all();
     const services: HistoryServices = { configs: cfg, repos, localDay: () => '2026-02-01' };
-    await renderAt(`#/history/${only!.id}`, services);
+    await renderAt(`#/progress/history/${only!.id}`, services);
     const open = document.querySelector<HTMLButtonElement>('.hist-credit');
     expect(open).toBeDefined();
     act(() => open!.click());
@@ -200,7 +200,7 @@ describe('history row format', () => {
       // The random-meter take was served in 3/4.
       preparedFor: async () => ({ meter: { beats: 3, beatType: 4 } }) as never,
     };
-    await renderAt('#/history', services);
+    await renderAt('#/progress/history', services);
     const lines = [...document.querySelectorAll('[data-testid="history-row"] [data-testid="meta-line"]')].map((e) => e.textContent);
     expect(lines).toHaveLength(3);
     expect(lines).toContain('Baritone voice · Difficulty 2 · Sight reading · C major · 4/4 · ♩ = 71');
@@ -211,14 +211,14 @@ describe('history row format', () => {
 
   it('leaves the meter out rather than print random when the excerpt cannot be read', async () => {
     const repos = await seed(1, () => ({ instrumentId: 'flute', levelServed: 1, bpm: 71, settingsResolved: { ...makeAttempt(0).settingsResolved, meter: 'random' } }));
-    await renderAt('#/history', { configs: cfg, repos, localDay: () => '2026-02-01' });
+    await renderAt('#/progress/history', { configs: cfg, repos, localDay: () => '2026-02-01' });
     expect(document.querySelector('[data-testid="meta-line"]')?.textContent).toBe('Flute · Difficulty 1 · Sight reading · C major · ♩ = 71');
   });
 
   it('shows the error line when the takes cannot be read', async () => {
     const repos = memoryRepos();
     repos.attempts.list = () => Promise.reject(new Error('x'));
-    await renderAt('#/history', { configs: cfg, repos, localDay: () => '2026-02-01' });
+    await renderAt('#/progress/history', { configs: cfg, repos, localDay: () => '2026-02-01' });
     expect(document.querySelector('[role="alert"]')?.textContent).toBe(text('history.error'));
   });
 });
@@ -257,7 +257,7 @@ describe('attempt detail: title, score and Listen', () => {
       },
       ...extra,
     };
-    await renderAt(`#/history/${only!.id}`, services);
+    await renderAt(`#/progress/history/${only!.id}`, services);
     return { only: only!, sounds, calls, stops: () => stops, extras: () => extras };
   }
 
@@ -324,7 +324,7 @@ describe('attempt detail: title, score and Listen', () => {
   it('shows the error line when the take cannot be read, with a way back', async () => {
     const repos = memoryRepos();
     repos.attempts.byId = () => Promise.reject(new Error('x'));
-    await renderAt('#/history/x', { configs: cfg, repos, localDay: () => '2026-02-01' });
+    await renderAt('#/progress/history/x', { configs: cfg, repos, localDay: () => '2026-02-01' });
     expect(document.querySelector('[role="alert"]')?.textContent).toBe(text('history.error'));
     expect(document.body.textContent).toContain(text('history.backToList'));
   });
@@ -355,7 +355,7 @@ describe('round 2: rows, This piece and the day count', () => {
 
   it('shows the grade and score, or "Not graded" in words, never a dash', async () => {
     const repos = await seedDay();
-    await renderAt('#/history', { configs: cfg, repos, localDay: () => today });
+    await renderAt('#/progress/history', { configs: cfg, repos, localDay: () => today });
     const grades = [...document.querySelectorAll('[data-testid="history-grade"]')].map((g) => g.textContent);
     expect(grades).toContain('B84');
     expect(grades).toContain(copy('history.notGraded'));
@@ -364,7 +364,7 @@ describe('round 2: rows, This piece and the day count', () => {
 
   it('counts the day with the one definition of a try: the same count as the Practice header and streak line', async () => {
     const repos = await seedDay();
-    await renderAt('#/history', { configs: cfg, repos, localDay: () => today });
+    await renderAt('#/progress/history', { configs: cfg, repos, localDay: () => today });
     await flush();
     const records = await repos.attempts.all();
     // compose/tries.ts is what app-services counts `today.tries` with (Practice header and streak line).
@@ -381,8 +381,8 @@ describe('round 2: rows, This piece and the day count', () => {
 
   it('"This piece" from results: the chip, the line, the rows at the piece and "3 tries, 2 at this piece"', async () => {
     const repos = await seedDay();
-    window.location.hash = '#/history?piece=ex-1';
-    const src = await renderAt('#/history?piece=ex-1', { configs: cfg, repos, localDay: () => today });
+    window.location.hash = '#/progress/history?piece=ex-1';
+    const src = await renderAt('#/progress/history?piece=ex-1', { configs: cfg, repos, localDay: () => today });
     await flush();
     expect(document.querySelectorAll('[data-testid="history-row"]')).toHaveLength(2);
     expect(document.querySelector('[data-testid="history-piece-chip"]')?.textContent).toContain(copy('history.filter.piece'));
@@ -390,7 +390,7 @@ describe('round 2: rows, This piece and the day count', () => {
     expect(document.querySelector('[data-testid="history-day-heading"]')?.textContent).toBe(copy('history.day.piece', { day: copy('history.day.today'), n: 3, m: 2 }));
     click(q('[data-testid="history-piece-chip"]'));
     await flush();
-    expect(src.navigated).toContain('/history');
+    expect(src.navigated).toContain('/progress/history');
     // Every try, and no row for the one stopped before bar 1 (it is not a try).
     expect(document.querySelectorAll('[data-testid="history-row"]')).toHaveLength(4);
   });
@@ -431,7 +431,7 @@ describe('round 2: try detail', () => {
       ),
       ...extra,
     };
-    const src = await renderAt(`#/history/${id}`, services);
+    const src = await renderAt(`#/progress/history/${id}`, services);
     await flush();
     return { repos, sounds, heard, src };
   }
@@ -442,7 +442,7 @@ describe('round 2: try detail', () => {
     expect(document.querySelector('[data-testid="try-of"]')?.textContent).toBe(copy('history.tryOf', { n: 2, total: 3 }));
     click(q('[data-testid="previous-try"]'));
     click(q('[data-testid="next-try"]'));
-    expect(t.src.navigated).toEqual([`/history/${idOf(0)}`, `/history/${idOf(2)}`]);
+    expect(t.src.navigated).toEqual([`/progress/history/${idOf(0)}`, `/progress/history/${idOf(2)}`]);
   });
 
   it('the first try has no previous; a lone try shows no stepper', async () => {
@@ -511,7 +511,7 @@ describe('scale tries in History (PLAN ruling 68)', () => {
   it('labels a scale try by its name with "Scale" in place of the difficulty, and filters pieces from scales', async () => {
     const repos = await seed(5, (i) => (i % 2 === 0 ? scaleTry() : { instrumentId: 'voice-baritone' }));
     const services: HistoryServices = { configs: cfg, repos, localDay: () => '2026-02-01' };
-    const src = await renderAt('#/history', services);
+    const src = await renderAt('#/progress/history', services);
     const rows = [...document.querySelectorAll('[data-testid="history-row"]')];
     expect(rows).toHaveLength(5);
     const scaleRows = rows.filter((r) => r.getAttribute('data-kind') === 'scale');
@@ -526,11 +526,11 @@ describe('scale tries in History (PLAN ruling 68)', () => {
     expect(kind.getAttribute('aria-label')).toBe(copy('history.filter.kind'));
     setNativeValue(kind, 'scale', 'change');
     await flush();
-    expect(src.navigated).toContain('/history?kind=scale');
+    expect(src.navigated).toContain('/progress/history?kind=scale');
     expect(document.querySelectorAll('[data-testid="history-row"]')).toHaveLength(3);
     setNativeValue(document.querySelectorAll<HTMLSelectElement>('select')[1]!, 'excerpt', 'change');
     await flush();
-    expect(src.navigated).toContain('/history?kind=excerpt');
+    expect(src.navigated).toContain('/progress/history?kind=excerpt');
     const left = [...document.querySelectorAll('[data-testid="history-row"]')];
     expect(left).toHaveLength(2);
     expect(left.every((r) => r.getAttribute('data-kind') === 'excerpt')).toBe(true);
@@ -539,12 +539,12 @@ describe('scale tries in History (PLAN ruling 68)', () => {
   it('opens a scale try from the URL filter, and its detail names the scale and its pattern, with no composer or source', async () => {
     const repos = await seed(3, (i) => (i === 0 ? scaleTry() : {}));
     const services: HistoryServices = { configs: cfg, repos, localDay: () => '2026-02-01' };
-    window.location.hash = '#/history?kind=scale';
-    await renderAt('#/history?kind=scale', services);
+    window.location.hash = '#/progress/history?kind=scale';
+    await renderAt('#/progress/history?kind=scale', services);
     expect(document.querySelectorAll('[data-testid="history-row"]')).toHaveLength(1);
     m?.unmount();
     const id = (await repos.attempts.all()).find((a) => a.kind === 'scale')!.id;
-    await renderAt(`#/history/${id}`, services);
+    await renderAt(`#/progress/history/${id}`, services);
     expect(document.querySelector('[data-testid="attempt-title"]')?.textContent).toBe('A minor scale (natural)');
     expect(document.querySelector('.hist-attempt-composer')?.textContent).toBe(copy('scales.pattern.octave'));
     expect(document.querySelector('.hist-credit')).toBeNull();

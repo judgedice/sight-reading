@@ -488,8 +488,8 @@ describe('stages', () => {
 
 describe('#/calibrate exits (round 3, 01-ux-review problem 10)', () => {
   it('Back and Continue return to where the player came from: Home by default, Settings > Sound from Settings', () => {
-    expect(calibrateReferrer('#/calibrate')).toEqual({ path: '/', label: 'Home' });
-    expect(calibrateReferrer('#/calibrate?from=home')).toEqual({ path: '/', label: 'Home' });
+    expect(calibrateReferrer('#/calibrate')).toEqual({ path: '/', label: 'Learn' });
+    expect(calibrateReferrer('#/calibrate?from=home')).toEqual({ path: '/', label: 'Learn' });
     expect(calibrateReferrer('#/calibrate?from=settings')).toEqual({ path: '/settings/audio', label: 'Settings' });
   });
 });

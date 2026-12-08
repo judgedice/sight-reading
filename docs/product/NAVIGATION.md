@@ -170,6 +170,8 @@ This keeps the breakpoints in `design/tokens.json` and the chrome levels in the 
 
 This tree replaces the sitemap in section 3. Four destinations plus the gear: **Home**, **Sight reading**, **Charts**, **Progress**.
 
+Built so far (2026-12-08, owner's words): the main tabs are **Learn** (the old Home; the route stays `/`) and **Charts**. **Progress** is a round bubble at the right of the bar, before the Tuner, the Metronome and the gear, with the player's way to the next rank drawn as a ring round the rank; its address is `/progress`, with **Overview** and **History** as its two sections (`/progress/history`, `/progress/history/:id`). The old `/history` addresses redirect there. The breadcrumb is not built yet.
+
 ```
 Home                               always one press away, from anywhere
   Today's practice                 warm up, one piece, your current chart
@@ -212,7 +214,7 @@ Tuner and metronome:
 
 - They are utilities, not destinations, so the count stays at four. Each is a button in the bar, beside the gear, and opens as a panel over the current screen. Closing it leaves you where you were.
 - **Tuner:** the note you are playing, written for your instrument, with cents flat or sharp and the tuning pitch (A = 440 by default). It builds on the pitch tracking of Match a note.
-- **Metronome:** tempo, time signature, the click sound, and **Accent beat one**, with tap tempo. It uses the same click engine and sounds as a try, and it keeps running while you move between screens until you stop it.
+- **Metronome:** tempo, time signature, the click sound, and **Accent beat one**, with tap tempo. It uses the same click engine and sounds as a try, and it keeps running while you move between screens, for as long as its window is open. Closing the window stops it (owner, 2026-12-08). Beat one is a bell and the other beats a low dry tick, a different sound and not a louder click.
 - Neither is available during a count-in or a try: the try has its own click, and the bar is hidden. A running metronome stops when a count-in starts.
 - Home's Warm up also links to **Tuner**, since tuning comes first.
 

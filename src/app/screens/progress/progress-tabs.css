@@ -1,0 +1,38 @@
+/* The Overview and History switch at the top of Progress. Tokens only; rem for every length. */
+.prog-tabs {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+}
+
+.prog-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: max(2.25rem, var(--target-min));
+  min-inline-size: var(--target-min);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.prog-tab:hover {
+  color: var(--text);
+}
+
+.prog-tab[aria-current='page'] {
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 0 0 0.0625rem var(--border);
+}
+
+.prog-tab:focus-visible {
+  outline: 0.125rem solid var(--focus-ring);
+  outline-offset: 0.125rem;
+}

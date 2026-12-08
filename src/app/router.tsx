@@ -45,6 +45,16 @@ export function createBrowserLocation(win: Window = window): LocationSource {
   };
 }
 
+/** `#/history?x=1` gives `?x=1`; no query gives an empty string. */
+function queryFromHash(hash: string): string {
+  const h = hash.startsWith('#') ? hash.slice(1) : hash;
+  const q = h.indexOf('?');
+  if (q < 0) return '';
+  const rest = h.slice(q);
+  const f = rest.indexOf('#');
+  return f >= 0 ? rest.slice(0, f) : rest;
+}
+
 export type ResolvedRoute = MatchedRoute<RouteDef>;
 
 interface RouterValue {
@@ -76,7 +86,7 @@ export function RouterProvider({ table, dev = import.meta.env.DEV, source, resul
   const { route, redirectTo } = useMemo(() => {
     const path = pathFromHash(hash);
     const matched = matchRoute(table, path, dev) ?? { def: notFoundRoute, path, params: {} };
-    const to = matched.def.redirect?.({ resultOpen: resultOpen?.() ?? false, params: matched.params });
+    const to = matched.def.redirect?.({ resultOpen: resultOpen?.() ?? false, params: matched.params, query: queryFromHash(hash) });
     if (to === undefined) return { route: matched as ResolvedRoute, redirectTo: null };
     // Resolve at once so the redirecting screen never renders; the effect below fixes the address bar.
     const target = matchRoute(table, to, dev) ?? { def: notFoundRoute, path: to, params: {} };

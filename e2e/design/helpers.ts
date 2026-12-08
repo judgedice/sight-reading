@@ -40,7 +40,7 @@ export async function onboard(page: Page, visit?: (name: string) => Promise<void
 
 /** Hash routes that need no take, in tour order. `#/dev/components` is last (dev server only). */
 export const HASH_ROUTES: readonly string[] = [
-  '#/', '#/progress', '#/history', '#/settings', '#/settings/audio', '#/settings/display', '#/settings/practice',
+  '#/', '#/progress', '#/progress/history', '#/settings', '#/settings/audio', '#/settings/display', '#/settings/practice',
   '#/settings/accessibility', '#/settings/data', '#/settings/about', '#/calibrate', '#/credits', '#/practice/tips', '#/practice/results',
   '#/no-such-page', '#/dev/components',
 ];

@@ -112,3 +112,31 @@
   outline: 0.125rem solid var(--focus-ring);
   outline-offset: 0.125rem;
 }
+
+/* Phones: the bar holds the brand and four round buttons (Progress, Tuner, Metronome, Settings). On a narrow screen the
+   brand shrinks to its mark, so all of them fit at 320 px without wrapping or clipping. */
+@media (max-width: 30em) {
+  .app-shell[data-chrome='full'] .app-bar {
+    gap: var(--space-2);
+  }
+
+  /* The name stays for assistive technology: it is visually hidden, not removed. */
+  .app-shell[data-chrome='full'] .app-brand-name {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+}
+
+/* Below the narrowest iPhone (375 px) there is no room for the beta badge as well. */
+@media (max-width: 23.4em) {
+  .app-shell[data-chrome='full'] .app-beta {
+    display: none;
+  }
+}

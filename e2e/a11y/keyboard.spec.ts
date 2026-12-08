@@ -124,7 +124,7 @@ test('radio groups: one Tab stop, arrows, Home and End (onboarding, Practice, se
   await page.getByRole('button', { name: 'Skip for now' }).click();
   await expect(page.getByTestId('ob-ready')).toBeVisible();
   await expectRadioGroups(page, 'onboarding ready', 0);
-  await page.getByRole('button', { name: 'Go to Home' }).click();
+  await page.getByRole('button', { name: 'Go to Learn' }).click();
   await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
 
   if (!isPhone(info.project.name)) {

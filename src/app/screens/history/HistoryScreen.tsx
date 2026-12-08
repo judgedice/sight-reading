@@ -20,6 +20,7 @@ import { isScaleExcerptId } from '../../../session/index.ts';
 import { PAGE_SIZE, dayBounds, dayHeading, dayLabel, localDayOf, filterQuery, groupByDay, matchesFilter, parseFilter, rowDetail, servedMeter, timeLabel, type HistoryFilter, type KindFilter, type RowDetail } from './model.ts';
 import type { HistoryServices } from './services.ts';
 import { text } from './text.ts';
+import { ProgressTabs } from '../progress/ProgressTabs.tsx';
 import './history.css';
 
 const Services = createContext<HistoryServices | null>(null);
@@ -74,7 +75,7 @@ function HistoryRow({ row, detail, instrumentLabel }: { row: AttemptSummary; det
   const title = rowTitle(row);
   return (
     <li className="hist-item">
-      <Link to={`/history/${encodeURIComponent(row.id)}`} className="hist-row" data-testid="history-row" data-graded={graded ? 'true' : 'false'} data-kind={scale ? 'scale' : 'excerpt'}>
+      <Link to={`/progress/history/${encodeURIComponent(row.id)}`} className="hist-row" data-testid="history-row" data-graded={graded ? 'true' : 'false'} data-kind={scale ? 'scale' : 'excerpt'}>
         <span className="hist-grade" data-testid="history-grade">
           {graded ? (
             <>
@@ -206,7 +207,7 @@ export function HistoryScreen(_props: ScreenProps) {
     setFilter(next);
     setPages(0);
     setLoaded(null);
-    navigate(`/history${filterQuery(next)}`, { replace: true });
+    navigate(`/progress/history${filterQuery(next)}`, { replace: true });
   };
   const allTries = (): void => update({ ...filter, excerptId: null });
 
@@ -235,6 +236,7 @@ export function HistoryScreen(_props: ScreenProps) {
 
   return (
     <section className="hist-screen" data-testid="screen-history" data-route-id="history">
+      <ProgressTabs current="history" />
       <h1 className="hist-title-page">{copy('nav.history')}</h1>
 
       <div className="hist-filters" role="group" aria-label={copy('nav.history')}>

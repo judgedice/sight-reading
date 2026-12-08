@@ -253,7 +253,7 @@ describe('Session summary', () => {
       </RouterProvider>,
     );
     expect($('[data-testid="session-summary"]').textContent).toContain('3 tries');
-    expect($('[data-testid="summary-best"] a').getAttribute('href')).toBe(`#/history/${data.best!.attemptId}`);
+    expect($('[data-testid="summary-best"] a').getAttribute('href')).toBe(`#/progress/history/${data.best!.attemptId}`);
     expect($('[data-testid="summary-focus"]').textContent).toBe(copy('session.focusCard', { pattern: data.focus!.name }));
     click(button(copy('action.finish')));
     expect(onFinish).toHaveBeenCalled();

@@ -6,6 +6,7 @@ import { TABS } from './routes.tsx';
 import { START_BUTTON_ID } from './screens/Placeholder.tsx';
 import { MetronomeButton, MetronomeWindow } from './metronome/index.ts';
 import { TunerButton } from './tuner/index.ts';
+import { ProgressBubble } from './progress-bubble/index.ts';
 
 export interface ShellProps {
   /** Shows the "iOS: beta" badge next to the brand (05). */
@@ -26,7 +27,7 @@ export function WordmarkMark({ size = 24 }: { size?: number }) {
 }
 
 /**
- * The Tuner and Metronome icons: in the app bar where there is one, otherwise a small fixed cluster in the top right
+ * The Tuner and Metronome icons (the Progress bubble sits before them, in the bar only): in the app bar where there is one, otherwise a small fixed cluster in the top right
  * corner, so they are on every screen. The Metronome's window is drawn once, by the shell, so it stays open from one
  * screen to the next.
  */
@@ -41,7 +42,8 @@ function Tools({ floating, metronomeOpen, onToggleMetronome, buttonRef, windowId
 
 /**
  * The chrome around every screen (05 section 3.1):
- * - `full`: wordmark, centre tabs (a bottom bar on phones) and the settings gear;
+ * - `full`: wordmark, centre tabs (Learn and Charts; a bottom bar on phones) and, at the right, the Progress bubble, the
+ *   Tuner, the Metronome and the settings gear, in that order;
  * - `onboarding`: the brand only; the welcome screen draws its own large one and steps 2 to 5 hold Back;
  * - `loop`: no app bar and no tabs; the screen's own toolbar has Home at left;
  * - `none`: nothing, for the take.
@@ -125,6 +127,7 @@ export function Shell({ showBetaBadge = false, children }: ShellProps) {
               </Link>
             ))}
           </nav>
+          <ProgressBubble />
           {tools(false)}
           <Link
             to="/settings"

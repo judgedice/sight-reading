@@ -43,6 +43,7 @@ import { App } from './App.tsx';
 import { appearanceFromSettings } from './appearance.tsx';
 import { restoreInput } from './compose/input-picker.ts';
 import type { MetronomeServices } from './metronome/index.ts';
+import type { ProgressBubbleServices } from './progress-bubble/index.ts';
 import type { TunerServices } from './tuner/index.ts';
 import { composeApp, type AppBackend, type AppRuntime } from './compose/app-services.ts';
 import { appConfigs, appScales } from './compose/configs.ts';
@@ -91,9 +92,9 @@ class TestClockBackend extends WebAudioBackend {
   }
 }
 
-function Root({ table, settings, resultOpen, tuner, metronome }: { table: readonly RouteDef[]; settings: Readable<AppSettings>; resultOpen: () => boolean; tuner: TunerServices; metronome: MetronomeServices }) {
+function Root({ table, settings, resultOpen, tuner, metronome, progress }: { table: readonly RouteDef[]; settings: Readable<AppSettings>; resultOpen: () => boolean; tuner: TunerServices; metronome: MetronomeServices; progress: ProgressBubbleServices }) {
   const s = useSyncExternalStore(settings.subscribe, settings.get, settings.get);
-  return <App table={table} appearance={appearanceFromSettings(s)} dev={import.meta.env.DEV} resultOpen={resultOpen} tuner={tuner} metronome={metronome} />;
+  return <App table={table} appearance={appearanceFromSettings(s)} dev={import.meta.env.DEV} resultOpen={resultOpen} tuner={tuner} metronome={metronome} progress={progress} />;
 }
 
 function bootError(root: Root, e: unknown): void {
@@ -307,7 +308,7 @@ export async function boot(root: Root): Promise<void> {
     const resultOpen = (): boolean => composed.session.view.getState().record !== null;
     root.render(
       <StrictMode>
-        <Root table={composed.table} settings={composed.settings} resultOpen={resultOpen} tuner={composed.tuner} metronome={{ ...composed.metronome, kv }} />
+        <Root table={composed.table} settings={composed.settings} resultOpen={resultOpen} tuner={composed.tuner} metronome={{ ...composed.metronome, kv }} progress={composed.progress} />
       </StrictMode>,
     );
   } catch (e) {

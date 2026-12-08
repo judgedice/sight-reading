@@ -37,7 +37,7 @@ test('a baritone picks a voice, sees the range, sets key and time, hears the pit
   await page.getByRole('button', { name: 'Skip this check' }).click();
   await expect(page.getByTestId('calibration-card')).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Skip for now' }).click();
-  await page.getByRole('button', { name: 'Go to Home' }).click();
+  await page.getByRole('button', { name: 'Go to Learn' }).click();
   await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
 
   // Difficulties 1 and 2 are scales (R89, R91): raise the difficulty first, so the piece options exist, then open "More options" (R90).

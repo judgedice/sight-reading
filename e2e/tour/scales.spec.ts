@@ -75,7 +75,7 @@ test('scales: Practice entry, chooser, read-through, a sung scale, results, Hist
   await shot('results', true);
 
   await results.getByRole('button', { name: 'See all tries' }).click();
-  await page.evaluate(() => (location.hash = '#/history'));
+  await page.evaluate(() => (location.hash = '#/progress/history'));
   const row = page.locator('[data-testid="history-row"][data-kind="scale"]');
   await expect(row).toHaveCount(1);
   await shot('history', true);

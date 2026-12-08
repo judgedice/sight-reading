@@ -466,7 +466,7 @@ describe('Practice screen states', () => {
     act(() => f.last.set({ id: 'a2', excerptId: 'e1', title: 'Melody in F major', grade: null, score: null }));
     expect($('[data-testid="last-try"]').textContent).toContain(copy('home.lastTry.notGraded', { title: 'Melody in F major' }));
     click(button(copy('home.allTries')));
-    expect(f.location.hash).toBe('#/history');
+    expect(f.location.hash).toBe('#/progress/history');
   });
 
   it('Play my range plays the four range notes in the instrument sound; while it plays the button stops it and the note is lit', () => {
@@ -992,9 +992,9 @@ describe('Home, round 3: mode honesty and difficulty (R76, R77, R79)', () => {
     expect(document.querySelector('[data-testid="exhausted-offer"]')).toBeNull();
   });
 
-  it('the tab and title are "Home"; Practice and Score kept are only modes (R78, R90)', () => {
+  it('the tab and title are "Learn"; Practice and Score kept are only modes (R78, R90)', () => {
     render(fixture());
-    expect($('.home-title').textContent).toBe('Home');
+    expect($('.home-title').textContent).toBe('Learn');
   });
 });
 

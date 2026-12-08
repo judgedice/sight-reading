@@ -524,7 +524,7 @@ export function HomeScreen(_props: ScreenProps) {
     </div>
   ) : null;
   const openMatch = (): void => (services.openMatch ? services.openMatch() : navigate('/match'));
-  const allTries = (): void => navigate('/history');
+  const allTries = (): void => navigate('/progress/history');
   // Scales (PLAN ruling 68): only for an instrument whose set is in config/scales.json.
   const chooseScale = (scaleId: string, bpm: number | null): void => {
     setScalesOpen(false);

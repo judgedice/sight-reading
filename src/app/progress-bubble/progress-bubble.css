@@ -1,0 +1,75 @@
+/* The Progress bubble (NAVIGATION section 9): a round link in the app bar with the way to the next rank as a ring. */
+.app-bubble {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-inline-size: max(2.5rem, var(--target-min));
+  min-block-size: max(2.5rem, var(--target-min));
+  margin-inline-start: auto;
+  border-radius: var(--radius-full);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.app-bubble + .app-tools {
+  margin-inline-start: 0;
+}
+
+.app-bubble:hover {
+  background: var(--surface-2-hover);
+}
+
+.app-bubble:active {
+  background: var(--surface-2-pressed);
+}
+
+.app-bubble[aria-current='page'] {
+  background: var(--surface-2);
+}
+
+.app-bubble:focus-visible {
+  outline: 0.125rem solid var(--focus-ring);
+  outline-offset: 0.125rem;
+}
+
+.app-bubble-ring {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.app-bubble-track,
+.app-bubble-arc {
+  fill: none;
+  stroke-width: 3;
+}
+
+.app-bubble-track {
+  stroke: var(--border-strong);
+}
+
+.app-bubble-arc {
+  stroke: var(--brass);
+  stroke-linecap: round;
+}
+
+/* A full ring that still waits on a difficulty is not a finished rank: it is drawn in the plain ink. */
+.app-bubble[data-gated] .app-bubble-arc {
+  stroke: var(--text-muted);
+}
+
+.app-bubble-rank {
+  position: relative;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-bubble-arc {
+    transition: stroke-dasharray 0.4s ease;
+  }
+}

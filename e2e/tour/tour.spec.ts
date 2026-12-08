@@ -291,8 +291,8 @@ test('screen tour: onboarding, home, scan, take with a wrong and a late note, re
     await shot(name);
   };
   await visit('#/progress', 'progress');
-  await visit('#/history', 'history');
-  const attemptLink = page.locator('a[href^="#/history/"]').first();
+  await visit('#/progress/history', 'history');
+  const attemptLink = page.locator('a[href^="#/progress/history/"]').first();
   if ((await attemptLink.count()) > 0) {
     await attemptLink.click();
     await page.waitForTimeout(800);

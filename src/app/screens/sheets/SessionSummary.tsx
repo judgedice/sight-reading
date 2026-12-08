@@ -41,7 +41,7 @@ export function SessionSummary({ open, data, onKeepGoing, onFinish }: SessionSum
             </ul>
             {data.best ? (
               <p className="sheet-best" data-testid="summary-best">
-                <Link to={`/history/${data.best.attemptId}`}>{text('summary.best', { score: data.best.score, title: data.best.title })}</Link>
+                <Link to={`/progress/history/${data.best.attemptId}`}>{text('summary.best', { score: data.best.score, title: data.best.title })}</Link>
               </p>
             ) : null}
             {data.patterns.length ? (

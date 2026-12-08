@@ -29,8 +29,10 @@ describe('route table (04 section 3.1)', () => {
     expect(ids('/practice/results')).toBe('practice.results');
     expect(ids('/practice/tips')).toBe('practice.tips');
     expect(ids('/progress')).toBe('progress');
-    expect(ids('/history')).toBe('history');
-    expect(ids('/history/att_1')).toBe('history.attempt');
+    expect(ids('/progress/history')).toBe('history');
+    expect(ids('/progress/history/att_1')).toBe('history.attempt');
+    expect(ids('/history')).toBe('history.legacy');
+    expect(ids('/history/att_1')).toBe('history.legacy.attempt');
     expect(ids('/charts')).toBe('charts');
     expect(ids('/charts/c_1')).toBe('charts.chart');
     expect(ids('/settings')).toBe('settings');
@@ -41,7 +43,7 @@ describe('route table (04 section 3.1)', () => {
   });
 
   it('captures the attempt id, decoded', () => {
-    expect(matchRoute(routeTable, '/history/a%20b', false)?.params).toEqual({ attemptId: 'a b' });
+    expect(matchRoute(routeTable, '/progress/history/a%20b', false)?.params).toEqual({ attemptId: 'a b' });
   });
 
   it('accepts the six settings anchors and nothing else', () => {
@@ -59,7 +61,7 @@ describe('route table (04 section 3.1)', () => {
   it('rejects unknown paths, extra segments and bad escapes', () => {
     expect(ids('/nope')).toBeUndefined();
     expect(ids('/progress/extra')).toBeUndefined();
-    expect(ids('/history/%E0%A4%A')).toBeUndefined();
+    expect(ids('/progress/history/%E0%A4%A')).toBeUndefined();
   });
 
   it('only the take hides the app bar', () => {
@@ -72,7 +74,8 @@ describe('route table (04 section 3.1)', () => {
     expect(tab('home')).toBe('practice');
     expect(tab('practice.results')).toBe('practice');
     expect(tab('progress')).toBe('progress');
-    expect(tab('history.attempt')).toBe('history');
+    expect(tab('history.attempt')).toBe('progress');
+    expect(tab('history')).toBe('progress');
     expect(tab('settings')).toBeNull();
   });
 
@@ -86,11 +89,11 @@ describe('route table (04 section 3.1)', () => {
 
 describe('buildPath', () => {
   it('fills and encodes params', () => {
-    expect(buildPath('/history/:attemptId', { attemptId: 'a b' })).toBe('/history/a%20b');
+    expect(buildPath('/progress/history/:attemptId', { attemptId: 'a b' })).toBe('/progress/history/a%20b');
     expect(buildPath('/progress')).toBe('/progress');
   });
   it('throws on a missing param', () => {
-    expect(() => buildPath('/history/:attemptId')).toThrow();
+    expect(() => buildPath('/progress/history/:attemptId')).toThrow();
   });
 });
 
@@ -102,17 +105,25 @@ describe('route chrome and redirects', () => {
     expect(def('/practice/scan')?.chrome).toBe('loop');
     expect(def('/practice/results')?.chrome).toBe('loop');
     expect(def('/practice/play')?.chrome).toBe('none');
-    for (const p of ['/', '/progress', '/history', '/history/a', '/settings', '/settings/about', '/calibrate', '/credits']) {
+    for (const p of ['/', '/progress', '/progress/history', '/progress/history/a', '/history', '/settings', '/settings/about', '/calibrate', '/credits']) {
       expect(def(p)?.chrome, p).toBe('full');
     }
   });
 
   it('only the tips route redirects: to results when open, else to Practice', () => {
     const withRedirect = routeTable.filter((r) => r.redirect).map((r) => r.id);
-    expect(withRedirect).toEqual(['practice.tips', 'chords.legacy', 'chords.legacy.chart']);
+    expect(withRedirect).toEqual(['practice.tips', 'history.legacy', 'history.legacy.attempt', 'chords.legacy', 'chords.legacy.chart']);
     const tips = def('/practice/tips');
     expect(tips?.redirect?.({ resultOpen: true, params: {} })).toBe('/practice/results');
     expect(tips?.redirect?.({ resultOpen: false, params: {} })).toBe('/');
+  });
+
+  it('the old /history addresses redirect into Progress, keeping the filters and the try id', () => {
+    const list = matchRoute(routeTable, '/history', false);
+    expect(list?.def.redirect?.({ resultOpen: false, params: {}, query: '?piece=ex-1&ranked=1' })).toBe('/progress/history?piece=ex-1&ranked=1');
+    expect(list?.def.redirect?.({ resultOpen: false, params: {} })).toBe('/progress/history');
+    const one = matchRoute(routeTable, '/history/a%20b', false);
+    expect(one?.def.redirect?.({ resultOpen: false, params: one?.params ?? {} })).toBe('/progress/history/a%20b');
   });
 
   it('the old /chords address redirects to /charts, keeping a chart id', () => {

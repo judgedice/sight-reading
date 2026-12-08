@@ -188,7 +188,7 @@ export function AttemptScreen({ route }: ScreenProps) {
     return (
       <Shell>
         <p role="alert">{text('history.error')}</p>
-        <Link to="/history">{text('history.backToList')}</Link>
+        <Link to="/progress/history">{text('history.backToList')}</Link>
       </Shell>
     );
   }
@@ -196,7 +196,7 @@ export function AttemptScreen({ route }: ScreenProps) {
     return (
       <Shell>
         <p>{text('history.notFound')}</p>
-        <Link to="/history">{text('history.backToList')}</Link>
+        <Link to="/progress/history">{text('history.backToList')}</Link>
       </Shell>
     );
   }
@@ -258,13 +258,13 @@ export function AttemptScreen({ route }: ScreenProps) {
   const credit = creditLine(record.credit);
   const measured = record.calibration.method === 'loopback' || record.calibration.method === 'play-along';
   const go = (to: string | null): void => {
-    if (to) navigate(`/history/${encodeURIComponent(to)}`);
+    if (to) navigate(`/progress/history/${encodeURIComponent(to)}`);
   };
 
   return (
     <Shell>
       <header className="hist-attempt-head">
-        <Link to="/history" className="hist-back">
+        <Link to="/progress/history" className="hist-back">
           <Glyph id="chevron-left" size={16} />
           <span>{copy('nav.history')}</span>
         </Link>

@@ -214,7 +214,7 @@ test('owner review: baritone at difficulty 1, the fifteen points, then a graded 
   await page.getByRole('button', { name: 'Skip for now' }).click();
   await expect(page.getByTestId('ob-ready')).toBeVisible();
   await shot('onboarding-ready');
-  await page.getByRole('button', { name: 'Go to Home' }).click();
+  await page.getByRole('button', { name: 'Go to Learn' }).click();
   const home = page.getByTestId('screen-home');
   await expect(home).toBeVisible({ timeout: 15_000 });
   await shot('practice', false);
@@ -491,10 +491,10 @@ test('owner review: baritone at difficulty 1, the fifteen points, then a graded 
     const tries = results.getByTestId('res-tries');
     await expect(tries).toBeVisible();
     await tries.getByRole('button', { name: 'See all tries' }).click();
-    await expect(page).toHaveURL(/#\/history/);
+    await expect(page).toHaveURL(/#\/progress\/history/);
     await expect(page.getByTestId('screen-history')).toBeVisible();
     await shot('history');
-    const link = page.locator('a[href^="#/history/"]').first();
+    const link = page.locator('a[href^="#/progress/history/"]').first();
     await expect(link).toBeVisible();
     await link.click();
     const attempt = page.getByTestId('screen-history.attempt');

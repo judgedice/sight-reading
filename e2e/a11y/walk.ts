@@ -92,8 +92,8 @@ export async function walkScreens(page: Page, wav: string, phone: boolean, visit
   if ((await change.count()) > 0) await openVisitClose(page, change, 'results-setup-sheet', visit, fail);
 
   // The attempt in History.
-  await go(page, '#/history');
-  const link = page.locator('a[href^="#/history/"]').first();
+  await go(page, '#/progress/history');
+  const link = page.locator('a[href^="#/progress/history/"]').first();
   if ((await link.count()) > 0) {
     await link.click();
     await page.waitForTimeout(800);

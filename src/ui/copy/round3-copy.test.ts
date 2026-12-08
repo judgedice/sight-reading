@@ -4,7 +4,7 @@ import { copy, isCopyKey } from './copy.ts';
 
 describe('round 3 copy', () => {
   it('names the tab Home and keeps Practice and Score kept as the two modes (R78, R90)', () => {
-    expect(copy('nav.home')).toBe('Home');
+    expect(copy('nav.home')).toBe('Learn');
     expect(copy('mode.practice')).toBe('Practice');
     // R90: the mode the code calls ranked reads "Score kept"; one "Start" button at every difficulty.
     expect(copy('mode.ranked')).toBe('Score kept');

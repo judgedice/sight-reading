@@ -90,7 +90,7 @@ for (const look of LOOKS) {
     await expect(page.getByTestId('calibration-card')).toBeVisible({ timeout: 15_000 });
     await page.getByRole('button', { name: 'Skip for now' }).click();
     await expect(page.getByTestId('ob-ready')).toBeVisible();
-    await page.getByRole('button', { name: 'Go to Home' }).click();
+    await page.getByRole('button', { name: 'Go to Learn' }).click();
     await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
     await shot('difficulty-1-not-calibrated');
     // R91: "Skip scales" goes straight to the next difficulty, with nothing to confirm. From 1 to 2 (harder scales)...

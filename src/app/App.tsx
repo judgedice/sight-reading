@@ -8,6 +8,7 @@ import { RouterProvider, useRoute, type LocationSource } from './router.tsx';
 import { routeTable, type RouteDef } from './routes.tsx';
 import { Shell } from './Shell.tsx';
 import { MetronomeServicesProvider, type MetronomeServices } from './metronome/index.ts';
+import { ProgressBubbleServicesProvider, type ProgressBubbleServices } from './progress-bubble/index.ts';
 import { TunerServicesProvider, type TunerServices } from './tuner/index.ts';
 import { ToastProvider } from '../ui/primitives/index.ts';
 
@@ -27,6 +28,8 @@ export interface AppProps {
   tuner?: TunerServices;
   /** The Metronome's engine. Absent: no Metronome button. */
   metronome?: MetronomeServices;
+  /** The Progress bubble's profile. Absent: no bubble. */
+  progress?: ProgressBubbleServices;
 }
 
 function Screen() {
@@ -47,13 +50,15 @@ function Providers({ showBetaBadge }: { showBetaBadge: boolean }) {
   );
 }
 
-export function App({ appearance, table = routeTable, dev, location, showBetaBadge = false, resultOpen, tuner, metronome }: AppProps) {
+export function App({ appearance, table = routeTable, dev, location, showBetaBadge = false, resultOpen, tuner, metronome, progress }: AppProps) {
   return (
     <AppearanceProvider {...(appearance ? { settings: appearance } : {})}>
       <RouterProvider table={table} {...(dev !== undefined ? { dev } : {})} {...(location ? { source: location } : {})} {...(resultOpen ? { resultOpen } : {})}>
         <TunerServicesProvider value={tuner ?? null}>
           <MetronomeServicesProvider value={metronome ?? null}>
-            <Providers showBetaBadge={showBetaBadge} />
+            <ProgressBubbleServicesProvider value={progress ?? null}>
+              <Providers showBetaBadge={showBetaBadge} />
+            </ProgressBubbleServicesProvider>
           </MetronomeServicesProvider>
         </TunerServicesProvider>
       </RouterProvider>

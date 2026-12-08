@@ -78,7 +78,7 @@ for (const look of LOOKS.filter((l) => !process.env['E2E_LOOK'] || l.name === pr
     await page.getByRole('button', { name: 'Skip for now' }).click();
     await expect(page.getByTestId('ob-ready')).toBeVisible();
     await shot('wizard-3-ready');
-    await page.getByRole('button', { name: 'Go to Home' }).click();
+    await page.getByRole('button', { name: 'Go to Learn' }).click();
     const home = page.getByTestId('screen-home');
     await expect(home).toBeVisible({ timeout: 15_000 });
     await shot('home-practice');

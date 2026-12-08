@@ -161,8 +161,8 @@ test('first-time user: three takes on three instruments, results, tips, history,
   }
 
   // History lists the three takes and opens one.
-  await page.evaluate(() => { window.location.hash = '#/history'; });
-  const links = page.locator('a[href^="#/history/"]');
+  await page.evaluate(() => { window.location.hash = '#/progress/history'; });
+  const links = page.locator('a[href^="#/progress/history/"]');
   await expect(links).toHaveCount(3, { timeout: 10_000 });
   await check('history');
   await links.first().click();
@@ -195,7 +195,7 @@ test('first-time user: three takes on three instruments, results, tips, history,
   // "Tries today" is one number everywhere: Practice's line and History's day group both count the three tries.
   await page.evaluate(() => { window.location.hash = '#/'; });
   await expect(page.getByTestId('today-line')).toContainText('3 tries', { timeout: 10_000 });
-  await page.evaluate(() => { window.location.hash = '#/history'; });
+  await page.evaluate(() => { window.location.hash = '#/progress/history'; });
   await expect(page.getByTestId('screen-history')).toContainText(/3 tries/, { timeout: 10_000 });
 
   // The diagnostics for the recent tries: one file, all three tries, no sound.
@@ -213,7 +213,7 @@ test('first-time user: three takes on three instruments, results, tips, history,
   // Reload: still past onboarding, history kept.
   await page.reload();
   await expect(page.getByTestId('screen-welcome')).toHaveCount(0);
-  await page.evaluate(() => { window.location.hash = '#/history'; });
+  await page.evaluate(() => { window.location.hash = '#/progress/history'; });
   await expect(links).toHaveCount(3, { timeout: 10_000 });
 
   // Import the export back (replaces the data): history still has the three takes.
@@ -225,7 +225,7 @@ test('first-time user: three takes on three instruments, results, tips, history,
   await dialog.getByRole('button').last().click();
   await expect(dialog).toHaveCount(0, { timeout: 10_000 });
   await page.waitForTimeout(500);
-  await page.evaluate(() => { window.location.hash = '#/history'; });
+  await page.evaluate(() => { window.location.hash = '#/progress/history'; });
   await expect(links).toHaveCount(3, { timeout: 10_000 });
 
   info.annotations.push({ type: 'issues', description: issues.join('\n') || 'none' });

@@ -137,7 +137,7 @@ test('skips: "Not now" leaves the microphone off and Ready says what that means'
   await expect(ready.locator('[data-row="microphone"]')).toContainText("Off: tries won't be graded");
   await expect(ready.locator('[data-row="hear"]')).toContainText('Needs the microphone');
   await expect(ready.locator('[data-row="timing"]')).toContainText('Needs the microphone');
-  await page.getByRole('button', { name: 'Go to Home' }).click();
+  await page.getByRole('button', { name: 'Go to Learn' }).click();
   await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
 });
 
@@ -151,13 +151,13 @@ test('Home: the tab is Home, headphones without calibration never keep the score
   await page.getByRole('button', { name: 'Allow microphone' }).click();
   await page.getByRole('button', { name: 'Skip this check' }).click();
   await page.getByRole('button', { name: 'Skip for now' }).click();
-  await page.getByRole('button', { name: 'Go to Home' }).click();
+  await page.getByRole('button', { name: 'Go to Learn' }).click();
   const home = page.getByTestId('screen-home');
   await expect(home).toBeVisible({ timeout: 15_000 });
 
   // R78: the tab and the title are Home; Practice is a mode only.
-  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Home' }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Learn' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Learn' }).first()).toBeVisible();
   await expect(page.getByRole('link', { name: 'Practice', exact: true })).toHaveCount(0);
   await expect(home.getByRole('heading', { name: 'Warm up' })).toBeVisible();
 
@@ -191,7 +191,7 @@ test('Home: the tab is Home, headphones without calibration never keep the score
   await expect(page.getByTestId('scan-cover')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('mode-chip')).toHaveAttribute('data-mode', 'practice');
   await expect(page.getByTestId('scan-cover')).not.toContainText('to read, then the count-in starts by itself');
-  await page.getByRole('button', { name: 'Home' }).first().click();
+  await page.getByRole('button', { name: 'Learn' }).first().click();
   await expect(home).toBeVisible({ timeout: 15_000 });
 
   // #/calibrate has Back, to Home from Home and to Settings > Sound from there.

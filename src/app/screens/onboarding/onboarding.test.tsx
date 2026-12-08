@@ -351,7 +351,7 @@ describe('OnboardingScreen', () => {
     expect($('[data-row="timing"]').textContent).toMatch(/Delay measured, \d+ ms/);
     expect($('[data-row="hear"]').textContent).toContain('Skipped');
     expect($('[data-testid="ob-ready-mode"] [data-testid="mode-pill"]').getAttribute('data-mode')).toBe('ranked');
-    await press('Go to Home');
+    await press('Go to Learn');
     expect(finished[0]).toMatchObject({ calibration: 'calibrated', hear: 'skipped', start: 'home' });
     expect(nav).toHaveBeenCalledWith('/', true);
   });
@@ -472,7 +472,7 @@ describe('OnboardingScreen', () => {
     expect(engine.listens.at(-1)).toBe('voice-tenor');
     await press('Next');
     await press('Skip for now');
-    await press('Go to Home');
+    await press('Go to Learn');
     expect(finished[0]).toMatchObject({ instrumentId: 'voice-tenor' });
   });
 

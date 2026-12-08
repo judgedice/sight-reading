@@ -26,7 +26,7 @@ export interface WizardWalk {
   visit?: (name: string) => Promise<void>;
   /**
    * Ready's main button opens the first try (R91: a difficulty 1 scale, straight on its read-through, for an instrument
-   * with scales); the default, "Go to Home", opens Home.
+   * with scales); the default, "Go to Learn", opens Home.
    */
   finish?: 'home' | 'first-scale';
   /**
@@ -81,7 +81,7 @@ export async function walkWizard(page: Page, o: WizardWalk): Promise<void> {
     // A scale has no cover (R68): the read-through opens at once.
     await expect(page.getByTestId('screen-practice.scan')).toHaveAttribute('data-state', 'scanning', { timeout: 30_000 });
   } else {
-    await page.getByRole('button', { name: 'Go to Home' }).click();
+    await page.getByRole('button', { name: 'Go to Learn' }).click();
     await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
     const level = o.level ?? FIRST_PIECE_DIFFICULTY;
     if (level > 1) {
