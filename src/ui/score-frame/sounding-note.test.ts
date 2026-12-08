@@ -126,9 +126,9 @@ describe('the driver on a fake audio clock (Listen at 60 bpm, 3/4, pickup and a 
     const driver = new SoundingNoteDriver(source, a.loop, (i) => changes.push([a.now(), i]));
     driver.start();
     a.run(plan.endSec + 1);
-    // Written: pickup G3 on beat 3 of the lead-in bar (2 s after the first click), then bar 1 at 3 s.
-    const writtenOn = [2, 3, 5, 6, 8, 9].map((s) => origin + s + lag);
-    const writtenOff = [3, 5, 6, 7, 9, 12].map((s) => origin + s + lag);
+    // Written: pickup G3 on beat 3 of the second count-in bar (5 s after the first click), then bar 1 at 6 s.
+    const writtenOn = [5, 6, 8, 9, 11, 12].map((s) => origin + s + lag);
+    const writtenOff = [6, 8, 9, 10, 12, 15].map((s) => origin + s + lag);
     const on = changes.filter(([, i]) => i >= 0);
     expect(on.map(([, i]) => i)).toEqual([0, 1, 2, 3, 4, 5]);
     on.forEach(([t], k) => {
@@ -136,14 +136,15 @@ describe('the driver on a fake audio clock (Listen at 60 bpm, 3/4, pickup and a 
       expect(t).toBeGreaterThanOrEqual(writtenOn[k]! - 1e-9);
       expect(t - writtenOn[k]!).toBeLessThan(0.0051);
     });
-    // Off: back to -1 only at the rest (B3 ends at 7 s, G3 starts at 8 s) and after the last note.
+    // Off: back to -1 only at the rest (B3 ends at 10 s, G3 starts at 11 s) and after the last note.
     const offs = changes.filter(([, i]) => i === -1).map(([t]) => t);
     expect(offs).toHaveLength(2);
     expect(offs[0]! - writtenOff[3]!).toBeGreaterThanOrEqual(-1e-9);
     expect(offs[0]! - writtenOff[3]!).toBeLessThan(0.0051);
     expect(offs[1]! - writtenOff[5]!).toBeLessThan(0.0051);
-    // Inside the rest nothing is lit, and the pickup lit inside the lead-in bar (before bar 1's downbeat).
-    expect(spanAt(source.spans, origin + 7.5)).toBe(-1);
+    // Inside the rest nothing is lit, and the pickup lit inside the last count-in bar (before bar 1's downbeat).
+    expect(spanAt(source.spans, origin + 10.5)).toBe(-1);
+    expect(plan.leadInSec).toBe(6);
     expect(writtenOn[0]! - lag).toBeLessThan(origin + plan.leadInSec);
     expect(origin).toBeCloseTo(20 + SOUND_LEAD_SEC, 6);
   });

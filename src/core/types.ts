@@ -527,7 +527,7 @@ export interface LevelDef extends Sourced {
   bars: number[];
   /** Strict scan time, seconds; ranked uses exactly this (R6). */
   scanSec: number;
-  /** Count-in length, bars. */
+  /** Count-in length, bars: 2 at every level (the session's `COUNT_IN_BARS` is what a try uses). */
   countInBars: number;
   /** ≤ 60 characters (02 §2.3). */
   description: string;
@@ -538,7 +538,7 @@ export interface LevelsConfig {
   $schema?: string;
   configVersion: string;
   levels: LevelDef[];
-  /** Count-in bars at any tempo below `slowBelowBpm` (02 §2.3; PLAN R70 makes it 1 everywhere). */
+  /** Count-in bars at any tempo below `slowBelowBpm` (02 §2.3): 2, as at every tempo. */
   countIn: Sourced & { slowBelowBpm: number; slowBars: number };
   /** Compound meters at these levels count dotted beats in this bpm range with subdivision clicks (02 §2.4). */
   compound: Sourced & { dottedBeatLevels: LevelRange; dottedBpm: { minBpm: number; maxBpm: number }; subdivisionClicks: boolean };
@@ -2578,7 +2578,8 @@ export type SessionEvent =
   | { type: 'scan-tick'; remainingSec: number }
   /** Count-in beat k of n (1-based). */
   | { type: 'count-in'; beat: number; of: number; t: ClockSeconds }
-  | { type: 'count-in-restart'; reason: 'first-click-missing' | 'stop-before-first-note' | 'rotation' }
+  /** The count-in runs again: only on the player's own action (a ranked Stop before the first note, a rotation). */
+  | { type: 'count-in-restart'; reason: 'stop-before-first-note' | 'rotation' }
   | { type: 'follower'; event: FollowerEvent }
   | { type: 'void'; reason: VoidReason }
   | { type: 'record'; record: AttemptRecord }

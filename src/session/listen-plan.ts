@@ -5,13 +5,13 @@
  *
  * Listen (05 §9.2): sounding (concert) pitch at the player's tuning pitch; written values at the tempo, each note
  * ending 10% early; a tie chain is one note and rests are silent (both come from `buildExpectedNotes`); a pickup
- * starts on its beat inside the lead-in bar. One bar of clicks leads in; "Click along" keeps the clicks through the
- * music; "Slower" plays at 75% of the tempo. The bar timeline drives "Playing bar n of m" and the bar highlight.
+ * starts on its beat inside the last lead-in bar. Two bars of clicks lead in (`COUNT_IN_BARS`, the same count-in as a
+ * try); "Click along" keeps the clicks through the music; "Slower" plays at 75% of the tempo. The bar timeline drives "Playing bar n of m" and the bar highlight.
  */
 import type { Configs, ExpectedNote, KeySig, PreparedExcerpt } from '../core/types.ts';
 import { buildExpectedNotes } from '../corpus/index.ts';
 import { midiToFreq, toMidi, tonicOf } from '../theory/index.ts';
-import { VOICE_REFERENCE } from './take-plan.ts';
+import { COUNT_IN_BARS, VOICE_REFERENCE } from './take-plan.ts';
 
 /** Fixed values of the playback rules (05 §9.1 to §9.3, §11.2). */
 export const LISTEN = {
@@ -80,7 +80,7 @@ export interface ListenPlan {
   startBar: number;
   /** Displayed bars in the excerpt, pickup excluded (the "of m" in "Playing bar n of m"). */
   totalBars: number;
-  /** Seconds from the first click to the start bar's downbeat (one bar). With a pickup, the pickup sounds inside it. */
+  /** Seconds from the first click to the start bar's downbeat (two bars). With a pickup, the pickup sounds inside the last. */
   leadInSec: number;
   clicks: ListenClick[];
   notes: ListenNote[];
@@ -134,8 +134,9 @@ function firstBar(src: ListenSource): number {
   return src.pickupBeats > EPS ? 0 : 1;
 }
 
-function leadInClicks(beats: number, beatSec: number, accent: boolean): ListenClick[] {
-  return Array.from({ length: beats }, (_, k) => ({ atSec: k * beatSec, accent: accent && k === 0 }));
+/** `bars` bars of clicks from the origin, beat one of each bar accented when `accent` is on. */
+function leadInClicks(beatsPerBar: number, beatSec: number, accent: boolean, bars = 1): ListenClick[] {
+  return Array.from({ length: bars * beatsPerBar }, (_, k) => ({ atSec: k * beatSec, accent: accent && k % beatsPerBar === 0 }));
 }
 
 function tempoOf(f: ListenFacts, slower: boolean | undefined): { bpm: number; beatSec: number } {
@@ -143,15 +144,15 @@ function tempoOf(f: ListenFacts, slower: boolean | undefined): { bpm: number; be
   return { bpm, beatSec: 60 / bpm };
 }
 
-/** Listen (05 §9.2, §9.3): one bar of clicks, then the excerpt from `fromBar`. */
+/** Listen (05 §9.2, §9.3): the two-bar count-in, then the excerpt from `fromBar`. */
 export function planListen(src: ListenSource, f: ListenFacts, o: ListenOptions = {}): ListenPlan {
   const { bpm, beatSec } = tempoOf(f, o.slower);
   const bpb = src.beatsPerBar;
   const lo = firstBar(src);
   const startBar = o.fromBar === undefined || o.fromBar <= 1 ? lo : Math.min(Math.max(1, Math.round(o.fromBar)), Math.max(1, src.totalBars));
-  // The lead-in is the bar before bar 1 (a pickup sounds on its beats inside it), or the bar before the start bar.
+  // The lead-in is the two bars before bar 1 (a pickup sounds on its beats inside the last), or before the start bar.
   const refBeat = startBar === 0 ? 0 : barStartBeat(src, startBar);
-  const leadInSec = bpb * beatSec;
+  const leadInSec = COUNT_IN_BARS * bpb * beatSec;
   const at = (beat: number): number => leadInSec + (beat - refBeat) * beatSec;
   const fromBeat = barStartBeat(src, startBar);
 
@@ -172,7 +173,7 @@ export function planListen(src: ListenSource, f: ListenFacts, o: ListenOptions =
   for (let b = startBar; b <= src.totalBars; b++) bars.push({ bar: b, startSec: at(barStartBeat(src, b)), endSec: at(barEndBeat(src, b)) });
   const lastBarEnd = bars.length > 0 ? (bars[bars.length - 1] as ListenBar).endSec : leadInSec;
 
-  const clicks = leadInClicks(bpb, beatSec, f.accent);
+  const clicks = leadInClicks(bpb, beatSec, f.accent, COUNT_IN_BARS);
   if (o.clickAlong) {
     for (let j = 0; leadInSec + j * beatSec < lastBarEnd - EPS; j++) clicks.push({ atSec: leadInSec + j * beatSec, accent: f.accent && j % bpb === 0 });
   }
@@ -180,7 +181,7 @@ export function planListen(src: ListenSource, f: ListenFacts, o: ListenOptions =
   return { bpm, beatSec, beatsPerBar: bpb, startBar, totalBars: src.totalBars, leadInSec, clicks, notes, bars, endSec: o.clickAlong ? Math.max(lastBarEnd, lastNoteEnd) : lastNoteEnd };
 }
 
-/** "Hear bar n" or "Hear bars n to m" (05 §9.1): one bar of clicks, then the bars twice. */
+/** "Hear bar n" or "Hear bars n to m" (05 §9.1): the two-bar count-in, then the bars twice. */
 export function planBars(src: ListenSource, f: ListenFacts, from: number, to: number = from, o: Pick<ListenOptions, 'slower'> = {}): ListenPlan {
   const { bpm, beatSec } = tempoOf(f, o.slower);
   const bpb = src.beatsPerBar;
@@ -191,7 +192,7 @@ export function planBars(src: ListenSource, f: ListenFacts, from: number, to: nu
   const startBeat = barStartBeat(src, a);
   const endBeat = barEndBeat(src, b);
   const segSec = (endBeat - startBeat) * beatSec;
-  const leadInSec = bpb * beatSec;
+  const leadInSec = COUNT_IN_BARS * bpb * beatSec;
   const inSegment = src.expected.filter((e) => e.onsetBeat >= startBeat - EPS && e.onsetBeat < endBeat - EPS);
   const notes: ListenNote[] = [];
   const bars: ListenBar[] = [];
@@ -212,11 +213,31 @@ export function planBars(src: ListenSource, f: ListenFacts, from: number, to: nu
     startBar: a,
     totalBars: src.totalBars,
     leadInSec,
-    clicks: leadInClicks(bpb, beatSec, f.accent),
+    clicks: leadInClicks(bpb, beatSec, f.accent, COUNT_IN_BARS),
     notes,
     bars,
     endSec: leadInSec + LISTEN.barRepeats * segSec,
   };
+}
+
+/**
+ * Where a player's own recording starts under a Listen plan, so the recorded music sounds exactly when the plan's
+ * notes glow. The plan's origin is its lead-in (the two-bar count-in) before the start bar's downbeat; the recording
+ * starts there too (its own count-in bars), at the plan's tempo against the take's ("Slower"). A recording that
+ * starts later than that (an older take with a shorter count-in) begins late by `delaySec` instead, still aligned.
+ */
+export function ownRecordingStart(
+  plan: Pick<ListenPlan, 'bpm' | 'beatSec' | 'beatsPerBar' | 'startBar' | 'leadInSec'>,
+  own: { musicAtSec: number; bpm: number },
+): { offsetSec: number; delaySec: number; rate: number } {
+  const rate = plan.bpm / own.bpm;
+  const ownBeatSec = 60 / own.bpm;
+  // Score beat of the plan's reference downbeat: bar 1 for a start at the beginning (the pickup sounds inside the
+  // lead-in), else the start bar.
+  const refBeat = (Math.max(1, plan.startBar) - 1) * plan.beatsPerBar;
+  const leadBeats = plan.leadInSec / plan.beatSec;
+  const offset = own.musicAtSec + (refBeat - leadBeats) * ownBeatSec;
+  return { offsetSec: Math.max(0, offset), delaySec: Math.max(0, -offset) / rate, rate };
 }
 
 /** One bar of clicks at a tempo (Hear the tempo, sound previews). Seconds from the first click. */

@@ -42,12 +42,19 @@ export interface TakePlan {
   firstNoteSec: number;
 }
 
-/** Count-in bars (02 §2.3): the level's, or `countIn.slowBars` below `countIn.slowBelowBpm`. */
-export function countInBarsFor(cfg: Configs, level: number, bpm: number): number {
-  const def = cfg.levelByNumber[level];
-  const base = def?.countInBars ?? 1;
-  const slow = cfg.levels.countIn;
-  return bpm < slow.slowBelowBpm ? Math.max(base, slow.slowBars) : base;
+/**
+ * The count-in of every try and every listen-through: exactly two full bars of clicks in the piece's metre and tempo
+ * (owner's rule; supersedes PLAN R70's one bar). No setting, level or tempo makes it shorter or longer.
+ */
+export const COUNT_IN_BARS = 2;
+
+/**
+ * Count-in bars of a try: always `COUNT_IN_BARS`. The level's `countInBars` and `countIn.slowBars` of `levels.json`
+ * hold the same number (config/configs.test.ts pins it) and are not read here, so no level, tempo or edited ladder
+ * can give a different count-in.
+ */
+export function countInBarsFor(_cfg: Configs, _level: number, _bpm: number): number {
+  return COUNT_IN_BARS;
 }
 
 export function planTake(prepared: PreparedExcerpt, cfg: Configs): TakePlan {

@@ -198,7 +198,7 @@ describe('harder scales, difficulty 2 (R91)', () => {
     for (const e of expected.slice(0, -1)) expect(e.durBeats).toBe(1);
     expect(expected.at(-1)!.durBeats).toBeGreaterThanOrEqual(2);
     const plan = planTake(p, cfg);
-    expect(plan.countInBeats).toBe(4);
+    expect(plan.countInBeats).toBe(8); // two bars of 4/4
     expect(plan.tolerances).toHaveLength(plan.expected.length);
     expect(p.source).toMatchObject({ composer: '', corpus: 'generated' });
   });
@@ -282,12 +282,12 @@ describe('every baritone scale', () => {
     expect(isScaleExcerptId(p.excerptId)).toBe(true);
   });
 
-  it('every scale goes through the take plan: count-in of one bar at difficulty 1 (PLAN R70), tolerances for every note', () => {
+  it('every scale goes through the take plan: count-in of two bars, as every try, tolerances for every note', () => {
     for (const id of Object.keys(BARITONE)) {
       const p = prepareScale(scales, cfg, 'voice-baritone', id);
       const plan = planTake(p, cfg);
       expect(plan.inst.id).toBe('voice-baritone');
-      expect(plan.countInBeats).toBe(4);
+      expect(plan.countInBeats).toBe(8);
       expect(plan.tolerances).toHaveLength(plan.expected.length);
       expect(plan.bpm).toBe(p.selection.settings.bpm);
     }

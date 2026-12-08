@@ -90,8 +90,18 @@ export interface TryTrace {
     score: { score: number; grade: string; ranked: boolean; rankedReasons: string[]; patterns: string[] } | null;
   };
   gates: { gateFailures: string[]; droppedBlocks: number; maxQueueMs: number };
-  /** How often the count-in was run again before this try's music (the player heard each one); absent on older traces. */
+  /**
+   * How often the count-in was run again before this try's music (the player heard each one); absent on older traces.
+   * `firstClickMissing` is always 0 now: only the player's ranked Stop before the first note runs it again.
+   */
   countInRestarts?: { firstClickMissing: number; stopBeforeFirstNote: number };
+  /**
+   * The count-in recheck on speakers (absent otherwise and on older traces): `clicks` count-in clicks were scheduled
+   * and `found` of them detected. `latency` is what timed the try: the recheck's `fresh` value or the `stored`
+   * calibration. `fallback` is true when too few clicks were found to measure, so the stored calibration was kept;
+   * the count-in is never replayed for that.
+   */
+  countInRecheck?: { clicks: number; found: number; firstClickFound: boolean; latency: 'fresh' | 'stored'; fallback: boolean };
   /** Only with `includeAudio`: the analysed low band, 16-bit PCM little-endian in base64. */
   audio?: { rate: number; startT: number; encoding: 'pcm16le-base64'; samples: number; data: string };
 }
@@ -127,6 +137,7 @@ export interface TraceInput {
   /** The level of `levels.json` whose rules the try used (`rules/rulesLevelOf`); absent: the record's own number. */
   rulesLevel?: number;
   countInRestarts?: { firstClickMissing: number; stopBeforeFirstNote: number };
+  countInRecheck?: TryTrace['countInRecheck'];
 }
 
 /** Builds a try's trace (no audio unless the worker kept it). */
@@ -180,6 +191,7 @@ export function buildTryTrace(x: TraceInput): TryTrace {
     gates: { gateFailures: [...rec.audioEnv.gateFailures], droppedBlocks: rec.audioEnv.droppedBlocks, maxQueueMs: rec.audioEnv.maxQueueMs },
   };
   if (x.countInRestarts) trace.countInRestarts = { ...x.countInRestarts };
+  if (x.countInRecheck) trace.countInRecheck = { ...x.countInRecheck };
   const a = x.worker?.audio;
   if (a) trace.audio = { rate: a.rate, startT: r(a.startT, 6), encoding: 'pcm16le-base64', samples: a.samples.length, data: encodePcm16(a.samples) };
   return trace;

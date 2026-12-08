@@ -11,7 +11,8 @@
  * - the take: voice reference before every voice count-in (R7), the metronome schedule, the DSP worker (config,
  *   blocks in relay mode, end), the count-in recheck on speakers (01 §7.7, R31), the end of take one beat after the
  *   last note's written end (R14);
- * - Stop rules (02 §5.3): a ranked Stop before the first note re-runs the count-in once, a second one voids;
+ * - Stop rules (02 §5.3): a ranked Stop before the first note re-runs the count-in once, a second one voids; the
+ *   count-in never restarts by itself (a recheck that finds too few clicks keeps the stored calibration);
  * - voids: interruption, page hidden, track ended, device change, capture backlog and gaps, no signal (01 §7.9);
  * - grading (`gradeWithPatterns`), tips (`selectTips`, never for voids), progression (`applyAttemptOnDay` on the
  *   local day, `xpInputFor`), skip rules (`postRevealSkipAllowed`, R33), the measurement gate (session/gates), and
@@ -98,6 +99,7 @@ import {
   recentDiagnosticsFileName,
   type DiagnosticsFile,
   type DiagnosticsSettings,
+  type TraceInput,
   type TryTrace,
 } from './diagnostics.ts';
 import { planHeard, scoreZeroOf } from './heard-plan.ts';
@@ -127,6 +129,7 @@ import {
   chordLengthSec,
   keyChordTones,
   listenSourceOf,
+  ownRecordingStart,
   planBars,
   planClickBar,
   planListen,
@@ -296,8 +299,6 @@ interface Current {
   lastTick: number | null;
   /** Ranked Stops before the first note in this excerpt's take (02 §5.3). */
   stopsBeforeFirstNote: number;
-  /** Count-in restarts for a missing first click (01 §7.1: once). */
-  firstClickRestarts: number;
   /** Listened first in a ranked read-through: practice, recorded as `listened-first` (08 decision 7). */
   listenedFirst: boolean;
   /** Why a ranked request is practice (round 3, R79); null when ranked or practice by choice. */
@@ -325,6 +326,8 @@ interface Take {
   follow: FollowConfig | null;
   recheck: CountInRecheck | null;
   recheckResult: RecheckResult | null;
+  /** What the recheck found and which latency timed the try, for the trace (speakers only). */
+  countInRecheck?: TraceInput['countInRecheck'];
   tuning: { used: boolean; offsetCents: number } | null;
   /** Wall time of Start playing, ISO 8601 UTC (the diagnostics file name). */
   startedAt: string;
@@ -585,7 +588,6 @@ export class PracticeSession implements PracticeSessionInstance {
         scanExpired: false,
         lastTick: null,
         stopsBeforeFirstNote: 0,
-        firstClickRestarts: 0,
         listenedFirst: false,
         practiceReason: null,
         scale: null,
@@ -644,7 +646,6 @@ export class PracticeSession implements PracticeSessionInstance {
         scanExpired: false,
         lastTick: null,
         stopsBeforeFirstNote: 0,
-        firstClickRestarts: 0,
         listenedFirst: false,
         practiceReason: null,
         scale: { scaleId, bpm: plan.bpm, ...(keep ? { kept: true as const } : {}) },
@@ -765,7 +766,6 @@ export class PracticeSession implements PracticeSessionInstance {
     c.skipLimitHit = false;
     c.placement = false;
     c.stopsBeforeFirstNote = 0;
-    c.firstClickRestarts = 0;
     // Try again is practice by choice, so its reason is `practice-mode` again.
     c.listenedFirst = false;
     c.practiceReason = null;
@@ -1487,11 +1487,8 @@ export class PracticeSession implements PracticeSessionInstance {
       ...extra,
       schedule: async (at) => {
         if (own && this.audio.playRecording) {
-          // The plan starts one bar before its first bar; so does the recording (the last bar of the count-in), at the
-          // plan's tempo against the take's ("Slower"). A recording that starts later than that begins late instead.
-          const rate = plan.bpm / own.bpm;
-          const offset = own.musicAtSec + (plan.startBar - 2) * plan.beatsPerBar * (60 / own.bpm);
-          await this.audio.playRecording(own, { at: (at + Math.max(0, -offset) / rate) as ClockSeconds, offsetSec: Math.max(0, offset), rate });
+          const o = ownRecordingStart(plan, own);
+          await this.audio.playRecording(own, { at: (at + o.delaySec) as ClockSeconds, offsetSec: o.offsetSec, rate: o.rate });
           return;
         }
         await Promise.all([
@@ -1731,14 +1728,13 @@ export class PracticeSession implements PracticeSessionInstance {
     }
   }
 
+  /**
+   * The count-in recheck's result is only kept for the end of the take (`decideRecheck`). It never changes what the
+   * player hears: a missed first click, or too few clicks found, does not replay the count-in; the take goes on with
+   * the stored calibration and the trace says so (`countInRecheck`).
+   */
   private onRecheck(take: Take, r: RecheckResult): void {
     take.recheckResult = r;
-    const c = this.current;
-    // 01 §7.1, §7.7: the first count-in click never arrived: restart the count-in once.
-    if (!r.firstClickFound && c && c.firstClickRestarts === 0 && !take.firstNoteHeard && !take.ending) {
-      c.firstClickRestarts++;
-      this.restartTakeCountIn('first-click-missing');
-    }
   }
 
   /**
@@ -1754,7 +1750,7 @@ export class PracticeSession implements PracticeSessionInstance {
     if (this._state === 'count-in' && this.take && !this.take.performing) this.restartTakeCountIn(reason);
   }
 
-  private restartTakeCountIn(reason: 'first-click-missing' | 'stop-before-first-note' | 'rotation'): void {
+  private restartTakeCountIn(reason: 'stop-before-first-note' | 'rotation'): void {
     const c = this.current;
     const t = this.take;
     if (!c || !t) return;
@@ -1944,6 +1940,8 @@ export class PracticeSession implements PracticeSessionInstance {
       const result: RecheckResult = t.recheckResult ?? t.recheck?.finish() ?? { firstClickFound: false, clicksFound: 0, rtlMs: null, madMs: null, accepted: false };
       const d = decideRecheck(result, t.used.roundTripMs, cfg.budget.calibration);
       recheck = d.recheck;
+      // Too few count-in clicks found (or none): the stored calibration times the take; the count-in is never replayed.
+      t.countInRecheck = { clicks: t.countIn.length, found: result.clicksFound, firstClickFound: result.firstClickFound, latency: d.recheck.usedFresh ? 'fresh' : 'stored', fallback: d.recheck.status === 'unmeasured' };
       markStale = d.markStale && !!t.stored && t.stored.method !== 'reported';
       if (d.recheck.usedFresh && t.follow && !isVoid) {
         // The live overlay used the stored value; the final alignment uses the fresh one (R31).
@@ -2146,7 +2144,9 @@ export class PracticeSession implements PracticeSessionInstance {
         worker: done?.trace ?? null,
         events: t.traceEvents,
         ignored: (d) => (follow ? ignoredNote(follow, d) : false),
-        ...(this.current ? { countInRestarts: { firstClickMissing: this.current.firstClickRestarts, stopBeforeFirstNote: this.current.stopsBeforeFirstNote } } : {}),
+        // The count-in is never replayed for a missed first click: `firstClickMissing` stays 0 (kept for older readers).
+        ...(this.current ? { countInRestarts: { firstClickMissing: 0 as const, stopBeforeFirstNote: this.current.stopsBeforeFirstNote } } : {}),
+        ...(t.countInRecheck ? { countInRecheck: t.countInRecheck } : {}),
       });
       // The log folder first, so a full store does not cost the file; a failed write is diagnostics only.
       if (this.opts.traceSink) {

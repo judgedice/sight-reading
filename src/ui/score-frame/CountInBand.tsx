@@ -1,6 +1,6 @@
-// The count-in track (round 2, 01-ux §11; 04-design §5; PLAN R70): a line over one cell per count-in beat, a plain
-// 1 2 3 4, then the entry word ("Sing" or "Play") only on the music's first beat (`go`), never before it. With more
-// than one bar (not shipped since R70) the last bar is brass.
+// The count-in track (round 2, 01-ux §11; 04-design §5): a line over one cell per count-in beat, a plain 1 2 3 4 for
+// each of the two count-in bars, then the entry word ("Sing" or "Play") only on the music's first beat (`go`), never
+// before it. The last bar is brass.
 // The current cell fills and shows its number large; counted cells stay filled. ScoreFrame places it in the cue zone
 // above the first system, so nothing in the music moves. Visual only and never a control: the whole track is
 // aria-hidden, holds no button and nothing focusable; the screen's one live region says the count-in.
@@ -12,7 +12,7 @@ export interface CountInBandProps {
   click: number;
   /** Beats (clicks) in one count-in bar. */
   beatsPerBar: number;
-  /** Count-in bars (1 everywhere since PLAN R70). */
+  /** Count-in bars (2 for every try). */
   bars: number;
   /** The line's lead, from copy(): "Count-in: listen to the beat" or "Come in after 4". */
   title: string;

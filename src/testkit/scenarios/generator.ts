@@ -11,9 +11,15 @@
  * the instrument, the tempo is drawn from the level's range met with the excerpt's and clipped to the 01 section 8.3
  * IOI floors.
  *
- * Time line of a render (seconds of audio): `leadInSec` of silence, the count-in (levels.json countInBars), then
+ * Time line of a render (seconds of audio): `leadInSec` of silence, the count-in (`SCENARIO_COUNT_IN_BARS`), then
  * score time 0 (bar 1 beat 1) at `t0Sec`; clicks every beat to the end of the take (R14: one beat after the last
  * note's written end). Truth onsets are in audio seconds; `scoreOnsetSec = onsetSec - t0Sec`.
+ *
+ * The count-in of a render is the testkit's own, one bar, and not the product's two (`COUNT_IN_BARS` of the session):
+ * every measured take of the gates and of docs/accuracy-report.md was drawn with the music at this place in the
+ * capture, and moving the music moves every draw (the hop phase and the noise under each onset). A second bar of
+ * count-in clicks changes nothing in what is detected: gates.test.ts measures the same take with two bars of clicks
+ * and with one bar after a bar of silence: the same notes, verdicts and live marks, onset times within 0.05 ms.
  */
 import { createRng } from '../../core/rng.ts';
 import type { Rng, TestkitTimbre } from '../../core/types.ts';
@@ -167,12 +173,15 @@ export function planScenario(seed: number, index: number, opts: { perturb?: Pert
   return { id: `${index}:${base.excerptId}:${instrumentId}@${bpm}`, index, seed: s, base, perturbation, ...cond, timeline: timelineFor(base) };
 }
 
-export function timelineFor(base: ScenarioBase): ScenarioTimeline {
+/** Count-in bars of a synthetic render (see the note at the top of this file). */
+export const SCENARIO_COUNT_IN_BARS = 1;
+
+/** The time line of a render. `o` is for tests that compare count-in lengths; the gates use the defaults. */
+export function timelineFor(base: ScenarioBase, o: { countInBars?: number; leadInSec?: number } = {}): ScenarioTimeline {
   const cfg = scenarioConfigs();
   const beatSec = 60 / base.bpm;
-  const bars = cfg.levelByNumber[base.level]?.countInBars ?? 1;
-  const countInBeats = bars * base.beatsPerBar;
-  const leadInSec = 0.5;
+  const countInBeats = (o.countInBars ?? SCENARIO_COUNT_IN_BARS) * base.beatsPerBar;
+  const leadInSec = o.leadInSec ?? 0.5;
   const t0Sec = leadInSec + countInBeats * beatSec;
   const endScoreSec = endOfTakeSec(base.expected, base.bpm, cfg);
   return { leadInSec, countInBeats, beatSec, t0Sec, endScoreSec, durationSec: t0Sec + endScoreSec + 0.6 };

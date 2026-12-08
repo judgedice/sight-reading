@@ -426,7 +426,7 @@ describe('play-along (01 §7.8, 05 Q2)', () => {
 });
 
 describe('per-take count-in recheck (01 §7.7, R31)', () => {
-  async function countInTake(opts: FakeBackendOptions & { sampleRate: number }, timbre: ClickTimbre, template: number[] | null) {
+  async function countInTake(opts: FakeBackendOptions & { sampleRate: number }, timbre: ClickTimbre, template: number[] | null, countInBeats = 4) {
     const fb = new FakeAudioBackend({ ...opts, source: new Float32Array(opts.sampleRate * 10), sourceStartClock: START });
     let rc: CountInRecheck | null = null;
     const pending: WorkerMessage[] = [];
@@ -436,11 +436,11 @@ describe('per-take count-in recheck (01 §7.7, R31)', () => {
       if (!rc) return void pending.push(m);
       if (rc.push(m.block)) posted++;
     });
-    const { clicks } = await fb.scheduleTake({ leadSec: 0.5, bpm: 96, beatsPerBar: 4, countInBeats: 4, totalBeats: 8, mode: 'audible', timbre, accentDb: 5 });
+    const { clicks } = await fb.scheduleTake({ leadSec: 0.5, bpm: 96, beatsPerBar: 4, countInBeats, totalBeats: 8, mode: 'audible', timbre, accentDb: 5 });
     const countIn = clicks.filter((c) => c.countIn).map((c) => ({ t: c.t as number, accent: c.accent }));
     rc = new CountInRecheck(fb.sampleRate, countIn, { timbre, template, budget, silence: { t0: START, t1: countIn[0]!.t } });
     for (const m of pending) if (m.type === 'block' && rc.push(m.block)) posted++;
-    await fb.run({ untilClock: START + 6 });
+    await fb.run({ untilClock: START + 6 + (countInBeats - 4) * 0.625 });
     return { result: rc.result ?? rc.finish(), posted };
   }
 
@@ -489,15 +489,15 @@ describe('per-take count-in recheck (01 §7.7, R31)', () => {
     expect(Math.abs((result.rtlMs as number) - 58)).toBeLessThanOrEqual(1);
   });
 
-  it('reports a missing first click (count-in restart) and an unmeasured recheck', async () => {
+  it('reports a missing first click and an unmeasured recheck', async () => {
     // Drop the capture blocks around the first click's arrival (0.5 s lead + 45 ms).
     const first = Math.floor((0.545 * 48000) / 256);
     const dropSeqs = Array.from({ length: 9 }, (_, i) => first - 4 + i);
     const { result } = await countInTake({ sampleRate: 48000, loopback: { rtlSec: 0.045, gainDb: -14 }, dropSeqs }, 'tick', null);
     expect(result.firstClickFound).toBe(false);
     expect(result.clicksFound).toBe(3);
-    // PLAN R70: a count-in is one bar everywhere, so three clicks are enough to measure (recheck.minClicks 3): a 3/4
-    // count-in still rechecks. The first click is still reported missing (the session restarts the count-in once).
+    // Three clicks are enough to measure (recheck.minClicks 3). The first click is still reported missing, for the
+    // trace only: the session never replays the count-in for it.
     expect(result.accepted).toBe(true);
     expect(Math.abs((result.rtlMs as number) - 45)).toBeLessThanOrEqual(1);
     // Two clicks lost: too few to measure.
@@ -514,6 +514,59 @@ describe('per-take count-in recheck (01 §7.7, R31)', () => {
     const silent = await countInTake({ sampleRate: 48000 }, 'tick', null);
     expect(silent.result.clicksFound).toBe(0);
     expect(silent.result.rtlMs).toBeNull();
+  });
+
+  // Blocks around the arrival of count-in click k (0-based) at 96 bpm, 0.5 s lead, 45 ms round trip.
+  const dropClick = (k: number): number[] => {
+    const at = Math.floor(((0.5 + k * 0.625 + 0.045) * 48000) / 256);
+    return Array.from({ length: 9 }, (_, i) => at - 4 + i);
+  };
+
+  it('two bars: all 8 count-in clicks measure the RTL within ±1 ms and post once', async () => {
+    const { result, posted } = await countInTake({ sampleRate: 48000, loopback: { rtlSec: 0.045, gainDb: -14 } }, 'tick', null, 8);
+    expect(posted).toBe(1);
+    expect(result.accepted).toBe(true);
+    expect(result.firstClickFound).toBe(true);
+    expect(result.clicksFound).toBe(8);
+    expect(Math.abs((result.rtlMs as number) - 45)).toBeLessThanOrEqual(1);
+  });
+
+  it('two bars, first click missed: the other 7 measure as well as all 8 do (no restart is needed)', async () => {
+    const all = await countInTake({ sampleRate: 48000, loopback: { rtlSec: 0.045, gainDb: -14 } }, 'tick', null, 8);
+    const { result, posted } = await countInTake({ sampleRate: 48000, loopback: { rtlSec: 0.045, gainDb: -14 }, dropSeqs: dropClick(0) }, 'tick', null, 8);
+    expect(posted).toBe(1);
+    expect(result.firstClickFound).toBe(false);
+    expect(result.clicksFound).toBe(7);
+    expect(result.accepted).toBe(true);
+    expect(Math.abs((result.rtlMs as number) - 45)).toBeLessThanOrEqual(1);
+    expect(Math.abs((result.rtlMs as number) - (all.result.rtlMs as number))).toBeLessThanOrEqual(0.25);
+    const d = decideRecheck(result, 45, budget);
+    expect(d.recheck).toMatchObject({ status: 'measured', clicks: 7, usedFresh: false });
+  });
+
+  it('two bars, the whole first bar missed: the second bar alone measures', async () => {
+    const dropSeqs = [0, 1, 2, 3].flatMap(dropClick);
+    const { result } = await countInTake({ sampleRate: 48000, loopback: { rtlSec: 0.045, gainDb: -14 }, dropSeqs }, 'tick', null, 8);
+    expect(result.firstClickFound).toBe(false);
+    expect(result.clicksFound).toBe(4);
+    expect(result.accepted).toBe(true);
+    expect(Math.abs((result.rtlMs as number) - 45)).toBeLessThanOrEqual(1);
+  });
+
+  it('two bars, clicks found here and there across both bars measure; fewer than 3 fall back to the stored latency', async () => {
+    // Clicks 2, 5 and 7 (0-based) are heard: one in the first bar, two in the second.
+    const three = await countInTake({ sampleRate: 48000, loopback: { rtlSec: 0.045, gainDb: -14 }, dropSeqs: [0, 1, 3, 4, 6].flatMap(dropClick) }, 'tick', null, 8);
+    expect(three.result.clicksFound).toBe(3);
+    expect(three.result.accepted).toBe(true);
+    expect(Math.abs((three.result.rtlMs as number) - 45)).toBeLessThanOrEqual(1);
+    // Only clicks 5 and 7: too few. The stored latency is used and nothing is measured.
+    const two = await countInTake({ sampleRate: 48000, loopback: { rtlSec: 0.045, gainDb: -14 }, dropSeqs: [0, 1, 2, 3, 4, 6].flatMap(dropClick) }, 'tick', null, 8);
+    expect(two.result.clicksFound).toBe(2);
+    expect(two.result.accepted).toBe(false);
+    const d = decideRecheck(two.result, 40, budget);
+    expect(d.recheck).toMatchObject({ status: 'unmeasured', clicks: 2, usedFresh: false, measuredMs: null });
+    expect(d.latencyMs).toBe(40);
+    expect(d.markStale).toBe(false);
   });
 
   it('marks the stored calibration stale only when told to', async () => {

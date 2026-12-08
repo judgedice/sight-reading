@@ -55,7 +55,7 @@
         8
       ],
       "scanSec": 30,
-      "countInBars": 1,
+      "countInBars": 2,
       "description": "Steps and small leaps in quarters and halves"
     },
     {
@@ -121,7 +121,7 @@
         8
       ],
       "scanSec": 30,
-      "countInBars": 1,
+      "countInBars": 2,
       "description": "Short pieces with eighths, minor keys and one-beat pickups"
     },
     {
@@ -196,7 +196,7 @@
         10
       ],
       "scanSec": 30,
-      "countInBars": 1,
+      "countInBars": 2,
       "description": "Dotted quarters, ties over the bar, 2 accidentals"
     },
     {
@@ -282,7 +282,7 @@
         10
       ],
       "scanSec": 30,
-      "countInBars": 1,
+      "countInBars": 2,
       "description": "6/8 and 2/2, sixteenths, 3 sharps or flats"
     },
     {
@@ -382,7 +382,7 @@
         10
       ],
       "scanSec": 45,
-      "countInBars": 1,
+      "countInBars": 2,
       "description": "Syncopation, mixed sixteenths, 4 accidentals"
     },
     {
@@ -495,7 +495,7 @@
         12
       ],
       "scanSec": 45,
-      "countInBars": 1,
+      "countInBars": 2,
       "description": "Dotted eighths, triplets, 9/8 and 12/8"
     },
     {
@@ -613,7 +613,7 @@
         12
       ],
       "scanSec": 45,
-      "countInBars": 1,
+      "countInBars": 2,
       "description": "Odd meters, quarter triplets, tenor clef"
     },
     {
@@ -736,7 +736,7 @@
         12
       ],
       "scanSec": 60,
-      "countInBars": 1,
+      "countInBars": 2,
       "description": "32nds, sextuplets, double dots, 7 accidentals"
     },
     {
@@ -865,7 +865,7 @@
         12
       ],
       "scanSec": 60,
-      "countInBars": 1,
+      "countInBars": 2,
       "description": "Quintuplets, hemiola, wide leaps, fast tempos"
     },
     {
@@ -1000,14 +1000,14 @@
         12
       ],
       "scanSec": 60,
-      "countInBars": 1,
+      "countInBars": 2,
       "description": "Anything in range, free chromatic writing"
     }
   ],
   "countIn": {
     "_source": "02 §2.3 (count-in note)",
     "slowBelowBpm": 66,
-    "slowBars": 1
+    "slowBars": 2
   },
   "compound": {
     "_source": "02 §2.4",

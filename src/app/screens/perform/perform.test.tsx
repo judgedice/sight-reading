@@ -97,25 +97,27 @@ describe('Performance screen', () => {
     expect(document.querySelector('.perform-marks-start')).toBeNull();
     expect(document.querySelector('.perform-mic')).toBeTruthy();
     expect($('.sf-host').getAttribute('data-purpose')).toBe('take');
-    expect($('[role="status"].ui-visually-hidden').textContent).toBe(copy('a11y.countIn.announce.bars', { total: 1, beats: 4 }));
+    expect($('[role="status"].ui-visually-hidden').textContent).toBe(copy('a11y.countIn.announce.bars', { total: 2, beats: 4 }));
   });
 
-  it('count-in track (PLAN R70): one bar, a plain 1 2 3 4, nothing says "Play" or marks the first note before bar 1', async () => {
+  it('count-in track: two bars, a plain 1 2 3 4 twice, nothing says "Play" or marks the first note before bar 1', async () => {
     const h = harness();
     await render(h);
     expect($('.sf-host').hasAttribute('data-band')).toBe(true);
-    expect(document.querySelectorAll('.sf-count-cell')).toHaveLength(4);
-    expect([...document.querySelectorAll('.sf-count-group')].map((g) => g.getAttribute('data-tone'))).toEqual(['listen']);
+    // Before the first click the track already shows both bars (from the session's rule, not from an event).
+    expect(document.querySelectorAll('.sf-count-cell')).toHaveLength(8);
+    expect([...document.querySelectorAll('.sf-count-group')].map((g) => g.getAttribute('data-tone'))).toEqual(['listen', 'last']);
     // No second set of beat dots in the strip during the count-in.
     expect(document.querySelector('.perform-toolbar .dom-beat-dot')).toBeNull();
-    for (let k = 1; k <= 4; k++) {
-      act(() => h.session.events.emit({ type: 'count-in', beat: k, of: 4, t: 0 as never }));
+    for (let k = 1; k <= 8; k++) {
+      act(() => h.session.events.emit({ type: 'count-in', beat: k, of: 8, t: 0 as never }));
       const cur = [...document.querySelectorAll('.sf-count-cell')].findIndex((c) => c.getAttribute('data-state') === 'current');
       expect(cur).toBe(k - 1);
       expect(document.querySelectorAll('.sf-count-cell[data-state="past"]')).toHaveLength(k - 1);
-      expect($('.sf-count-cell[data-state="current"]').textContent).toBe(String(k));
-      expect($('.sf-count-title').textContent).toBe(copy('countIn.listen'));
-      expect($('.sf-count-detail').textContent).not.toContain('Count-in bar');
+      expect($('.sf-count-cell[data-state="current"]').textContent).toBe(String(((k - 1) % 4) + 1));
+      // The first bar listens; the second says when to come in.
+      expect($('.sf-count-title').textContent).toBe(k <= 4 ? copy('countIn.listen') : copy('countIn.last', { beats: 4 }));
+      expect($('.sf-count-detail').textContent).toContain(copy('countIn.barOf', { n: k <= 4 ? 1 : 2, total: 2 }));
       // No entry word in the track, and nothing on the first note.
       expect(document.querySelector('.sf-count-entry')).toBeNull();
       expect(document.querySelector('.sf-hl-name, .sf-hl-disc, .sf-hl-pulse, [data-brass]')).toBeNull();
@@ -149,7 +151,7 @@ describe('Performance screen', () => {
     expect($('.sf-count')).toBeTruthy();
   });
 
-  it('a 1-bar count-in says "Count-in" and the tempo, not "Come in after 4" or "bar 1 of 1" (PLAN R70)', async () => {
+  it('a session sending a 1-bar count-in (none does: every try counts in two bars) says "Count-in" and the tempo, not "bar 1 of 1"', async () => {
     const h = harness();
     await render(h);
     act(() => h.session.events.emit({ type: 'count-in', beat: 1, of: 4, t: 0 as never }));
@@ -173,7 +175,7 @@ describe('Performance screen', () => {
     const h = harness();
     await render(h);
     act(() => h.session.events.emit({ type: 'count-in', beat: 4, of: 4, t: 0 as never }));
-    act(() => h.session.events.emit({ type: 'count-in-restart', reason: 'first-click-missing' }));
+    act(() => h.session.events.emit({ type: 'count-in-restart', reason: 'stop-before-first-note' }));
     expect($('.perform-centre-text').textContent).toBe(copy('play.status.restartCountIn'));
     act(() => h.session.events.emit({ type: 'count-in', beat: 1, of: 4, t: 0 as never }));
     expect($('.perform-centre-text').textContent).toBe(copy('play.status.restartCountIn'));
@@ -185,7 +187,7 @@ describe('Performance screen', () => {
     const h = harness();
     await render(h);
     act(() => h.session.events.emit({ type: 'count-in', beat: 2, of: 8, t: 0 as never }));
-    act(() => h.session.events.emit({ type: 'count-in-restart', reason: 'first-click-missing' }));
+    act(() => h.session.events.emit({ type: 'count-in-restart', reason: 'stop-before-first-note' }));
     expect(document.querySelector('.sf-count-cell[data-state="current"]')).toBeNull();
     expect(document.querySelector('.sf-count-cell[data-state="past"]')).toBeNull();
   });

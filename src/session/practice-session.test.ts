@@ -747,6 +747,94 @@ describe('speakers: count-in recheck (01 §7.7, R31)', () => {
   }, 30_000);
 });
 
+describe('the count-in never restarts by itself', () => {
+  it('speakers, no count-in click found (the first one included): one count-in, the stored calibration, and the trace says so', async () => {
+    const cal: Calibration = { ...makeCalibration(ROUTE), roundTripMs: 50, spreadMs: 1, clicksDetected: 10 };
+    // No loopback: the microphone hears none of the clicks, so the recheck misses the first click and every other.
+    const h = await harness({ backend: { route: { routeKey: ROUTE, outputMode: 'speakers' } }, calibration: cal });
+    const prepared = await h.session.prepare(settings({ mode: 'practice', outputMode: 'speakers' }));
+    const beats = 2 * prepared.meter.countsPerBar;
+    await h.session.ensureAudio();
+    h.session.revealScan();
+    await h.session.startTake();
+    await driveTo(h, 'performing', 20);
+    await drive(h, 1);
+    // What the player heard: one schedule, never cancelled, one two-bar count-in, no restart.
+    expect(h.be.log.scheduledTakes).toHaveLength(1);
+    expect(h.be.log.scheduledTakes[0]!.params.countInBeats).toBe(beats);
+    expect(h.be.log.cancelledTakes).toBe(0);
+    expect(h.events.some((e) => e.type === 'count-in-restart')).toBe(false);
+    expect(h.session.view.getState().status?.kind).not.toBe('restarting-count-in');
+    const countIns = h.events.filter((e) => e.type === 'count-in') as { beat: number; of: number }[];
+    expect(countIns.map((e) => e.beat)).toEqual(Array.from({ length: beats }, (_, i) => i + 1));
+    expect(countIns.every((e) => e.of === beats)).toBe(true);
+    expect(h.events.filter((e) => e.type === 'state' && e.state === 'count-in')).toHaveLength(1);
+
+    const rec = (await h.session.stop())!;
+    // Too few clicks to measure: the stored calibration times the try.
+    expect(rec.calibration.recheck).toMatchObject({ status: 'unmeasured', clicks: 0, usedFresh: false, measuredMs: null });
+    expect(rec.calibration.latencyCompensationMs).toBe(50);
+    const t = (JSON.parse((await h.session.exportLastTry())!.text) as DiagnosticsFile).tries[0]!;
+    expect(t.countInRecheck).toEqual({ clicks: beats, found: 0, firstClickFound: false, latency: 'stored', fallback: true });
+    expect(t.countInRestarts).toEqual({ firstClickMissing: 0, stopBeforeFirstNote: 0 });
+    expect(t.playback.countIn).toHaveLength(beats);
+  }, 60_000);
+
+  it('speakers, clicks heard: the same single count-in, and the trace records a measured recheck', async () => {
+    const cal: Calibration = { ...makeCalibration(ROUTE), roundTripMs: 50, spreadMs: 1, clicksDetected: 10 };
+    const h = await harness({ backend: { route: { routeKey: ROUTE, outputMode: 'speakers' }, loopback: { rtlSec: 0.05, gainDb: -20 } }, calibration: cal });
+    const prepared = await h.session.prepare(settings({ mode: 'practice', outputMode: 'speakers' }));
+    const beats = 2 * prepared.meter.countsPerBar;
+    await h.session.ensureAudio();
+    h.session.revealScan();
+    await h.session.startTake();
+    await driveTo(h, 'performing', 20);
+    await drive(h, 1);
+    expect(h.be.log.scheduledTakes).toHaveLength(1);
+    expect(h.be.log.cancelledTakes).toBe(0);
+    const rec = (await h.session.stop())!;
+    // Every click of both bars is measured.
+    expect(rec.calibration.recheck).toMatchObject({ status: 'measured', clicks: beats, usedFresh: false });
+    const t = (JSON.parse((await h.session.exportLastTry())!.text) as DiagnosticsFile).tries[0]!;
+    expect(t.countInRecheck).toEqual({ clicks: beats, found: beats, firstClickFound: true, latency: 'stored', fallback: false });
+  }, 60_000);
+});
+
+describe('the try starts when the two-bar count-in ends', () => {
+  it('the music (state, capture clock, the screen\'s take clock) starts two bars after the first click, never earlier', async () => {
+    const h = await harness();
+    const prepared = await h.session.prepare(settings({ mode: 'practice' }));
+    const bpb = prepared.meter.countsPerBar;
+    const beat = 60 / prepared.selection.settings.bpm;
+    await h.session.ensureAudio();
+    h.session.revealScan();
+    await h.session.startTake();
+    for (let i = 0; i < 20 && h.be.log.scheduledTakes.length === 0; i++) await flush();
+    const take = h.be.log.scheduledTakes[0]!;
+    const t0 = take.t0 as number;
+    const countIn = take.clicks.filter((k) => k.countIn);
+    expect(countIn).toHaveLength(2 * bpb);
+    // Bar 1 beat 1 is exactly two bars after the first click, and one beat after the last.
+    expect(t0 - (countIn[0]!.t as number)).toBeCloseTo(2 * bpb * beat, 9);
+    expect(t0 - (countIn.at(-1)!.t as number)).toBeCloseTo(beat, 9);
+    // The screen's clock is the same schedule.
+    expect(h.session.takeClock).toEqual({ t0: take.t0, bpm: prepared.selection.settings.bpm, countInBeats: 2 * bpb });
+    // Grading starts there too: the follower's bar 1 beat 1 is t0.
+    const plan = h.session.plan!;
+    await driveTo(h, 'performing', 30);
+    // The music starts at t0 (or at a pickup's first note, inside the last count-in bar); never before that.
+    const musicAt = t0 + Math.min(0, plan.firstNoteSec);
+    const performingAt = h.stateAt.get('performing')!;
+    expect(performingAt).toBeGreaterThanOrEqual(musicAt - 1e-9);
+    expect(performingAt - musicAt).toBeLessThanOrEqual(0.05);
+    // Every count-in click before the music's start had been counted by then, and the session was in the count-in.
+    const counted = h.events.filter((e) => e.type === 'count-in').length;
+    expect(counted).toBe(countIn.filter((k) => (k.t as number) <= performingAt).length);
+    expect(counted).toBeGreaterThanOrEqual(2 * bpb - Math.ceil(-Math.min(0, plan.firstNoteSec) / beat));
+    await h.session.stop();
+  }, 60_000);
+});
+
 describe('speakers in port mode: the worker runs the recheck (R55)', () => {
   it('a ranked speaker take: recheck measured by the worker, no gate failure, ranked', async () => {
     const cal: Calibration = { ...makeCalibration(ROUTE), roundTripMs: 50, spreadMs: 1, clicksDetected: 10, templates: {} };
@@ -813,9 +901,9 @@ describe('Hear it (05 §9, 08 session package)', () => {
     expect(h.session.pending!.mode).toBe('practice');
     expect(h.session.pending!.listenedFirst).toBe(true);
     expect(h.session.view.getState()).toMatchObject({ mode: 'practice', listenedFirst: true });
-    // It plays: one bar of clicks, then the excerpt.
+    // It plays: the two-bar count-in, then the excerpt.
     expect(h.be.log.clickPlays).toHaveLength(1);
-    expect(h.be.log.clickPlays[0]!.times).toHaveLength(prepared.meter.countsPerBar);
+    expect(h.be.log.clickPlays[0]!.times).toHaveLength(2 * prepared.meter.countsPerBar);
     expect(h.be.log.notePlays).toHaveLength(1);
     expect(h.session.sounds.getState().playing).toBe('listen');
     // The countdown never pauses, and at 0 a practice take does not start by itself.

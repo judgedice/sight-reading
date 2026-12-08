@@ -54,6 +54,7 @@ export { HEARD, planHeard, scoreZeroOf, type HeardFacts, type HeardNote, type He
 export { SoundPlayer, idleSoundView, SOUND_FAILED_MS, type SoundCaption, type SoundKind, type SoundNotes, type SoundNoteSpan, type SoundSegment, type SoundView } from './sounds.ts';
 export { createSessionStore, initialSessionView, reduceSessionView, type PracticeReason, type SessionStatus, type SessionView } from './view-store.ts';
 export {
+  COUNT_IN_BARS,
   barOfBeat,
   countInBarsFor,
   creditOf,

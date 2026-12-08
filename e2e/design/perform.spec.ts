@@ -104,7 +104,7 @@ test('before the music: the starting-pitch card, then a count-in track that says
   await expect(card.locator('.perform-pitch-step[data-step="live"]')).toHaveCount(1, { timeout: 5_000 });
   await page.screenshot({ path: `test-results/design-e2e/perform-reference-${info.project.name}.png` });
 
-  // The count-in: one bar (PLAN R70), a plain count; the entry word only on the music's first beat.
+  // The count-in: two bars, a plain count in each; the entry word only on the music's first beat.
   await expect(page.locator('.sf-count-cell[data-state="current"]')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.sf-host')).not.toHaveAttribute('data-dim', '');
   // From the first click the strip says "Count-in" with the mic meter; "Marks start at bar 1" was the card's.
@@ -118,11 +118,12 @@ test('before the music: the starting-pitch card, then a count-in track that says
 
   const samples = (await page.evaluate(() => (window as unknown as { __countIn: unknown[] }).__countIn)) as CountInSample[];
   const bars = [...new Set(samples.map((s) => s.bar))];
-  expect(bars).toEqual([1]);
-  // One plain bar; a piece that starts with a pickup says when to come in ("Come in after 3").
-  expect(new Set(samples.map((s) => s.title)).size).toBe(1);
-  expect(samples[0]!.title).toMatch(/^(Count-in: listen to the beat|Come in after \d+)$/);
-  expect(samples[0]!.detail).not.toContain('Count-in bar');
+  // Two bars: the first listens, the last says when to come in ("Come in after 4"; after 3 for a pickup).
+  expect(bars).toEqual([1, 2]);
+  for (const s of samples) {
+    expect(s.title).toMatch(s.bar === 1 ? /^Count-in: listen to the beat$/ : /^Come in after \d+$/);
+    expect(s.detail).toContain(`Count-in bar ${s.bar} of 2`);
+  }
   // The entry word shows only once the music starts (the go beat: the track then shows every count as counted).
   const max = Math.max(...samples.map((s) => s.click));
   for (const s of samples) if (s.entryOn) expect(s.click, 'entry word before the go beat').toBe(max);
