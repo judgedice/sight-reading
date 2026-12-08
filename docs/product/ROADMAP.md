@@ -1,6 +1,6 @@
 # Sightread roadmap
 
-Written 2026-12-07. `docs/PLAN.md` still holds the rulings; anything here that changes one needs a new ruling before it is built.
+Written 2026-12-07. `docs/PLAN.md` still holds the rulings; anything here that changes one needs a new ruling before it is built. Decisions made since are in `docs/product/DECISIONS.md`. Dated status notes (2026-12-08) follow each section that has moved; the original text is kept.
 
 ## Vision and who it is for
 
@@ -100,6 +100,13 @@ Sizes: S is days, M is two to four weeks, L is more than a month.
 - What: release the iOS and Android shells after the desktop is verified.
 - Builds on: the existing mobile CI builds. Size: L. Depends on: item 2, an Apple Developer account, and a device run.
 
+## Status on 2026-12-08
+
+- **Shipped:** item 3 (Charts for every instrument: **Charts**, **Chord tones**, **Guitar shapes**, `/chords` redirecting), the Tuner, and the Metronome. Item 1's four changes are in: Listen plays your own recording (native), the try switches, beat one's own sound, and the piece paging (now two lines at a time, D-027).
+- **Not built:** item 2 (needs your time at the Mac), items 4 to 10, and Search.
+- **Changed by you:** the tabs are **Learn** and **Charts**; **Progress** is a bubble in the bar with **History** inside it; the count-in is two bars on every try; guitar players open a chart on **Guitar shapes**. See D-019 to D-037.
+- **Superseded in the text below:** "a one-bar count-in" under What exists today; the Home name; "A standalone tuner and metronome screen" under What we will not build (you asked for both as icons, D-021).
+
 ## What we will not build
 
 - **Accounts, sync, leaderboards, or teacher classrooms.** The product promise is that everything stays on your device, and none of this serves a single player practising.
@@ -107,7 +114,7 @@ Sizes: S is days, M is two to four weeks, L is more than a month.
 - **Composed or AI-generated melodies.** R25 holds; drills are generated patterns, labelled as drills.
 - **Audio chord recognition from recordings or songs.** A sax plays one note at a time, and the detector is built for single lines.
 - **Video lessons or courses.** Our strength is marked practice, not teaching content.
-- **A standalone tuner and metronome screen.** Match a note and the try's click cover them inside the loop.
+- **A standalone tuner and metronome screen.** Match a note and the try's click cover them inside the loop. (2026-12-08: reversed by the owner. The Tuner and Metronome are now icons in the top bar, D-021; there is still no screen for either.)
 
 ## Decisions for you
 
@@ -118,6 +125,19 @@ Sizes: S is days, M is two to four weeks, L is more than a month.
 5. Whether a marked try over a backing (item 7) is worth building at all, given it needs headphones.
 6. When you can run the Mac check (item 2), since everything else depends on its numbers.
 7. Whether to allow reharmonize.com in the session's network settings so we can read it before item 5 is designed.
+
+## Item status, 2026-12-08
+
+| Item | Status |
+|---|---|
+| 1. Finish the try loop | Shipped in pieces, 2026-12-04 to 2026-12-08; not yet confirmed on the Mac |
+| 2. First real-hardware check | Not started; waits for the owner |
+| 3. Charts for every instrument | Shipped 2026-12-08 |
+| 4. Play the changes | Being built |
+| 5 to 10 | Not started |
+| Tuner | Shipped 2026-12-08, as an icon in the bar |
+| Metronome | Shipped 2026-12-08, as a floating window |
+| Search | Not started |
 
 ## Evidence quality
 
@@ -131,3 +151,5 @@ Three items the owner added after the roadmap was written. They join the Next ph
 - **Metronome (S):** a free-running click with tempo, time signature, sound, **Accent beat one**, and tap tempo. It solves practising away from a try. It builds on the click engine and sounds of a try. It stops when a count-in starts.
 - **Search (M):** one field, opened with Command-K, that reaches every screen, action, scale, chart, past try, and setting. It solves finding things as the tree deepens. It depends on the navigation tree in `NAVIGATION.md` section 9, which also says where the three sit.
 
+
+Status, 2026-12-08: **Tuner** and **Metronome** shipped. They are icons in the top bar on every screen with chrome, not panels from a menu. The Metronome is a floating window; closing it stops the click (D-022). Beat one is a Bell and the other beats a Tick, a different sound and not a louder one (D-023). The "stops when a count-in starts" line is kept as written but has not been confirmed in the code. **Search** has not been built.

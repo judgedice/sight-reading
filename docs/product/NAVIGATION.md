@@ -1,6 +1,6 @@
 # Sightread navigation
 
-Written 2026-12-07 against `docs/product/ROADMAP.md`. This is a recommendation, not a ruling. Three things here change existing rulings and need new ones before they are built: the rename of **Guitar chords** (R87), the tab list in `docs/spec/04-design.md` section 3.2, and Home's contents (R89, R90).
+Written 2026-12-07 (dated notes of 2026-12-08 added in sections 1, 7 and 9; decisions in `docs/product/DECISIONS.md`) against `docs/product/ROADMAP.md`. This is a recommendation, not a ruling. Three things here change existing rulings and need new ones before they are built: the rename of **Guitar chords** (R87), the tab list in `docs/spec/04-design.md` section 3.2, and Home's contents (R89, R90).
 
 ## 1. Current navigation
 
@@ -24,6 +24,8 @@ Outside the tabs:            /welcome (setup wizard), /calibrate, /credits
 ```
 
 The shell has four chrome levels: `full` (app bar and tabs), `onboarding` (brand only), `loop` (no tabs; **Home** at left), and `none` (the try). Tabs sit in the app bar at 1024 px and wider, or in landscape from 568 px; otherwise they are a bottom bar. Scales have no route: the chooser opens from Home.
+
+Update, 2026-12-08: this is no longer the current shape. The tabs are **Learn** (the old Home, still `/`) and **Charts**; **Progress** is a bubble at the right of the bar, with **History** inside it at `/progress/history`; **Charts** replaced **Guitar chords** at `/charts`; the **Tuner** and **Metronome** are icons in the bar. Section 9 has the current state.
 
 Where it will strain:
 
@@ -144,6 +146,8 @@ This keeps the breakpoints in `design/tokens.json` and the chrome levels in the 
 - **Play the changes** and **Reharmonize** appear on the chart. Back links name the origin. History gains the **Charts** kind. No tab changes.
 - Test: start a drill from a chart, finish, and say where you expect to land; find that try afterwards; keep one substitution and find it again next day.
 
+Status, 2026-12-08: step 1 shipped. Part of step 3 was brought forward at the owner's request: **History** moved inside **Progress**, and **Progress** became a bubble. The tabs are **Learn** and **Charts**, not the four listed in step 3. **Sight reading** and Today's practice are not built.
+
 **Step 3, Next (item 6). The one structural change.**
 - Home becomes Today's practice. The setup form and scales move to the new **Reading**. **History** moves inside **Progress**. Tabs: Home, Reading, Charts, Progress.
 - Test: start a session in one press; change the key of a piece; find yesterday's try.
@@ -171,6 +175,8 @@ This keeps the breakpoints in `design/tokens.json` and the chrome levels in the 
 This tree replaces the sitemap in section 3. Four destinations plus the gear: **Home**, **Sight reading**, **Charts**, **Progress**.
 
 Built so far (2026-12-08, owner's words): the main tabs are **Learn** (the old Home; the route stays `/`) and **Charts**. **Progress** is a round bubble at the right of the bar, before the Tuner, the Metronome and the gear, with the player's way to the next rank drawn as a ring round the rank; its address is `/progress`, with **Overview** and **History** as its two sections (`/progress/history`, `/progress/history/:id`). The old `/history` addresses redirect there. The breadcrumb is not built yet.
+
+Status, 2026-12-08: the **Tuner** and **Metronome** are built as always-visible icons in the bar (floating at the top right where a screen has no bar, and not on the setup wizard). They are not hidden during a try, which differs from the last bullet under Tuner and metronome below. **Search** is not built. The **Home** button, the breadcrumb, the **Sight reading** section, Today's practice, **Versions**, and Hear the harmony are not built.
 
 ```
 Home                               always one press away, from anywhere
@@ -212,10 +218,10 @@ In the bar, on every screen
 
 Tuner and metronome:
 
-- They are utilities, not destinations, so the count stays at four. Each is a button in the bar, beside the gear, and opens as a panel over the current screen. Closing it leaves you where you were.
+- They are utilities, not destinations, so the count stays at four. Each is a button in the bar, beside the gear. The **Tuner** opens as a panel over the current screen; the **Metronome** is a floating window (2026-12-08). Closing it leaves you where you were.
 - **Tuner:** the note you are playing, written for your instrument, with cents flat or sharp and the tuning pitch (A = 440 by default). It builds on the pitch tracking of Match a note.
 - **Metronome:** tempo, time signature, the click sound, and **Accent beat one**, with tap tempo. It uses the same click engine and sounds as a try, and it keeps running while you move between screens, for as long as its window is open. Closing the window stops it (owner, 2026-12-08). Beat one is a bell and the other beats a low dry tick, a different sound and not a louder click.
-- Neither is available during a count-in or a try: the try has its own click, and the bar is hidden. A running metronome stops when a count-in starts.
+- Neither is available during a count-in or a try: the try has its own click, and the bar is hidden. A running metronome stops when a count-in starts. (2026-12-08: the icons are drawn on every screen with chrome, including the try, and are an open decision, D-040 and Open decisions 4 and 6.)
 - Home's Warm up also links to **Tuner**, since tuning comes first.
 
 Search:
