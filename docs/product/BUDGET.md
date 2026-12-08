@@ -23,9 +23,14 @@ Agent runs report their own token use, so those figures are exact. The main sess
 | 2026-12-07 | First estimates (team lead) | 91 | none set |
 | 2026-12-07 | Code estimate: QA | 89 | 100 |
 | 2026-12-07 | Code estimate: front end | 102 | 100 |
-| 2026-12-07 | Code estimate: audio and logic | about 100 (not yet reported) | 100 |
+| 2026-12-07 | Code estimate: audio and logic | 108 | 100 |
+| 2026-12-08 | Navigation step 1 (rename to Charts, recordings row) | 135 | 160 to 340 |
+| 2026-12-08 | Tuner | 153 | 170 to 390 |
+| 2026-12-08 | Item 3, Chord tones view | 186 | 400 to 850 |
 
-Day total for 2026-12-07: about 870 in agents, plus the main session's own use (not visible; several hundred at least). The day is at or over the 1,000,000 budget.
+Day total for 2026-12-07: 885 in agents, plus the main session's own use (not visible; several hundred at least). The day is at or over the 1,000,000 budget.
+
+Day total for 2026-12-08 so far: 474 in agents, plus the main session's own use (not visible). Three pieces of work landed under their estimates.
 
 ## Run-outs
 
