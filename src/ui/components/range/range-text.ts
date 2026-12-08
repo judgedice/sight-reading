@@ -31,10 +31,10 @@ export function splitRangeText(t: RangeTextView, extra: CopyVars = {}): { lead: 
 
 /**
  * The card's short transposition line (06 section 6.11): "Sounds a major 2nd lower", without the concert range the
- * large picture adds after the colon. Taken from the same catalogue string, so the card and the picture agree.
+ * large picture adds after the first sentence. Taken from the same catalogue string, so the card and the picture agree.
  */
 export function shortTranspositionText(t: RangeTextView): string {
   const whole = formatRangeText(t);
-  const colon = whole.indexOf(':');
-  return colon < 0 ? whole : whole.slice(0, colon);
+  const stop = whole.indexOf('.');
+  return stop < 0 ? whole : whole.slice(0, stop);
 }

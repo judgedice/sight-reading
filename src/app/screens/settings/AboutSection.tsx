@@ -11,7 +11,7 @@ export function AboutSection() {
     <Section id="about" title={copy('settings.section.about')}>
       <Group>
         {a.iosBeta ? <p className="set-beta">{copy('app.beta')}</p> : null}
-        <p className="set-privacy">{copy('settings.about.privacy')}</p>
+        <p className="set-privacy">{copy(s.recordings ? 'settings.about.privacy.kept' : 'settings.about.privacy')}</p>
         <Row label={copy('common.credits')} inline>
           <Link to="/credits" className="set-link">
             {copy('common.credits')}

@@ -103,7 +103,7 @@ export function SoundCheckStep({ services, cfg, state, dispatch, instrument, pho
         <h2 id={headingId} className="ob-stage-title" tabIndex={-1}>
           {copy('onboarding.mic.title')}
         </h2>
-        <p className="ob-text">{copy('onboarding.mic.body', { act: actWord(voice).toLowerCase() })}</p>
+        <p className="ob-text">{copy(services.capabilities.platform === 'web' ? 'onboarding.mic.body' : 'onboarding.mic.body.kept', { act: actWord(voice).toLowerCase() })}</p>
         {problem ? (
           <MicProblemBlock problem={problem} browser={services.micBrowser} />
         ) : (

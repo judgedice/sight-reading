@@ -120,7 +120,7 @@ describe('RangePicture, large', () => {
 
   it('gives transposing instruments the concert line', () => {
     picture('clarinet-bb');
-    expect(all('.rp-legend-note').map((p) => p.textContent)).toEqual(['Sounds a major 2nd lower: concert D3 to F6']);
+    expect(all('.rp-legend-note').map((p) => p.textContent)).toEqual(['Sounds a major 2nd lower. Your full range sounds as concert D3 to F6']);
   });
 
   it('draws a clef change for the cello A5 and an octave mark when no higher clef exists', () => {
