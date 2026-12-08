@@ -269,6 +269,76 @@
   padding: 1.125rem;
 }
 
+/* The review heading and the key to its marks: this card is a marked copy, not the score to play from. */
+.res-review-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-block-end: var(--space-3);
+  border-block-end: 0.0625rem solid var(--border);
+}
+
+.res-review-title {
+  margin: 0;
+  font-family: var(--type-h2-family);
+  font-size: var(--type-h2-size);
+  line-height: var(--type-h2-line);
+  font-weight: var(--type-h2-weight);
+}
+
+.res-review-sub {
+  margin: 0;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+}
+
+.res-review-explain {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.res-legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-block-start: var(--space-3);
+  border-block-start: 0.0625rem solid var(--border);
+}
+
+.res-legend-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.res-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.res-legend-item[data-tone='ok'] svg {
+  color: var(--ok);
+}
+
+.res-legend-item[data-tone='slip'] svg {
+  color: var(--error);
+}
+
+.res-legend-ghost {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
 .res-clean-line,
 .res-timing-note {
   margin: 0;
@@ -287,12 +357,6 @@
 
 .res-listen .sd-live-cap {
   margin: 0;
-}
-
-.res-listen .ui-toggle {
-  inline-size: auto;
-  font-size: var(--type-small-size);
-  font-weight: 500;
 }
 
 .res-from-bar {

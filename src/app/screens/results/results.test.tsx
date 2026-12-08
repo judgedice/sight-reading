@@ -22,6 +22,7 @@ import {
   levelCards,
   manyRejudged,
   rankBar,
+  reviewSubtitle,
   tipPreview,
   typicalTiming,
   xpView,
@@ -330,6 +331,23 @@ describe('ResultsPanel', () => {
     expect($('[data-testid="res-tries"]').textContent).toContain(copy('results.tries.atPiece', { n: 2 }));
     click(button(copy('results.tries.atPiece', { n: 2 })));
     expect(onSeeTries).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads as a review: a heading with the piece and tempo, what it is, and a key to the marks', () => {
+    const rec = attemptFrom('case01-perfect-flute-l4');
+    render({ record: rec, review: <div data-testid="fake-score" />, reviewSubtitle: reviewSubtitle(rec) });
+    const head = $('[data-testid="res-review-head"]');
+    expect(head.querySelector('h2')!.textContent).toBe(copy('review.title'));
+    expect($('[data-testid="res-score"]').getAttribute('aria-labelledby')).toBe(head.querySelector('h2')!.id);
+    expect($('[data-testid="res-review-sub"]').textContent).toContain(rec.credit.work);
+    expect(head.textContent).toContain(copy('review.explain'));
+    const legend = [...$('[data-testid="res-legend"]').querySelectorAll('li')].map((li) => li.textContent);
+    expect(legend).toEqual([copy('review.legend.right'), copy('review.legend.early'), copy('review.legend.late'), copy('review.legend.sharp'), copy('review.legend.flat'), copy('review.legend.wrong'), copy('review.legend.missed'), copy('review.legend.extra')]);
+    // The heading sits above the score, the key below it.
+    const card = $('[data-testid="res-score"]');
+    expect(head.compareDocumentPosition($('[data-testid="fake-score"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect($('[data-testid="fake-score"]').compareDocumentPosition($('[data-testid="res-legend"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card.contains($('[data-testid="res-legend"]'))).toBe(true);
   });
 
   it('the sure line and the diagnostics button sit under the counts', () => {
@@ -911,9 +929,27 @@ describe('Listen on results (05 section 9.3, section 16 item 12)', () => {
     expect($('.res-summary').textContent).toContain('bars');
     click($('[data-testid="listen-button"]'));
     expect(f.listen).toHaveBeenLastCalledWith({ slower: false });
-    click($<HTMLInputElement>('[data-testid="listen-controls"] input[role="switch"]'));
-    click($('[data-testid="listen-button"]'));
+    // Slower is a button beside Listen: one press hears the try at 75%.
+    expect($('[data-testid="slower-button"]').textContent).toBe(copy('listen.slower'));
+    click($('[data-testid="slower-button"]'));
     expect(f.listen).toHaveBeenLastCalledWith({ slower: true });
+    click($('[data-testid="listen-button"]'));
+    expect(f.listen).toHaveBeenLastCalledWith({ slower: false });
+  });
+
+  it('while Slower plays it reads Stop and Listen stays ready; Hear bar then keeps the last speed', () => {
+    const f = listenFixture();
+    const tip: Tip = { id: 'T1', patternId: cfg.tips.patterns[0]!.id, text: 'Tip.', evidence: 'Seen in bars 2 and 6.', bars: [2], primary: true };
+    act(() => f.store.setState({ tips: [tip] }));
+    renderScreen(f);
+    click($('[data-testid="slower-button"]'));
+    act(() => f.sounds.setState({ ...idleSoundView(), playing: 'listen', slower: true, caption: { kind: 'bar', bar: 1, of: 8 }, bar: 1 }));
+    expect($('[data-testid="slower-button"]').textContent).toBe(copy('action.stop'));
+    expect($('[data-testid="listen-button"]').textContent).toBe(copy('action.listen'));
+    click($('[data-testid="slower-button"]'));
+    expect(f.stop).toHaveBeenCalled();
+    click(button('Hear bar 2'));
+    expect(f.hearBar).toHaveBeenLastCalledWith(2, undefined, { slower: true });
   });
 
   it('a tapped bar shows "From bar n" and the bar wash; Listen then starts there', () => {

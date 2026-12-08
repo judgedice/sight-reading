@@ -18,6 +18,7 @@ import { scaleRhythm } from '../../../session/index.ts';
 import { beatUnit } from '../setup/model.ts';
 import { keyName } from '../setup/key-names.ts';
 import { servedMeter } from '../history/model.ts';
+import { tryTitle } from '../scales/index.ts';
 import { text, type TextKey } from './text.ts';
 
 // ---- header credit line (5.5.1) -------------------------------------------------------------
@@ -513,4 +514,10 @@ export function recordSummary(record: AttemptRecord, prepared?: { meter: { beats
     ...(bars !== null ? [copy('setup.length.chip', { bars })] : []),
   ];
   return parts.join(' \u00b7 ');
+}
+
+/** The review heading's second line: "Heidenröslein · ♩ = 60" (a scale names itself, as its history row does). */
+export function reviewSubtitle(record: AttemptRecord, prepared?: Parameters<typeof recordSummary>[1]): string {
+  const meter = servedMeter(record, prepared);
+  return `${tryTitle(record)} \u00b7 ${copy('tempo.marking', { unit: beatUnit(meter ?? '4/4'), bpm: record.bpm })}`;
 }
