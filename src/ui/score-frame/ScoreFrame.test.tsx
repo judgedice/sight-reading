@@ -71,7 +71,9 @@ describe('<ScoreFrame>', () => {
 
     // Page turns through the handle.
     ref.current!.setPlayhead(17);
-    expect(lines.at(-1)).toEqual([4, 1, 2, 3]);
+    expect(lines.at(-1)).toEqual([0, 1, 2, 3]);
+    ref.current!.setPlayhead(32);
+    expect(lines.at(-1)).toEqual([4, 5]);
   });
 
   it('a second frame with the same loader does not load again', async () => {

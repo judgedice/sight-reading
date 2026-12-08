@@ -44,11 +44,10 @@ function lay(c: ScoreFrameController, p: PreparedExcerpt, args: typeof PHONE_APP
 }
 
 const lines = (host: HTMLElement) => [...host.querySelectorAll('.sf-line')].map((e) => e.getAttribute('data-line'));
-const wraps = (host: HTMLElement) => [...host.querySelectorAll('.sf-line')].map((e) => e.getAttribute('data-wrap') === 'true');
 const domSlots = (host: HTMLElement) => [...host.querySelectorAll('.sr-slot')].map((e) => Number(e.getAttribute('data-system')));
 
-describe('slots and page turns (04 §4.3 worked cases)', () => {
-  it('390×844 app, 12 bars: 6 systems in 5 slots, one swap entering system 3', () => {
+describe('slots and page turns (consecutive lines, top to bottom)', () => {
+  it('390×844 app, 12 bars: 6 systems in 5 slots, a page of five, then the sixth line alone on top', () => {
     const p = barsExcerpt(doc, 12);
     const { host, c } = frame();
     const info = lay(c, p, PHONE_APP);
@@ -65,18 +64,20 @@ describe('slots and page turns (04 §4.3 worked cases)', () => {
     const renders = c.view.renderCount;
     c.freeze({ width: 390, height: 763 });
     c.setPlayhead(0);
-    c.setPlayhead(16); // enter system 3 (1-based)
+    c.setPlayhead(16.8); // entering system 3: nothing moves
     expect(c.slotSystems()).toEqual([0, 1, 2, 3, 4]);
-    c.setPlayhead(16.8); // + 400 ms at 120 bpm
-    expect(c.slotSystems()).toEqual([5, 1, 2, 3, 4]);
-    expect(domSlots(host)).toEqual([5, 1, 2, 3, 4]);
-    expect(lines(host)).toEqual(['11', '3', '5', '7', '9']);
+    c.setPlayhead(39.99); // the end of system 5
+    expect(c.slotSystems()).toEqual([0, 1, 2, 3, 4]);
+    c.setPlayhead(40); // the line break: the frame turns to the last line, on top
+    expect(c.slotSystems()).toEqual([5]);
+    expect(domSlots(host)).toEqual([5]);
+    expect(lines(host)).toEqual(['11']);
     c.setPlayhead(47);
-    expect(c.slotSystems()).toEqual([5, 1, 2, 3, 4]);
+    expect(c.slotSystems()).toEqual([5]);
     expect(c.view.renderCount).toBe(renders);
   });
 
-  it('390×660 tab, 12 bars: v = 4, two swaps, the wrap bar marks the slot of the next line', () => {
+  it('390×660 tab, 12 bars: v = 4, one turn at the line break after line 4, and the label follows it', () => {
     const p = barsExcerpt(doc, 12);
     const changes: number[][] = [];
     const bars: { first: number; last: number; total: number }[] = [];
@@ -90,29 +91,25 @@ describe('slots and page turns (04 §4.3 worked cases)', () => {
     expect(info.plan.slots).toBe(4);
     c.freeze({ width: 390, height: 626 });
     c.setPlayhead(17);
-    expect(c.slotSystems()).toEqual([4, 1, 2, 3]);
-    expect(wraps(host)).toEqual([false, false, false, false]); // current 3, next 4 directly below
-    c.setPlayhead(24.5); // entered system 4; its swap is not due yet
-    expect(c.slotSystems()).toEqual([4, 1, 2, 3]);
-    expect(wraps(host)).toEqual([true, false, false, false]); // next (5) is in slot 1, not below slot 4
-    c.setPlayhead(24.8);
-    expect(c.slotSystems()).toEqual([4, 5, 2, 3]);
-    c.setPlayhead(33); // system 5, next 6 directly below
-    expect(wraps(host)).toEqual([false, false, false, false]);
+    expect(c.slotSystems()).toEqual([0, 1, 2, 3]);
+    c.setPlayhead(24.5); // entered system 4, the bottom line: nothing moves
+    expect(c.slotSystems()).toEqual([0, 1, 2, 3]);
+    c.setPlayhead(32); // the line break after it
+    expect(c.slotSystems()).toEqual([4, 5]);
+    expect(domSlots(host)).toEqual([4, 5]);
+    expect(host.querySelector('[data-wrap]')).toBeNull();
     expect(changes).toEqual([
       [0, 1, 2, 3],
-      [4, 1, 2, 3],
-      [4, 5, 2, 3],
+      [4, 5],
     ]);
-    // The toolbar's "Bars x–y of z": displayed bar numbers, not line numbers.
+    // The toolbar's "Bars x–y of z": displayed bar numbers of the lines on screen, not line numbers.
     expect(bars).toEqual([
       { first: 1, last: 8, total: 12 },
-      { first: 3, last: 10, total: 12 },
-      { first: 5, last: 12, total: 12 },
+      { first: 9, last: 12, total: 12 },
     ]);
   });
 
-  it('844×340 landscape tab, 12 bars: sm-short, 3 systems in 2 slots, one swap 400 ms into system 2', () => {
+  it('844×340 landscape tab, 12 bars: sm-short, 3 systems in 2 slots, the turn at the break after system 2', () => {
     const p = barsExcerpt(doc, 12);
     const { c } = frame();
     const info = lay(c, p, LANDSCAPE);
@@ -120,10 +117,10 @@ describe('slots and page turns (04 §4.3 worked cases)', () => {
     expect(info.systemCount).toBe(3);
     expect(info.plan.slots).toBe(2);
     c.freeze({ width: 750, height: 275 });
-    c.setPlayhead(16.79);
+    c.setPlayhead(31.99);
     expect(c.slotSystems()).toEqual([0, 1]);
-    c.setPlayhead(16.8);
-    expect(c.slotSystems()).toEqual([2, 1]);
+    c.setPlayhead(32);
+    expect(c.slotSystems()).toEqual([2]);
   });
 
   it('1180×760 iPad, 12 bars: 3 systems in 4 slots, no turns, no numbers, full width', () => {
@@ -146,8 +143,8 @@ describe('slots and page turns (04 §4.3 worked cases)', () => {
     const { c } = frame();
     lay(c, p, PHONE_TAB);
     const renders = c.view.renderCount;
-    c.setPlayhead(30);
-    expect(c.slotSystems()).toEqual([4, 5, 2, 3]);
+    c.setPlayhead(33);
+    expect(c.slotSystems()).toEqual([4, 5]);
     c.setPlayhead(2);
     expect(c.slotSystems()).toEqual([0, 1, 2, 3]);
     c.setPlayhead(null);
@@ -160,11 +157,11 @@ describe('slots and page turns (04 §4.3 worked cases)', () => {
     const { host, c } = frame();
     lay(c, p, PHONE_TAB);
     c.freeze({ width: 390, height: 626 });
-    c.setPlayhead(25);
+    c.setPlayhead(33);
     const own = [...host.children, ...host.querySelectorAll('.sf-stage, .sf-gutter, .sf-gutter *, .sf-fade, .sf-fade *')];
     const textNodes = own.flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE));
     expect(textNodes).toHaveLength(0);
-    expect(lines(host)).toEqual(['9', '11', '5', '7']);
+    expect(lines(host)).toEqual(['9', '11']);
   });
 });
 
@@ -179,7 +176,6 @@ describe('arrangement: natural-order scroll for scan and review on phones', () =
     expect(lines(host)).toEqual([null, '3', '5', '7', '9', '11']);
     c.setPlayhead(30);
     expect(c.slotSystems()).toEqual([0, 1, 2, 3, 4, 5]);
-    expect(wraps(host).some(Boolean)).toBe(false);
     c.setPlayhead(null);
     c.freeze({ width: 390, height: 626 });
     expect(c.arrangement).toBe('slots');
@@ -253,41 +249,64 @@ describe('freeze and scale (04 §4.4, 05 §7 item 3)', () => {
   });
 });
 
-describe('crossfade (04 §4.3 rule 4)', () => {
-  it('fades only the replaced slot over 160 ms, and is instant with reduced motion', () => {
-    const calls: { el: Element; frames: Keyframe[]; opts: KeyframeAnimationOptions }[] = [];
+describe('page turns are instant; only a one-line frame crossfades (04 §4.3 rule 4, owner 2026-12-08)', () => {
+  const ONE_LINE = { viewport: { width: 390, height: 200 }, insets: { top: 0, bottom: 0 }, widthPx: 390, bpm: 120 };
+
+  function withAnimate(run: (calls: { el: Element; opts: KeyframeAnimationOptions }[], finish: () => void) => void): void {
+    const calls: { el: Element; opts: KeyframeAnimationOptions }[] = [];
     const finishers: (() => void)[] = [];
-    const animate = vi.fn(function (this: Element, frames: Keyframe[], opts: KeyframeAnimationOptions) {
-      calls.push({ el: this, frames, opts });
+    const animate = vi.fn(function (this: Element, _frames: Keyframe[], opts: KeyframeAnimationOptions) {
+      calls.push({ el: this, opts });
       const anim = { onfinish: null as null | (() => void), cancel: vi.fn() };
       finishers.push(() => anim.onfinish?.());
       return anim as unknown as Animation;
     });
     (Element.prototype as unknown as { animate: unknown }).animate = animate;
     try {
+      run(calls, () => finishers.forEach((f) => f()));
+    } finally {
+      delete (Element.prototype as unknown as { animate?: unknown }).animate;
+    }
+  }
+
+  it('turns a page with no animation at all, with or without reduced motion', () => {
+    withAnimate((calls) => {
+      for (const reducedMotion of [false, true]) {
+        const { host, c } = frame({ reducedMotion });
+        lay(c, barsExcerpt(doc, 12), PHONE_TAB);
+        c.setPlayhead(31.9);
+        expect(c.slotSystems()).toEqual([0, 1, 2, 3]);
+        c.setPlayhead(32);
+        expect(c.slotSystems()).toEqual([4, 5]);
+        expect(host.querySelector('.sf-fade')!.childNodes).toHaveLength(0);
+      }
+      expect(calls).toHaveLength(0);
+    });
+  });
+
+  it('a frame with room for one line fades that slot over 160 ms, and is instant with reduced motion', () => {
+    withAnimate((calls, finish) => {
       const p = barsExcerpt(doc, 12);
       const { host, c } = frame({ reducedMotion: false });
-      lay(c, p, PHONE_TAB);
-      c.setPlayhead(17);
+      expect(lay(c, p, ONE_LINE).plan.slots).toBe(1);
+      c.setPlayhead(6); // 75% of system 1 at 8 beats
+      expect(c.slotSystems()).toEqual([1]);
       expect(calls).toHaveLength(2);
       expect(calls.every((x) => x.opts.duration === 160)).toBe(true);
       const outgoing = host.querySelector('.sf-fade .sf-fade-out')!;
       expect(outgoing.querySelector('svg.sr-system')!.getAttribute('data-system')).toBe('0');
       expect(calls[0]!.el).toBe(outgoing);
-      expect(calls[1]!.el).toBe(host.querySelector('.sr-slot[data-slot="0"]'));
       expect(outgoing.querySelectorAll('[id]')).toHaveLength(0);
-      finishers.forEach((f) => f());
+      finish();
       expect(host.querySelector('.sf-fade')!.childNodes).toHaveLength(0);
 
       const reduced = frame({ reducedMotion: true });
-      lay(reduced.c, p, PHONE_TAB);
+      lay(reduced.c, p, ONE_LINE);
       calls.length = 0;
-      reduced.c.setPlayhead(17);
+      reduced.c.setPlayhead(6);
       expect(calls).toHaveLength(0);
-      expect(reduced.c.slotSystems()).toEqual([4, 1, 2, 3]);
-    } finally {
-      delete (Element.prototype as unknown as { animate?: unknown }).animate;
-    }
+      expect(reduced.c.slotSystems()).toEqual([1]);
+    });
   });
 });
 

@@ -48,7 +48,7 @@
   display: block;
 }
 
-/* ---- System numbers and the wrap bar (04 section 4.3 rule 5) ---- */
+/* ---- Line numbers (04 section 4.3 rule 5) ---- */
 .sf-gutter {
   grid-column: 1;
   grid-row: 1;
@@ -77,16 +77,6 @@
   font-variant-numeric: tabular-nums;
   text-align: end;
   color: var(--text-muted);
-}
-
-/* The next system is not directly below the current one: a 3 px brass bar on the slot's left edge. */
-.sf-line[data-wrap='true']::after {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  inline-size: 0.1875rem;
-  background: var(--brass);
 }
 
 /* ---- Crossfade layer: the outgoing system fades out over the incoming one ---- */
