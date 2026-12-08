@@ -10,12 +10,14 @@
 /* The take status strip (06 section 6.13): 64 tall, 56 on phones, on the page background. */
 .perform-toolbar {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  /* The middle gives way first (its message is cut with an ellipsis); the two sides keep their words on one line. */
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-4);
   min-block-size: 4rem;
   padding-inline: var(--space-5);
-  padding-block-start: var(--sai-top, 0);
+  /* Never closer to the top edge than the strip's own padding: the labels sit on one line, so the strip does not grow. */
+  padding-block: max(var(--sai-top, 0), var(--space-2)) var(--space-2);
 }
 
 .perform-stop {
@@ -45,13 +47,15 @@
 }
 
 .perform-centre-text {
+  display: -webkit-box;
   overflow: hidden;
   color: var(--text);
   font-size: var(--type-label-size);
   font-weight: var(--type-label-weight);
   line-height: var(--type-label-line);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* A message that does not fit the middle of the strip takes a second line before it is cut off. */
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* Phones: a status message ("Keep going: come in at bar 3") wraps inside the strip's own height instead of being
@@ -128,7 +132,28 @@
   display: flex;
   align-items: center;
   justify-self: end;
-  gap: var(--space-4);
+  gap: var(--space-3);
+  white-space: nowrap;
+}
+
+.perform-right .ui-toggle-label,
+.perform-lines,
+.perform-mic {
+  white-space: nowrap;
+}
+
+/* The phone's menu button for the switches: not shown where the strip has room for them. */
+.perform-more {
+  display: none;
+}
+
+.perform-more-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-inline-size: 11rem;
+  font-size: var(--type-small-size);
 }
 
 /* The beat line switch: a short upright line before the label, in the metronome colour when the line is on,
@@ -149,8 +174,18 @@
 
 @media (max-width: 40rem) {
   /* Phones: the switch alone (its label stays the accessible name), so the strip keeps its room for messages; the
-     switch keeps a 44 px target. */
+     switch keeps a 44 px target. Click, accent and listening move behind one button (a popover), so the score keeps
+     its height. */
   .perform-switches {
+    display: none;
+  }
+
+  .perform-more {
+    display: inline-flex;
+  }
+
+  /* The beat line switch moves into the same menu. */
+  .perform-beatline {
     display: none;
   }
 

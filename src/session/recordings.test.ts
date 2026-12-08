@@ -60,12 +60,51 @@ describe('recordings', () => {
     expect(await store.count()).toBe(0);
   });
 
-  it('keeps clearing when one file will not delete', async () => {
+  it('keeps clearing when one file will not delete, keeps that file in the index and reports it', async () => {
     const { kv, bytes, files } = memory();
     const store = new RecordingStore(kv, { ...bytes, delete: async (id) => (id === 'a0' ? Promise.reject(new Error('x')) : bytes.delete(id)) });
     for (let i = 0; i < 3; i++) await store.put({ attemptId: `a${i}`, musicAtSec: i, bpm: 60 }, 48000, Float32Array.from([0.5]));
-    await store.clear();
-    expect(await store.count()).toBe(0);
+    await expect(store.clear()).rejects.toThrow('1 of 3');
+    expect(await store.count()).toBe(1);
     expect([...files.keys()]).toEqual(['a0']);
+    // The file is still known, so deleting again (once it can) clears it.
+    const healed = new RecordingStore(kv, bytes);
+    await healed.clear();
+    expect(await healed.count()).toBe(0);
+    expect(files.size).toBe(0);
+  });
+
+  it('drops the recording already loaded when cleared, even one whose file would not delete', async () => {
+    const { kv, bytes } = memory();
+    let reads = 0;
+    const store = new RecordingStore(kv, {
+      ...bytes,
+      get: async (id) => (reads++, bytes.get(id)),
+      delete: async () => Promise.reject(new Error('x')),
+    });
+    await store.put({ attemptId: 'a0', musicAtSec: 0, bpm: 60 }, 48000, Float32Array.from([0.5]));
+    expect(await store.get('a0')).not.toBeNull();
+    expect(reads).toBe(0);
+    await expect(store.clear()).rejects.toThrow();
+    expect(await store.get('a0')).not.toBeNull();
+    expect(reads).toBe(1);
+  });
+
+  it('does not keep a recording that was read while it was cleared', async () => {
+    const { kv, bytes } = memory();
+    const store = new RecordingStore(kv, bytes);
+    await store.put({ attemptId: 'a0', musicAtSec: 0, bpm: 60 }, 48000, Float32Array.from([0.5]));
+    const other = new RecordingStore(kv, { ...bytes, get: async (id) => (await Promise.resolve(), bytes.get(id)) });
+    const reading = other.get('a0');
+    await other.clear();
+    expect(await reading).toBeNull();
+    expect(await other.get('a0')).toBeNull();
+  });
+
+  it('keeps an evicted file in the index when it will not delete', async () => {
+    const { kv, bytes } = memory();
+    const store = new RecordingStore(kv, { ...bytes, delete: async (id) => (id === 'a0' ? Promise.reject(new Error('x')) : bytes.delete(id)) });
+    for (let i = 0; i < REC_KEEP + 1; i++) await store.put({ attemptId: `a${i}`, musicAtSec: i, bpm: 60 }, 48000, Float32Array.from([0.5]));
+    expect(await store.count()).toBe(REC_KEEP + 1);
   });
 });

@@ -140,12 +140,16 @@ export function purposePlan(base: LayoutPlan, purpose: FramePurpose, viewportWid
   const maxBars = Math.max(1, ...base.barsPerSystem);
   let spPx = purposeSp(g.spPx, base.row.spMinPx, maxBars, widthPx);
   // A try shows the whole piece when it can (owner's ruling, 2026-12-07): when not every system fits the frame at the
-  // purpose's staff space, the staff steps down as far as the row's minimum so they do, and no page turns. Only a
-  // piece that does not fit even then turns pages.
+  // purpose's staff space, the staff steps down as far as the row's minimum so they do, and no page turns. A piece that
+  // does not fit even then shows at least two lines, the current one and the next, whenever two fit at the row's minimum
+  // (owner's ruling: the beat line skips down from one to the other); a frame with room for only one shows one.
   const n = base.barsPerSystem.length;
-  if (purpose === 'take' && heightPx > 0 && n > 1 && n <= MAX_SLOTS && Math.floor(heightPx / purposeSystemHeightPx(purpose, spPx)) < n) {
-    const fit = Math.floor(((heightPx / n - (purposeSystemHeightPx(purpose, spPx) - SYSTEM_STAFF_SP * spPx)) / SYSTEM_STAFF_SP) * 100) / 100;
-    if (fit >= base.row.spMinPx) spPx = Math.min(spPx, fit);
+  if (purpose === 'take' && heightPx > 0 && n > 1) {
+    const slotsAt = (sp: number): number => Math.floor(heightPx / purposeSystemHeightPx(purpose, sp));
+    // The staff space at which `k` systems exactly fill the frame (what is not staff in a system is fixed: lane and gap).
+    const spFor = (k: number): number => Math.floor(((heightPx / k - (purposeSystemHeightPx(purpose, spPx) - SYSTEM_STAFF_SP * spPx)) / SYSTEM_STAFF_SP) * 100) / 100;
+    if (n <= MAX_SLOTS && slotsAt(spPx) < n && spFor(n) >= base.row.spMinPx) spPx = Math.min(spPx, spFor(n));
+    else if (slotsAt(spPx) < 2 && spFor(2) >= base.row.spMinPx) spPx = Math.min(spPx, spFor(2));
   }
   const sysH = purposeSystemHeightPx(purpose, spPx);
   const slots = heightPx > 0 ? Math.min(MAX_SLOTS, Math.max(1, Math.floor(heightPx / sysH))) : base.slots;

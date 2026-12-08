@@ -1,27 +1,47 @@
 /* The Metronome (window and panel). Tokens only; rem, never px. */
-/* The window: a floating tool window above every screen. No scrim; nothing beneath it is blocked. */
+
+/* The window: a small floating tool window above every screen and below any dialog. No scrim; nothing beneath it is
+   blocked. It rests at the bottom right, clear of the screen's main action (which sits at the top of every screen);
+   once dragged, its place is kept in --mtr-x and --mtr-y. */
 .mtr-window {
+  --mtr-control: max(2.5rem, var(--target-min));
   position: fixed;
-  z-index: calc(var(--z-modal) + 1);
-  inset-block-start: calc(var(--sai-top) + 4.5rem);
+  z-index: calc(var(--z-modal) - 1);
+  inset-block-end: max(var(--space-5), var(--sai-bottom));
   inset-inline-end: max(var(--page-margin), var(--sai-right));
   box-sizing: border-box;
-  inline-size: min(20.5rem, calc(100vw - 2 * var(--space-4)));
-  max-block-size: calc(100dvh - var(--sai-top) - 5.5rem);
+  inline-size: min(24rem, calc(100vw - 2 * var(--space-4)));
+  max-block-size: calc(100dvh - var(--sai-top) - var(--space-6));
   overflow-y: auto;
-  padding: var(--space-3) var(--space-4) var(--space-4);
+  padding: var(--space-2) var(--space-4) var(--space-3);
   background: var(--surface);
   color: var(--text);
   border: 0.0625rem solid var(--border-strong);
   border-radius: var(--radius-xl);
   box-shadow: var(--e3);
 }
+.mtr-window[data-placed='true'] {
+  inset: auto;
+  inset-inline-start: var(--mtr-x);
+  inset-block-start: var(--mtr-y);
+}
+.mtr-window[data-dragging='true'] {
+  user-select: none;
+}
+
+/* The title bar is the handle. A finger drags it too, so the browser must not scroll the page from it. */
 .mtr-window-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  margin-block-end: var(--space-2);
+  min-block-size: var(--mtr-control);
+  margin-block-end: var(--space-1);
+  cursor: grab;
+  touch-action: none;
+}
+.mtr-window[data-dragging='true'] .mtr-window-head {
+  cursor: grabbing;
 }
 .mtr-window-title {
   margin: 0;
@@ -30,6 +50,9 @@
   line-height: var(--type-h2-line);
   font-weight: var(--type-h2-weight);
 }
+.mtr-window .ui-icon-button {
+  cursor: pointer;
+}
 .mtr-window .ui-icon-button:focus-visible {
   outline: 0.125rem solid var(--focus-ring);
   outline-offset: 0.125rem;
@@ -37,12 +60,22 @@
 .mtr-window .mtr {
   min-inline-size: 0;
 }
+/* The beat dots sit in the title bar, beside the close button. */
+.mtr-window .mtr-dots {
+  position: absolute;
+  inset-inline-end: calc(var(--space-4) + var(--mtr-control) + var(--space-2));
+  inset-block-start: calc(var(--space-2) + var(--mtr-control) / 2);
+  transform: translateY(-50%);
+  min-block-size: 0;
+  pointer-events: none;
+}
 
+/* The panel: the click and the tempo on one row, the slider, then beats and accent on another. */
 .mtr {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-inline-size: 17rem;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
 }
 .mtr button,
 .mtr input[type='number'] {
@@ -50,7 +83,8 @@
   color: var(--text);
 }
 .mtr-start {
-  min-block-size: max(2.5rem, var(--target-min));
+  min-inline-size: 4.5rem;
+  min-block-size: var(--mtr-control, max(2.5rem, var(--target-min)));
   border: 0;
   border-radius: var(--radius-full);
   background: var(--ink);
@@ -66,23 +100,100 @@
   outline: 0.125rem solid var(--focus-ring);
   outline-offset: 0.125rem;
 }
+.mtr-tempo-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.mtr-step,
+.mtr-beat,
+.mtr-tap {
+  min-inline-size: var(--mtr-control, max(2.5rem, var(--target-min)));
+  min-block-size: var(--mtr-control, max(2.5rem, var(--target-min)));
+  padding: 0 var(--space-2);
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-full);
+  background: none;
+  cursor: pointer;
+}
+.mtr-tap {
+  font-size: 0.875rem;
+}
+.mtr-step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.mtr-number {
+  inline-size: 3.75rem;
+  min-block-size: var(--mtr-control, max(2.5rem, var(--target-min)));
+  box-sizing: border-box;
+  text-align: center;
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-s);
+  background: none;
+}
+.mtr-slider {
+  grid-column: 1 / -1;
+  inline-size: 100%;
+  min-block-size: 1.5rem;
+  margin: 0;
+  accent-color: var(--text);
+}
+.mtr-options {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+.mtr-beats {
+  display: flex;
+  gap: var(--space-1);
+}
+.mtr-beat {
+  min-inline-size: 2rem;
+  padding: 0;
+}
+.mtr-beat[aria-pressed='true'] {
+  background: var(--surface-2);
+  border-color: var(--ink);
+  font-weight: 600;
+}
+.mtr-accent {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-block-size: var(--mtr-control, var(--target-min));
+  font-size: 0.8125rem;
+  line-height: 1.2;
+}
+.mtr-accent input {
+  flex: none;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin: 0;
+  accent-color: var(--text);
+}
 .mtr-dots {
+  grid-column: 1 / -1;
   display: flex;
   justify-content: center;
-  gap: var(--space-3);
-  min-block-size: 1.75rem;
+  gap: var(--space-2);
+  min-block-size: 1.25rem;
   align-items: center;
 }
 .mtr-dot {
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
   border-radius: var(--radius-full);
   border: 0.125rem solid var(--border-strong, var(--border));
   background: none;
 }
 .mtr-dot[data-one='true'] {
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
   border-color: var(--brass);
 }
 .mtr-dot[data-on='true'] {
@@ -100,68 +211,53 @@
     transform: scale(1);
   }
 }
+/* Shown only when the click could not start; otherwise it is there for screen readers. */
 .mtr-status {
+  grid-column: 1 / -1;
   margin: 0;
   text-align: center;
   font-weight: var(--type-label-weight);
 }
-.mtr-label {
-  font-size: 0.875rem;
-  color: var(--text-muted, var(--text));
+
+/* Where the tab bar is at the bottom of the screen, the window rests above it. */
+@media (min-width: 40.01rem) and (max-width: 63.99em) and (orientation: portrait) {
+  body:has(.app-shell[data-chrome='full']) .mtr-window:not([data-placed='true']) {
+    inset-block-end: calc(var(--tabbar-height) + var(--sai-bottom) + var(--space-3));
+  }
 }
-.mtr-tempo,
-.mtr-beats {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+
+/* A phone: a slim strip docked across the top, under the screen's bar. The bottom of a phone screen belongs to its main
+   action (Start on the read-through) and to the tab bar, so the strip stays clear of both. It is not dragged. The slider
+   steps aside; the minus and plus buttons and Tap tempo set the tempo. */
+@media (max-width: 40rem) {
+  .mtr-window,
+  .mtr-window[data-placed='true'] {
+    --mtr-control: max(2.25rem, var(--target-min));
+    inset: auto;
+    inset-inline: var(--space-2);
+    inset-block-start: calc(var(--sai-top) + 3.75rem);
+    inline-size: auto;
+    padding: var(--space-1) var(--space-3) var(--space-2);
+  }
+  .mtr-window-head {
+    cursor: default;
+    touch-action: auto;
+    margin-block-end: 0;
+    min-block-size: 2rem;
+  }
+  .mtr-window .mtr-dots {
+    inset-block-start: calc(var(--space-1) + 1rem);
+    inset-inline-end: calc(var(--space-3) + var(--mtr-control) + var(--space-2));
+  }
+  .mtr-window-title {
+    font-size: var(--type-label-size);
+    line-height: var(--type-label-line);
+  }
+  .mtr-slider {
+    display: none;
+  }
 }
-.mtr-tempo-row,
-.mtr-beats-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.mtr-step,
-.mtr-beat,
-.mtr-tap {
-  min-inline-size: max(2.5rem, var(--target-min));
-  min-block-size: max(2.5rem, var(--target-min));
-  padding: 0 var(--space-3);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius-full);
-  background: none;
-  cursor: pointer;
-}
-.mtr-step:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.mtr-beat[aria-pressed='true'] {
-  background: var(--surface-2);
-  border-color: var(--ink);
-  font-weight: 600;
-}
-.mtr-number {
-  inline-size: 4.5rem;
-  min-block-size: max(2.5rem, var(--target-min));
-  text-align: center;
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius-s);
-  background: none;
-}
-.mtr-unit {
-  font-size: 0.875rem;
-  color: var(--text-muted, var(--text));
-}
-.mtr-slider {
-  inline-size: 100%;
-}
-.mtr-accent {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-block-size: var(--target-min);
-}
+
 @media (prefers-reduced-motion: reduce) {
   .mtr-dot[data-on='true'] {
     animation: none;

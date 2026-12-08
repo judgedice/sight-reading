@@ -51,7 +51,9 @@ describe('chord tones by quality (concert)', () => {
     ['Cm9', ['C', 'Eb', 'G', 'Bb', 'D']],
     ['C11', ['C', 'E', 'G', 'Bb', 'D', 'F']],
     ['Cm11', ['C', 'Eb', 'G', 'Bb', 'D', 'F']],
-    ['C13', ['C', 'E', 'G', 'Bb', 'D', 'F', 'A']],
+    ['C13', ['C', 'E', 'G', 'Bb', 'D', 'A']],
+    ['Cmaj13', ['C', 'E', 'G', 'B', 'D', 'A']],
+    ['Cm13', ['C', 'Eb', 'G', 'Bb', 'D', 'F', 'A']],
   ])('extended: %s', (text, expected) => {
     expect(names(text)).toEqual(expected);
   });
@@ -81,9 +83,10 @@ describe('guide tones', () => {
     expect(guides('C')).toEqual(['E']);
     expect(guides('C6')).toEqual(['E', 'A']);
   });
-  it('are only the seventh on a suspended chord', () => {
-    expect(guides('C7sus4')).toEqual(['Bb']);
-    expect(guides('Csus')).toEqual([]);
+  it('are the fourth or second, and the seventh, on a suspended chord', () => {
+    expect(guides('C7sus4')).toEqual(['F', 'Bb']);
+    expect(guides('Csus')).toEqual(['F']);
+    expect(guides('Csus2')).toEqual(['D']);
   });
 });
 
@@ -118,9 +121,12 @@ describe('written for an instrument', () => {
     for (const iv of [CONCERT, ALTO, TRUMPET_BB, TENOR_BB, HORN_F]) {
       for (const r of symbols) {
         for (const s of suffixes) {
-          for (const name of names(r + s, iv)) {
-            expect(name, `${r}${s}`).toMatch(/^[A-G][#b]?$/);
-            expect(['E#', 'B#', 'Cb', 'Fb']).not.toContain(name);
+          const tones = names(r + s, iv);
+          for (const name of tones) expect(name, `${r}${s}`).toMatch(/^[A-G][#b]?$/);
+          // E sharp, B sharp, C flat and F flat appear only where the plain neighbour would repeat a letter.
+          if (tones.some((n) => ['E#', 'B#', 'Cb', 'Fb'].includes(n))) {
+            const plain = tones.map((n) => (['E#', 'B#', 'Cb', 'Fb'].includes(n) ? { 'E#': 'F', 'B#': 'C', Cb: 'B', Fb: 'E' }[n]! : n));
+            expect(new Set(plain.map((n) => n[0])).size, `${r}${s}`).toBeLessThan(plain.length);
           }
         }
       }
@@ -131,6 +137,42 @@ describe('written for an instrument', () => {
   });
   it('writes the E sharp root of G sharp minor as F, and spells the rest from F', () => {
     expect(names('G#m7', ALTO)).toEqual(['F', 'Ab', 'C', 'Eb']);
+  });
+});
+
+describe('transposed roots are spelled as a chart would print them', () => {
+  it('writes concert B major seventh on alto saxophone as A flat major seventh', () => {
+    const n = chordNotes(chord('Bmaj7'), ALTO, 'plain');
+    expect(n.symbol).toBe('Abmaj7');
+    expect(n.tones.map((t) => t.name)).toEqual(['Ab', 'C', 'Eb', 'G']);
+  });
+  it('prefers flat dominant roots', () => {
+    expect(names('B7', ALTO)).toEqual(['Ab', 'C', 'Eb', 'Gb']);
+    expect(chordNotes(chord('F#7'), ALTO, 'plain').symbol).toBe('Eb7');
+    expect(chordNotes(chord('F#maj7'), TRUMPET_BB, 'plain').symbol).toBe('Abmaj7');
+  });
+  it('keeps a sharp root where the sharp spelling is clean', () => {
+    expect(chordNotes(chord('Bm7'), ALTO, 'plain').symbol).toBe('G#m7');
+    expect(names('Bm7', ALTO)).toEqual(['G#', 'B', 'D#', 'F#']);
+  });
+  it('spells a slash bass like the chord tone it matches', () => {
+    const n = chordNotes(chord('Bmaj7/D#'), ALTO, 'plain');
+    expect(n.symbol).toBe('Abmaj7/C');
+  });
+  // 7#9 and 7alt are left out: their sharp ninth is a minor third above the root and can need a double sharp, which the app writes as the natural (B7#9 shows D and D sharp).
+  it('uses distinct letters for every root, common quality and instrument where seven letters allow it', () => {
+    const roots = ['C', 'C#', 'Db', 'D', 'D#', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'G#', 'Ab', 'A', 'A#', 'Bb', 'B'];
+    const qualities = ['', 'm', 'maj7', 'm7', '7', 'm7b5', 'dim', 'dim7', 'aug', 'sus', 'sus2', '7sus4', '6', 'm6', '9', 'maj9', 'm9', '11', 'm11', '13', 'm13', 'maj13', '7b9', '7#11', '7b13', '7b5', '7#5', 'add9', '6/9', 'maj7#11', 'mmaj7'];
+    for (const iv of [ALTO, TRUMPET_BB, HORN_F]) {
+      for (const r of roots) {
+        for (const q of qualities) {
+          const n = chordNotes(chord(r + q), iv, 'plain');
+          const letters = n.tones.map((t) => t.name[0]);
+          expect(new Set(letters).size, `${r}${q} written ${n.symbol}: ${n.tones.map((t) => t.name).join(' ')}`).toBe(letters.length);
+          for (const t of n.tones) expect(t.name).toMatch(/^[A-G][#b]?$/);
+        }
+      }
+    }
   });
 });
 

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { KeyValue } from '../../core/platform.ts';
 import { describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { copy } from '../../ui/copy/copy.ts';
@@ -402,11 +403,11 @@ function fakeLocation(initial = ''): LocationSource & { hash: string } {
 }
 
 /** The whole app shell around the Metronome, on placeholder screens, so the button, the window and the screens are the real ones. */
-function setup(over: Partial<MetronomeDeps> = {}, busy = false) {
+function setup(over: Partial<MetronomeDeps> = {}, busy = false, kv?: Pick<KeyValue, 'get' | 'set'>) {
   const r = rig(over);
   if (busy) r.setBusy(true);
   const loc = fakeLocation('');
-  const m = mount(<App location={loc} dev={false} metronome={{ controller: r.c }} />);
+  const m = mount(<App location={loc} dev={false} metronome={{ controller: r.c, ...(kv ? { kv } : {}) }} />);
   const button = (): HTMLButtonElement | null => document.querySelector('button.app-metronome');
   const q = (id: string): HTMLElement | null => document.querySelector(`[data-testid="${id}"]`);
   const click = async (el: Element | null): Promise<void> => {
@@ -493,7 +494,7 @@ describe('Metronome button and panel', () => {
     await t.click(t.button());
     await t.click(t.q('metronome-toggle'));
     const win = t.q('metronome-window')!;
-    for (const path of ['/progress', '/practice/scan', '/practice/play', '/welcome', '/']) {
+    for (const path of ['/progress', '/practice/scan', '/practice/play', '/progress']) {
       await t.go(path);
       expect(t.q('metronome-window')).toBe(win);
       expect(t.button()).not.toBeNull();
@@ -501,6 +502,15 @@ describe('Metronome button and panel', () => {
       expect(t.button()!.getAttribute('data-running')).toBe('true');
     }
     expect(t.r.calls.cancel).toBe(0);
+    // The welcome screen and the set-up steps carry neither icon nor window; both are back, still running, afterwards.
+    await t.go('/welcome');
+    expect(t.q('metronome-window')).toBeNull();
+    expect(t.button()).toBeNull();
+    expect(document.querySelector('button.app-tuner')).toBeNull();
+    await t.go('/');
+    expect(t.button()).not.toBeNull();
+    expect(t.q('metronome-window')).not.toBeNull();
+    expect(t.r.c.getSnapshot().running).toBe(true);
     // A window closed on one screen stays closed on the next, and the click still runs.
     await t.go('/practice/scan');
     await t.click(document.querySelector('.mtr-window [aria-label="Close"]'));
@@ -623,6 +633,57 @@ describe('Metronome button and panel', () => {
     const c = setup({}, true);
     expect(c.button()!.getAttribute('aria-disabled')).toBe('true');
     c.m.unmount();
+  });
+  it('hands focus to the screen when a try closes the window it was in', async () => {
+    const t = setup();
+    await t.click(t.button());
+    expect(document.activeElement).toBe(t.q('metronome-toggle'));
+    await act(async () => t.r.setBusy(true));
+    expect(t.q('metronome-window')).toBeNull();
+    expect(document.activeElement).toBe(document.getElementById('main'));
+    t.m.unmount();
+  });
+  it('is dragged by its title bar, kept inside the viewport, and remembered', async () => {
+    // jsdom has no layout: give the viewport a size.
+    const el = document.documentElement;
+    Object.defineProperty(el, 'clientWidth', { configurable: true, value: 1000 });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: 700 });
+    const saved = new Map<string, unknown>([['metronomeWindow', { x: 40, y: 50 }]]);
+    const kv = { get: async (k: string) => saved.get(k), set: async (k: string, v: unknown) => void saved.set(k, v) } as unknown as Pick<KeyValue, 'get' | 'set'>;
+    const t = setup({}, false, kv);
+    await t.click(t.button());
+    await act(async () => Promise.resolve());
+    const win = t.q('metronome-window')!;
+    // Last time's place, restored.
+    expect(win.getAttribute('data-placed')).toBe('true');
+    expect(win.style.getPropertyValue('--mtr-x')).toBe('40px');
+    const handle = t.q('metronome-handle')!;
+    const fire = async (type: string, x: number, y: number, target: Element = handle): Promise<void> => {
+      await act(async () => {
+        target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 }));
+      });
+    };
+    await fire('pointerdown', 50, 60);
+    await fire('pointermove', 350, 260);
+    expect(win.style.getPropertyValue('--mtr-x')).toBe('300px');
+    expect(win.style.getPropertyValue('--mtr-y')).toBe('200px');
+    // Past the edge of the viewport: held at the edge, with room to spare.
+    await fire('pointermove', 99999, 99999);
+    const x = Number.parseInt(win.style.getPropertyValue('--mtr-x'), 10);
+    expect(x).toBe(992);
+    await fire('pointermove', -500, -500);
+    expect(win.style.getPropertyValue('--mtr-x')).toBe('8px');
+    expect(win.style.getPropertyValue('--mtr-y')).toBe('8px');
+    await fire('pointerup', -500, -500);
+    expect(saved.get('metronomeWindow')).toEqual({ x: 8, y: 8 });
+    // The close button is not a handle.
+    const close = document.querySelector('.mtr-window [aria-label="Close"]')!;
+    await fire('pointerdown', 5, 5, close);
+    await fire('pointermove', 400, 400);
+    expect(win.style.getPropertyValue('--mtr-x')).toBe('8px');
+    t.m.unmount();
+    delete (el as unknown as Record<string, unknown>).clientWidth;
+    delete (el as unknown as Record<string, unknown>).clientHeight;
   });
   it('taps a tempo: two quick taps give the fastest tempo allowed', async () => {
     const t = setup();

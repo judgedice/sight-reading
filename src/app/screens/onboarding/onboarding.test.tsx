@@ -394,7 +394,7 @@ describe('OnboardingScreen', () => {
     await press('Get started');
     pick('flute');
     await press('Next: sound check');
-    expect(text()).toContain("Not now? You can still read and sing along, but tries won't be graded.");
+    expect(text()).toContain("Not now? You can still read and play or sing along, but tries won't be graded.");
     await press('Not now');
     expect(engine.listens).toEqual([]);
     expect($('[data-row="microphone"]').textContent).toContain("Off: tries won't be graded");

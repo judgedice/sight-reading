@@ -87,6 +87,8 @@ const isMeta = (m: unknown): m is RecordingMeta => {
 
 export class RecordingStore {
   private last: StoredRecording | null = null;
+  /** Bumped by `clear`, so a recording read before it is never kept after it. */
+  private epoch = 0;
 
   constructor(
     private readonly kv: KeyValue,
@@ -104,8 +106,9 @@ export class RecordingStore {
     await this.bytes.put(meta.attemptId, wav);
     const idx = (await this.index()).filter((m) => m.attemptId !== meta.attemptId);
     idx.push({ attemptId: meta.attemptId, musicAtSec: meta.musicAtSec, bpm: meta.bpm });
-    while (idx.length > REC_KEEP) await this.bytes.delete((idx.shift() as RecordingMeta).attemptId).catch(() => undefined);
-    await this.kv.set(KV_REC_INDEX, idx as unknown as JsonValue);
+    // A file that will not delete stays in the index, so it is counted, shown and tried again, never orphaned.
+    const stuck = await this.deleteAll(idx.splice(0, Math.max(0, idx.length - REC_KEEP)));
+    await this.kv.set(KV_REC_INDEX, [...stuck, ...idx] as unknown as JsonValue);
     this.last = { ...meta, sampleRate, samples };
     return wav;
   }
@@ -115,20 +118,33 @@ export class RecordingStore {
     return (await this.index()).length;
   }
 
-  /** Deletes every kept recording and its index. A file that will not delete does not stop the rest. */
+  /** Deletes the files of these recordings; returns the ones that would not delete. */
+  private async deleteAll(metas: readonly RecordingMeta[]): Promise<RecordingMeta[]> {
+    const results = await Promise.all(metas.map((m) => this.bytes.delete(m.attemptId).then(() => true, () => false)));
+    return metas.filter((_, i) => !results[i]);
+  }
+
+  /**
+   * Deletes every kept recording, and forgets the one already loaded for Listen. A file that will not delete does not
+   * stop the rest, stays in the index (so the count is true and a later delete tries it again), and makes this reject.
+   */
   async clear(): Promise<void> {
     const idx = await this.index();
     this.last = null;
-    await Promise.all(idx.map((m) => this.bytes.delete(m.attemptId).catch(() => undefined)));
-    await this.kv.delete(KV_REC_INDEX);
+    this.epoch++;
+    const stuck = await this.deleteAll(idx);
+    if (stuck.length === 0) await this.kv.delete(KV_REC_INDEX);
+    else await this.kv.set(KV_REC_INDEX, stuck as unknown as JsonValue);
+    if (stuck.length > 0) throw new Error(`${stuck.length} of ${idx.length} recordings could not be deleted`);
   }
 
   async get(attemptId: string): Promise<StoredRecording | null> {
     if (this.last?.attemptId === attemptId) return this.last;
+    const epoch = this.epoch;
     const meta = (await this.index()).find((m) => m.attemptId === attemptId);
     const file = meta ? await this.bytes.get(attemptId) : undefined;
     const wav = file ? decodeWav(file) : null;
-    if (!meta || !wav) return null;
+    if (!meta || !wav || epoch !== this.epoch) return null;
     this.last = { ...meta, ...wav };
     return this.last;
   }

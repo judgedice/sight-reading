@@ -6,7 +6,11 @@
  * Spelling is then made readable: a name that would need a double accidental, or reads as E sharp, B sharp, C flat or
  * F flat, is written as the plain neighbour instead (B sharp is C, a double flat is a natural).
  *
- * Guide tones are the third and the seventh (the sixth of a sixth chord stands in for the seventh).
+ * Guide tones are the third and the seventh (the sixth of a sixth chord stands in for the seventh). A suspended chord has
+ * no third, so its fourth or second is marked in its place.
+ *
+ * A transposed root is written the way a chart would print it: G sharp, D sharp and A sharp (and the like) give way to
+ * A flat, E flat and B flat when the sharp spelling would need respelled or repeated letters.
  */
 import type { Interval, Step } from '../core/types.ts';
 import { tryTransposePitch } from '../theory/index.ts';
@@ -20,7 +24,7 @@ const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 
 const AWKWARD = new Set(['E#', 'B#', 'Cb', 'Fb']);
 
 /** The degrees that are guide tones. */
-const GUIDE: ReadonlySet<Degree> = new Set<Degree>(['b3', '3', 'b7', '7', 'bb7', '6']);
+const GUIDE: ReadonlySet<Degree> = new Set<Degree>(['b3', '3', 'b7', '7', 'bb7', '6', '4', '2']);
 
 /** The order tones are listed in: root, third, fifth, seventh, then the extensions upwards. */
 const ORDER: readonly Degree[] = ['R', '2', 'b3', '3', '4', 'b5', '5', '#5', '6', 'bb7', 'b7', '7', 'b9', '9', '#9', '11', '#11', 'b13', '13'];
@@ -116,7 +120,8 @@ export function chordDegrees(c: ChordSymbol): readonly Degree[] {
     set.add('b13');
   }
   if (ext >= 9 || adds.includes(9)) set.add('9');
-  if (ext >= 11 || adds.includes(11)) set.add('11');
+  // The natural 11 clashes with the major third, so a 13 chord leaves it out; a minor 13 keeps it, as m11 does.
+  if (ext === 11 || adds.includes(11) || (ext >= 13 && (q === 'minor' || q === 'minor-major'))) set.add('11');
   if (ext >= 13 || adds.includes(13)) set.add('13');
   if (has('b9')) {
     set.add('b9');
@@ -137,12 +142,88 @@ export function chordDegrees(c: ChordSymbol): readonly Degree[] {
   return ORDER.filter((d) => set.has(d));
 }
 
+interface Spelling {
+  root: NoteName;
+  tones: ChordToneNote[];
+  /** Tones that had to be respelled to stay readable. */
+  respelled: number;
+  /** Letters used by more than one tone. */
+  repeats: number;
+  accidentals: number;
+}
+
+function noteOfName(name: string): NoteName {
+  const step = name[0] as Step;
+  const alter = name.length === 1 ? 0 : name[1] === '#' ? 1 : -1;
+  return { step, alter: alter as -1 | 0 | 1, pc: (((STEP_PC[step] + alter) % 12) + 12) % 12 };
+}
+
+function spell(chord: ChordSymbol, root: NoteName): Spelling {
+  let respelled = 0;
+  const tones = chordDegrees(chord).map((degree): ChordToneNote => {
+    if (degree === 'R') return { degree, name: nameOf(root), guide: false };
+    const raw = degreeNoteName(root, degree);
+    const name = readableName(raw);
+    if (name !== raw) respelled++;
+    return { degree, name, guide: GUIDE.has(degree) };
+  });
+  // An E sharp, B sharp, C flat or F flat is better than two tones on one letter.
+  for (const tone of tones) {
+    if (tone.degree === 'R' || repeatsIn(tones) === 0) continue;
+    const raw = degreeNoteName(root, tone.degree);
+    if (raw === tone.name || raw.length > 2) continue;
+    const before = repeatsIn(tones);
+    const was = tone.name;
+    tone.name = raw;
+    if (repeatsIn(tones) < before) respelled--;
+    else tone.name = was;
+  }
+  return { root, tones, respelled, repeats: repeatsIn(tones), accidentals: tones.filter((t) => t.name.length > 1).length };
+}
+
+function repeatsIn(tones: readonly ChordToneNote[]): number {
+  const letters = tones.map((t) => t.name[0]!);
+  return letters.length - new Set(letters).size;
+}
+
+/** The ways to write a pitch class as a root: the flat name and the sharp name, or the natural. Never E sharp or the like. */
+function enharmonicRoots(pc: number): NoteName[] {
+  const out: NoteName[] = [];
+  for (const name of [FLAT_NAMES[pc]!, SHARP_NAMES[pc]!]) {
+    const root = noteOfName(name);
+    if (!out.some((r) => r.step === root.step && r.alter === root.alter)) out.push(root);
+  }
+  return out;
+}
+
+/** The root spelling a chart would print: fewest repeated letters, then fewest respelled tones, then fewest accidentals, then flats. */
+function bestSpelling(chord: ChordSymbol, written: NoteName): Spelling {
+  const candidates = [written, ...enharmonicRoots(written.pc)].map((r) => spell(chord, r));
+  const rank = (s: Spelling) => [s.repeats, s.respelled, s.accidentals, s.root.alter > 0 ? 1 : 0];
+  let best = candidates[0]!;
+  for (const c of candidates.slice(1)) {
+    const a = rank(c);
+    const b = rank(best);
+    const i = a.findIndex((v, k) => v !== b[k]);
+    if (i >= 0 && a[i]! < b[i]!) best = c;
+  }
+  return best;
+}
+
 /** The chord's tones as note names for an instrument whose written pitch is `written` above sounding pitch. */
 export function chordNotes(chord: ChordSymbol, written: Interval, style: SymbolStyle): ChordNotes {
-  const root = transposeNote(chord.root, written);
-  const bass = chord.bass ? transposeNote(chord.bass, written) : null;
+  const moved = transposeNote(chord.root, written);
+  const transposing = written.chromatic !== 0 || written.diatonic !== 0;
+  const spelling = transposing ? bestSpelling(chord, moved) : spell(chord, moved);
+  const root = spelling.root;
+  let bass = chord.bass ? transposeNote(chord.bass, written) : null;
+  if (bass && transposing) {
+    // A bass that is also a chord tone takes that tone's spelling, so a chart never shows both F# and Gb.
+    const pc = bass.pc;
+    const tone = spelling.tones.find((t) => noteOfName(t.name).pc === pc);
+    if (tone) bass = noteOfName(tone.name);
+  }
   const symbol = formatChordSymbol({ ...chord, root, bass, symbol: '' }, style);
   const concertSymbol = formatChordSymbol(chord, style);
-  const tones = chordDegrees(chord).map((degree): ChordToneNote => ({ degree, name: degree === 'R' ? nameOf(root) : readableName(degreeNoteName(root, degree)), guide: GUIDE.has(degree) }));
-  return { symbol, concertSymbol, transposed: symbol !== concertSymbol, tones, bass: bass ? nameOf(bass) : null };
+  return { symbol, concertSymbol, transposed: symbol !== concertSymbol, tones: spelling.tones, bass: bass ? nameOf(bass) : null };
 }
