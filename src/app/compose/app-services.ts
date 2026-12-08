@@ -13,6 +13,7 @@ import { rulesLevelOf } from '../../rules/index.ts';
 import { createProfile, postRevealSkipAllowed, respondToLevelOffer, setInstrumentLevel, startPlacement } from '../../grade/index.ts';
 import { ghostPitch } from '../../follow/index.ts';
 import { bindNotation, type FrameNotation } from '../../ui/score-frame/index.ts';
+import type { TunerServices } from '../tuner/index.ts';
 import { createRouteTable, type RouteDef, type ScreenOverrides } from '../routes.tsx';
 import type { ScreenComponent, ScreenProps } from '../route-types.ts';
 import { creditsScreenOverrides } from '../screens/about/index.ts';
@@ -135,6 +136,8 @@ export interface ComposedApp {
     history: AttemptServices;
     match: MatchServices;
   };
+  /** The Tuner in the app bar (its own pitch-engine instance). */
+  tuner: TunerServices;
   dispose(): void;
 }
 
@@ -499,6 +502,21 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     // Settings › Display › Pitch needle (round 3): display only, read by the pitch mode alone (never a take, T15).
     steadiness: () => settings.get().display.pitchSteadiness,
   });
+  // The Tuner listens through an engine of its own, so it never stops Match a note and Match a note never stops it.
+  const tunerEngine = new MatchNoteService({
+    audio: platform.audio,
+    cfg,
+    workerFactory: rt.workerFactory,
+    ...(rt.createCaptureChannel ? { createCaptureChannel: rt.createCaptureChannel } : {}),
+    a4Hz: () => settings.get().practice.a4Hz,
+  });
+  const tunerServices: TunerServices = {
+    service: tunerEngine,
+    instrument: () => cfg.instrumentById[settings.get().practice.instrumentId] ?? Object.values(cfg.instrumentById)[0]!,
+    a4Hz: () => settings.get().practice.a4Hz,
+    requestMic,
+    busy: () => ['count-in', 'performing', 'finishing'].includes(session.state),
+  };
   const openMatch = (): void => rt.navigate?.('/match');
 
   // ---- home ----------------------------------------------------------------------------------------
@@ -909,6 +927,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     table: createRouteTable(overrides),
     settings,
     session,
+    tuner: tunerServices,
     services: { home, onboarding, flow, results, tips, calibration, settings: settingsServices, history, match: matchServices },
     initialPath(current) {
       if (!settings.get().onboardingDone) return current === '/welcome' ? null : '/welcome';
@@ -919,6 +938,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     dispose() {
       unsubs.forEach((u) => u());
       matchService.stop();
+      tunerEngine.stop();
       session.dispose();
     },
   };

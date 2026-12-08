@@ -51,12 +51,12 @@ export function writeVoiceWav(path: string, o: { midi: number; centreCents: numb
  * Opens the app once, stores settings for a baritone who has finished setup (the microphone on, `steadiness` as the
  * Pitch needle setting, absent for the default), and reloads. Match a note itself stores nothing.
  */
-export async function seedBaritone(page: Page, o: { steadiness?: PitchSteadiness; theme?: AppSettings['display']['theme'] } = {}): Promise<void> {
+export async function seedBaritone(page: Page, o: { steadiness?: PitchSteadiness; theme?: AppSettings['display']['theme']; instrumentId?: string } = {}): Promise<void> {
   const base = defaultAppSettings();
   const settings: AppSettings = {
     ...base,
     onboardingDone: true,
-    practice: { ...base.practice, instrumentId: 'voice-baritone', listening: true, mode: 'practice', outputMode: 'wired' },
+    practice: { ...base.practice, instrumentId: o.instrumentId ?? 'voice-baritone', listening: true, mode: 'practice', outputMode: 'wired' },
     display: { ...base.display, theme: o.theme ?? 'system', ...(o.steadiness ? { pitchSteadiness: o.steadiness } : {}) },
   };
   await page.goto('./');

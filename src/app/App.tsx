@@ -6,6 +6,7 @@ import { AppearanceProvider, type AppearanceSettings } from './appearance.tsx';
 import { RouterProvider, useRoute, type LocationSource } from './router.tsx';
 import { routeTable, type RouteDef } from './routes.tsx';
 import { Shell } from './Shell.tsx';
+import { TunerServicesProvider, type TunerServices } from './tuner/index.ts';
 import { ToastProvider } from '../ui/primitives/index.ts';
 
 export interface AppProps {
@@ -20,6 +21,8 @@ export interface AppProps {
   showBetaBadge?: boolean;
   /** True while a take's result is open; `#/practice/tips` goes to it (else to Practice). Defaults to none open. */
   resultOpen?: () => boolean;
+  /** The Tuner's engine and gates. Absent: no Tuner button (a backend that cannot listen). */
+  tuner?: TunerServices;
 }
 
 function Screen() {
@@ -40,11 +43,13 @@ function Providers({ showBetaBadge }: { showBetaBadge: boolean }) {
   );
 }
 
-export function App({ appearance, table = routeTable, dev, location, showBetaBadge = false, resultOpen }: AppProps) {
+export function App({ appearance, table = routeTable, dev, location, showBetaBadge = false, resultOpen, tuner }: AppProps) {
   return (
     <AppearanceProvider {...(appearance ? { settings: appearance } : {})}>
       <RouterProvider table={table} {...(dev !== undefined ? { dev } : {})} {...(location ? { source: location } : {})} {...(resultOpen ? { resultOpen } : {})}>
-        <Providers showBetaBadge={showBetaBadge} />
+        <TunerServicesProvider value={tuner ?? null}>
+          <Providers showBetaBadge={showBetaBadge} />
+        </TunerServicesProvider>
       </RouterProvider>
     </AppearanceProvider>
   );

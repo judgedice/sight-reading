@@ -4,6 +4,7 @@ import { Glyph, GlyphSprite } from '../ui/primitives/index.ts';
 import { Link, useRoute } from './router.tsx';
 import { TABS } from './routes.tsx';
 import { START_BUTTON_ID } from './screens/Placeholder.tsx';
+import { TunerButton } from './tuner/index.ts';
 
 export interface ShellProps {
   /** Shows the "iOS: beta" badge next to the brand (05). */
@@ -95,6 +96,7 @@ export function Shell({ showBetaBadge = false, children }: ShellProps) {
               </Link>
             ))}
           </nav>
+          <TunerButton />
           <Link
             to="/settings"
             className="app-gear"
