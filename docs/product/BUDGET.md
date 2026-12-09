@@ -55,6 +55,8 @@ Daily report, 2026-12-08 at 3:43 PM Eastern: every agent run is in the ledger. N
 
 Budget day 2026-12-09 (from the Tuesday 4 PM reset): 1,658 in agents so far against 2,000,000, plus the main session's own use (not visible).
 
+Daily report, 2026-12-09 at 3:43 PM Eastern: every agent run is in the ledger. Items 4 and 5 shipped for 591 against a low estimate of 1,230. QA, product owner reviews, and fixes cost 938. The allowance did not run out and the day is inside the budget.
+
 ## Run-outs
 
 No run-out (tokens never ran out).
@@ -62,3 +64,4 @@ No run-out (tokens never ran out).
 ## Overruns
 
 - 2026-12-08: at least 2,503 spent against 2,000,000. Cause: QA and its fixes were added without an estimate, and the two fix agents were started with about 360 left. Adjustment: budget QA at about 40% of build cost for each step from now on, and start no agent whose low estimate exceeds what is left in the day.
+- 2026-12-09: no overrun, but QA and its fixes for items 4 and 5 cost 675 against 720 of building, about 95%. Adjustment: budget QA plus fixes at 100% of build cost for feature work, and the product owner's review at about 130 a round.
