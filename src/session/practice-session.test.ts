@@ -1130,6 +1130,62 @@ describe('Hear it (05 §9, 08 session package)', () => {
     expect(h.session.sounds.getState().playing).toBe('bar');
   }, 30_000);
 
+  it('playChords: block chords on the piano sound at the tempo, one sound at a time, stopped by stopSounds', async () => {
+    const h = await harness();
+    await h.session.playNote(60);
+    // Dm7 for two beats, then G7 for four, at 120 beats a minute.
+    await h.session.playChords(
+      [
+        { midis: [50, 57, 60, 65], beats: 2 },
+        { midis: [43, 59, 62, 65], beats: 4 },
+      ],
+      120,
+    );
+    const play = h.be.log.notePlays.at(-1)!;
+    expect(play.opts.sound).toBe('piano');
+    expect(play.opts.peak).toBeLessThan(1);
+    expect(play.notes).toHaveLength(8);
+    expect(play.notes.slice(0, 4).map((n) => n.hz)).toEqual([50, 57, 60, 65].map((m) => midiToFreq(m, 440)));
+    expect(play.notes.slice(0, 4).every((n) => n.startSec === 0)).toBe(true);
+    // The second chord starts after two beats (one second) and lasts four.
+    expect(play.notes.slice(4).every((n) => n.startSec === 1)).toBe(true);
+    expect(play.notes[0]!.durSec).toBeGreaterThan(0.9);
+    expect(play.notes[0]!.durSec).toBeLessThan(1);
+    expect(play.notes[4]!.durSec).toBeGreaterThan(1.9);
+    expect(play.notes[4]!.durSec).toBeLessThan(2);
+    // It replaced the note that was sounding, and says which chord sounds.
+    expect(h.be.log.stopSounds).toBe(2);
+    expect(h.session.sounds.getState()).toMatchObject({ playing: 'chords', caption: { kind: 'chord', index: 0, of: 2 } });
+    // Output only: the microphone was never asked for.
+    expect(h.be.log.calls.some((c) => c.method === 'startCapture')).toBe(false);
+    h.session.stopSounds();
+    expect(h.session.sounds.getState().playing).toBeNull();
+    await expect(h.session.playChords([], 120)).rejects.toThrow(/needs chords/);
+    await expect(h.session.playChords([{ midis: [60], beats: 4 }], 0)).rejects.toThrow(/needs chords/);
+    h.session.dispose();
+  }, 30_000);
+
+  it('playChords is refused during a take and the start of a try stops it', async () => {
+    const h = await harness();
+    await h.session.prepare(settings({ mode: 'practice' }));
+    await h.session.ensureAudio();
+    h.session.revealScan();
+    await h.session.playChords([{ midis: [48, 64, 67], beats: 4 }], 60);
+    expect(h.session.sounds.getState().playing).toBe('chords');
+    const before = h.be.log.calls.length;
+    await h.session.startTake();
+    for (let i = 0; i < 20 && h.be.log.scheduledTakes.length === 0; i++) await flush();
+    // The take's own start stops the chords before anything is scheduled.
+    const calls = h.be.log.calls.slice(before).map((c) => c.method);
+    expect(calls.indexOf('stopSounds')).toBeGreaterThan(-1);
+    expect(calls.indexOf('stopSounds')).toBeLessThan(calls.indexOf('scheduleTake'));
+    expect(h.session.sounds.getState().playing).toBeNull();
+    const plays = h.be.log.notePlays.length;
+    await expect(h.session.playChords([{ midis: [48, 64, 67], beats: 4 }], 60)).rejects.toThrow(/during a take/);
+    expect(h.be.log.notePlays).toHaveLength(plays);
+    h.session.dispose();
+  }, 30_000);
+
   it('the last try keeps its own music after another piece is prepared', async () => {
     const h = await harness();
     const first = await h.session.prepare(settings({ mode: 'practice', listening: false }));

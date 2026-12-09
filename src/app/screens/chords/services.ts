@@ -38,6 +38,25 @@ export interface ChartInstrument {
   drillRange?: readonly [number, number];
 }
 
+/** What the block chords of a progression are doing. */
+export interface ProgressionState {
+  playing: boolean;
+  /** The chord sounding, from 0, or null. */
+  index: number | null;
+  /** The last press could not start a sound. */
+  failed: boolean;
+}
+
+/** Plays a progression as block chords on the piano sound (Reharmonize). Output only: it never asks for the microphone. */
+export interface ProgressionSound {
+  /** Call from the click. Each chord's concert MIDI notes sound together for its beats; a second call replaces the first. */
+  play(chords: readonly { midis: readonly number[]; beats: number }[], bpm: number): Promise<void>;
+  stop(): void;
+  /** Starts loading the piano samples. Never plays. */
+  prepare(): void;
+  state: { get(): ProgressionState; subscribe(listener: () => void): () => void };
+}
+
 /** Concert pitch, not guitar: what the chart assumes when the shell gives no instrument. */
 export const CONCERT_INSTRUMENT: ChartInstrument = { id: 'concert', label: 'concert pitch', written: { diatonic: 0, chromatic: 0 }, guitar: false };
 
@@ -51,6 +70,8 @@ export interface ChordsServices {
   sound: ChordsSound;
   /** Starts a "Play the changes" drill as a try (a scale reference with `changes`) at a tempo; the caller then goes to the try screen. Absent: no drill. */
   startChanges?(ref: ScaleRef, bpm: number): void;
+  /** Hears a progression as block chords (Reharmonize: "Hear original", "Hear new"). Absent: the hear buttons are not shown. */
+  progression?: ProgressionSound;
   /** Clips of a shape from the video site, played in place when the player asks. */
   videos: ChordVideoServices;
   /** A new unique id. */

@@ -1080,6 +1080,7 @@
   .ch-bar,
   .ch-controls,
   .ch-changes,
+  .ch-reharm,
   .ch-title-input,
   .ch-summary,
   .ch-guess,
@@ -1218,4 +1219,131 @@
   border: 0.0625rem solid var(--border-strong);
   border-radius: var(--radius-m);
   background: var(--surface);
+}
+
+/* Reharmonize: the original and the new chords side by side, then the suggestions and what is kept. */
+.ch-reharm-strips {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-3);
+}
+
+.ch-reharm-strip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 0.0625rem solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.ch-reharm-h3 {
+  margin: 0;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: 600;
+}
+
+.ch-reharm-chords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ch-reharm-chord {
+  display: flex;
+  flex-direction: column;
+  min-width: 3.5rem;
+  padding: var(--space-1) var(--space-2);
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+}
+
+/* A bar starts here: a heavier left edge, as a barline. */
+.ch-reharm-chord[data-bar-start='true'] {
+  border-left-width: 0.1875rem;
+}
+
+.ch-reharm-chord[data-new='true'] {
+  border-style: dashed;
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+.ch-reharm-chord[data-trying='true'] {
+  border-style: dotted;
+}
+
+.ch-reharm-chord[data-sounding='true'] {
+  outline: 0.1875rem solid var(--accent);
+  outline-offset: 0.0625rem;
+}
+
+.ch-reharm-symbol {
+  font-size: var(--type-h2-size);
+  line-height: var(--type-h2-line);
+  font-weight: 600;
+}
+
+.ch-reharm-beats {
+  color: var(--text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: 400;
+}
+
+.ch-reharm-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ch-reharm-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-m);
+}
+
+.ch-reharm-item[data-trying='true'] {
+  border-color: var(--accent);
+}
+
+.ch-reharm-rule,
+.ch-reharm-change,
+.ch-reharm-why {
+  margin: 0;
+}
+
+.ch-reharm-rule {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: 700;
+}
+
+.ch-reharm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.ch-tones-new {
+  margin: 0;
+  font-weight: 600;
+}
+
+.ch-tones-item[data-new='true'] {
+  border-style: dashed;
+  border-color: var(--accent);
 }

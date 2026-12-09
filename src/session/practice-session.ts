@@ -409,6 +409,10 @@ function notesAt(at: number, peak: number, sound: SoundSetId | undefined): { at:
   return { at: at as ClockSeconds, peak, ...(sound ? { sound } : {}) };
 }
 
+/** Block chords (`playChords`): the silence before the next chord, seconds, and the level of each note (several sound at once). */
+const CHORDS_GAP_SEC = 0.06;
+const CHORDS_PEAK = 0.5;
+
 /** A drop of the audio clock larger than this between polls means a new context, not jitter, seconds. */
 const CLOCK_RESET_SEC = 0.25;
 
@@ -1386,6 +1390,39 @@ export class PracticeSession implements PracticeSessionInstance {
         segments: [{ atSec: 0, caption: { kind: 'note', midi: concertMidi } }],
         instrumentId: inst ?? null,
         schedule: (at) => this.audio.playNotes([{ hz, startSec: 0, durSec: LISTEN.noteSec }], notesAt(at, LISTEN.peak, soundOf(inst))),
+      }),
+    );
+  }
+
+  /**
+   * A chord progression as block chords on the piano sound (Reharmonize, roadmap item 5): each chord's concert MIDI
+   * notes together for its beats at `bpm`, one after the other. Output only, like every sound control: refused during
+   * a take, stopped by `stopSounds`, by the next sound and by the start of a try. The caption names the chord sounding.
+   */
+  playChords(chords: readonly { midis: readonly number[]; beats: number }[], bpm: number): Promise<void> {
+    const refused = this.refuseSound('play the chords');
+    if (refused) return refused;
+    if (chords.length === 0 || !(bpm > 0)) return Promise.reject(new SessionError('unknown', 'play the chords needs chords and a tempo'));
+    const unlocked = this.unlockForSound();
+    const a4Hz = this.prefs().a4Hz;
+    const beatSec = 60 / bpm;
+    const notes: { hz: number; startSec: number; durSec: number }[] = [];
+    const segments: SoundSegment[] = [];
+    let at = 0;
+    chords.forEach((c, index) => {
+      const len = c.beats * beatSec;
+      segments.push({ atSec: at, caption: { kind: 'chord', index, of: chords.length } });
+      // A short breath before the next chord, so a repeated chord is heard twice.
+      for (const midi of c.midis) notes.push({ hz: midiToFreq(midi, a4Hz), startSec: at, durSec: Math.max(0.1, len - CHORDS_GAP_SEC) });
+      at += len;
+    });
+    const sound: SoundSetId = 'piano';
+    return this.whenUnlockedAndLoaded(unlocked, sound, () =>
+      this.player.play({
+        kind: 'chords',
+        durSec: at,
+        segments,
+        schedule: (origin) => this.audio.playNotes(notes, notesAt(origin, CHORDS_PEAK, sound)),
       }),
     );
   }

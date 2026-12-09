@@ -3,7 +3,7 @@ import type { ScreenOverrides } from '../../routes.tsx';
 import type { ScreenComponent, ScreenProps } from '../../route-types.ts';
 import type { ChordsServices } from './services.ts';
 
-export type { ChartInstrument, ChordsServices, ChordVideoServices } from './services.ts';
+export type { ChartInstrument, ChordsServices, ChordVideoServices, ProgressionSound, ProgressionState } from './services.ts';
 export type { ChordAudio, ChordsSound } from './chord-player.ts';
 
 /**

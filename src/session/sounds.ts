@@ -16,7 +16,7 @@ import type { AudioBackend } from '../core/platform.ts';
 import type { KeySig, MetronomeSound, SpelledPitch } from '../core/types.ts';
 
 /** Which control is sounding. */
-export type SoundKind = 'listen' | 'bar' | 'tempo' | 'key' | 'reference' | 'note' | 'preview' | 'range' | 'heard';
+export type SoundKind = 'listen' | 'bar' | 'tempo' | 'key' | 'reference' | 'note' | 'preview' | 'range' | 'heard' | 'chords';
 
 /** What the live caption says (05 §8.8): the screen turns it into copy. */
 export type SoundCaption =
@@ -38,6 +38,8 @@ export type SoundCaption =
   | { kind: 'range-note'; index: number; midi: number }
   /** "Hear what we heard" (round 2): "What we heard, bar {n} of {total}". */
   | { kind: 'heard-bar'; bar: number; of: number }
+  /** A chord progression as block chords (Reharmonize): the chord at `index` (0-based) of `of` is sounding. */
+  | { kind: 'chord'; index: number; of: number }
   /** A metronome sound preview. */
   | { kind: 'preview'; sound: MetronomeSound };
 
