@@ -169,6 +169,9 @@ export function sampleChart(id: string, over: Partial<ChartDoc> = {}): ChartDoc 
       { id: 'b', symbol: 'A7', systemIndex: 0, barIndex: null, box: null, confidence: null, raw: '', suggestions: [] },
     ],
     pins: { a: 'x-7-8-5-8-x' },
+    key: null,
+    reharm: [],
+    version: 'original',
     ...over,
   };
 }

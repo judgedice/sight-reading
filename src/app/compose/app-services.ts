@@ -45,7 +45,7 @@ import { createInputPicker } from './input-picker.ts';
 import { countTries, reachedBarOne } from './tries.ts';
 import { readBeatLineOffset } from '../../store/settings-read.ts';
 import { createChartStore, memoryPages, type PageBlobs } from '../../store/charts.ts';
-import { chordsScreenOverrides, type ChartInstrument, type ChordsServices } from '../screens/chords/index.ts';
+import { chordsScreenOverrides, type ChartInstrument, type ChordsServices, type ProgressionSound, type ProgressionState } from '../screens/chords/index.ts';
 import { createValue, derived, fromStore, jsonEqual, type Value } from './values.ts';
 
 /** Backend members beyond the frozen seam (WebAudioBackend has them). */
@@ -582,7 +582,8 @@ export function composeApp(rt: AppRuntime): ComposedApp {
   // Listen, Hear bars or Hear the tempo start their own clicks.
   const audioOf = platform.audio;
   // Listen, Hear bars, Hear the tempo, "what we heard" and a click preview bring clicks of their own.
-  const OWN_CLICKS: readonly (string | null)[] = ['listen', 'bar', 'tempo', 'heard', 'preview'];
+  // Block chords (Reharmonize) keep a tempo of their own, so they count here too: they and the Metronome never run together.
+  const OWN_CLICKS: readonly (string | null)[] = ['listen', 'bar', 'tempo', 'heard', 'preview', 'chords'];
   const ownClicksPlaying = (): boolean => {
     const playing = session.sounds.getState().playing;
     return playing !== null && OWN_CLICKS.includes(playing);
@@ -1066,6 +1067,25 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     }
     return c;
   };
+  // Reharmonize hears a progression through the session's one sound player, so Stop, another sound, the Metronome and
+  // the start of a try all end it, and a take refuses it.
+  const progression: ProgressionSound = {
+    play: (chords, bpm) => session.playChords(chords, bpm),
+    stop: () => {
+      if (session.sounds.getState().playing === 'chords') session.stopSounds();
+    },
+    prepare() {
+      try {
+        void platform.audio.prepareSound('piano').catch(() => undefined);
+      } catch {
+        // The additive voice plays instead.
+      }
+    },
+    state: fromStore(
+      session.sounds,
+      (v): ProgressionState => ({ playing: v.playing === 'chords', index: v.playing === 'chords' && v.caption?.kind === 'chord' ? v.caption.index : null, failed: v.failed }),
+    ),
+  };
   const chordsServices: ChordsServices = {
     instrument: { get: chartInstrument, subscribe: (l) => settings.subscribe(l) },
     charts: createChartStore(kv, rt.chartPages ?? memoryPages()),
@@ -1074,6 +1094,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     sound: { audio: platform.audio, listening: () => settings.get().practice.listening },
     // "Play the changes": a drill from the chart runs as a scale try (the caller then opens the try screen).
     startChanges: (ref, bpm) => startChangesTry(ref, bpm),
+    progression,
     videos: { kv, ...(rt.videoHost ? { loopbackPlayer: rt.videoHost } : {}) },
     newId: () => platform.idGen(),
     now: () => platform.clockWall(),

@@ -17,7 +17,7 @@ export function ChordTonesView({ rows, instrument, style }: { rows: readonly Row
       {rows.length === 0 ? <p className="ch-note">{chordsCopy('chords.chart.noChords')}</p> : null}
       <ol className="ch-tones-list">
         {rows.map((row) => (
-          <li key={row.chord.id} className="ch-tones-item" data-testid="tones-chord" data-chord-id={row.chord.id} aria-label={chordsCopy('chords.tones.chord', { n: row.number })}>
+          <li key={row.chord.id} className="ch-tones-item" data-testid="tones-chord" data-chord-id={row.chord.id} data-new={row.reharm ? 'true' : undefined} aria-label={chordsCopy('chords.tones.chord', { n: row.number })}>
             <ToneChord row={row} instrument={instrument} style={style} />
           </li>
         ))}
@@ -52,6 +52,11 @@ function ToneChord({ row, instrument, style }: { row: Row; instrument: ChartInst
       <h3 className="ch-tones-symbol" data-testid="tones-symbol">
         {n.symbol}
       </h3>
+      {row.reharm ? (
+        <p className="ch-meta ch-tones-new" data-testid="tones-new">
+          {chordsCopy('chords.reharm.tag', { rule: chordsCopy(`chords.reharm.rule.${row.reharm}` as ChordsKey) })}
+        </p>
+      ) : null}
       {n.transposed ? (
         <p className="ch-meta ch-tones-concert" data-testid="tones-concert">
           {chordsCopy('chords.tones.concert', { symbol: n.concertSymbol })}

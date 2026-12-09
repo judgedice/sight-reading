@@ -7,7 +7,7 @@ import { Button } from '../../../ui/components/form/Button.tsx';
 import { SegmentedControl } from '../../../ui/components/form/SegmentedControl.tsx';
 import { printPage } from '../../../ui/print-page.ts';
 import { Glyph } from '../../../ui/primitives/index.ts';
-import type { ChartBox, ChartProfile, ChartSymbolStyle } from '../../../store/charts.ts';
+import type { ChartBox, ChartProfile, ChartSymbolStyle, ChartVersion } from '../../../store/charts.ts';
 import { KV_CHART_VIEW } from '../../../store/keys.ts';
 import { Link } from '../../router.tsx';
 import { useReadable } from '../scan/hooks.ts';
@@ -20,6 +20,8 @@ import { appendTyped, buildPlan, insertChord, lines, moveChord, pinShape, placeO
 import { PageView } from './PageView.tsx';
 import { PlayChanges } from './PlayChanges.tsx';
 import { PlayAllButton, usePlayState } from './PlayButton.tsx';
+import { Reharmonize } from './Reharmonize.tsx';
+import { reharmVersion, setVersion } from './reharm.ts';
 import { CONCERT_INSTRUMENT, useChordsServices, type ChartInstrument } from './services.ts';
 import { TypedEntry } from './TypedEntry.tsx';
 import { useChart } from './use-chart.ts';
@@ -78,10 +80,17 @@ export function ChartScreen({ id }: { id: string }) {
   const [shapesFor, setShapesFor] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');
   const [changesOpen, setChangesOpen] = useState(false);
+  const [reharmOpen, setReharmOpen] = useState(false);
 
   const doc = state.status === 'ready' ? state.doc : null;
   const built = useMemo(() => (doc ? buildPlan(doc) : null), [doc]);
-  const rows: readonly Row[] = built?.rows ?? [];
+  // The chart's own chords, and the same with the kept substitutions in place. The page (where chords are edited) always
+  // shows the chart's own; the other views, Play the changes and Play all follow the version the player chose.
+  const ownRows: readonly Row[] = built?.rows ?? [];
+  const reharm = useMemo(() => (doc && built && doc.reharm.length > 0 ? reharmVersion(doc, built.rows) : null), [doc, built]);
+  const hasVersion = reharm !== null && reharm.kept.applied.size > 0;
+  const showReharm = hasVersion && doc?.version === 'reharm' && view !== 'page';
+  const rows: readonly Row[] = showReharm && reharm ? reharm.rows : ownRows;
 
   // The chord player: the guitar samples start loading when a chart opens, and nothing sounds after the screen is left.
   const player = useMemo(() => new ChordPlayer(svc.sound), [svc.sound]);
@@ -90,6 +99,11 @@ export function ChartScreen({ id }: { id: string }) {
     player.prepare();
     return () => player.dispose();
   }, [player]);
+  // A strummed shape and the block chords of Reharmonize never sound together: the one pressed last plays.
+  const progression = svc.progression;
+  useEffect(() => {
+    if (playState.key !== null) progression?.stop();
+  }, [playState.key, playState.run, progression]);
   // "Play all" brings the chord it is on into view, only when it is off screen.
   useEffect(() => {
     if (!playState.all || playState.key === null) return;
@@ -147,6 +161,7 @@ export function ChartScreen({ id }: { id: string }) {
     setShapesFor(null);
     setAdding(false);
     setChangesOpen(false);
+    setReharmOpen(false);
   }, [id]);
 
   if (state.status === 'loading' || (!storedLoaded && chosen === null)) {
@@ -175,7 +190,7 @@ export function ChartScreen({ id }: { id: string }) {
   // Print follows the view: the tones when they are showing, else the shapes grid.
   const shown: View = printing && view !== 'tones' ? 'chart' : view;
   const rowAt = (rid: string): Row | undefined => rows.find((r) => r.chord.id === rid);
-  const total = built.plan;
+  const total = showReharm && reharm ? reharm.plan : built.plan;
   const hasPlayable = rows.some((r) => r.parsed);
   const playItems: PlayItem[] = rows.flatMap((r) => (r.step?.voicing ? [{ key: r.chord.id, voicing: r.step.voicing }] : []));
   // "Play the changes" is offered when the app can start a drill and the instrument has a range to put the notes in.
@@ -226,7 +241,9 @@ export function ChartScreen({ id }: { id: string }) {
   };
   const editingRow = editing?.kind === 'chord' ? rowAt(editing.id) : undefined;
 
-  const printTitle = doc.title.trim() === '' ? chordsCopy('chords.chart.untitled') : doc.title;
+  const ownTitle = doc.title.trim() === '' ? chordsCopy('chords.chart.untitled') : doc.title;
+  // The reharmonized version says so in print and in the name of a try.
+  const printTitle = showReharm ? chordsCopy('chords.reharm.title', { title: ownTitle }) : ownTitle;
   const pageShown = shown === 'page';
   const list = (
     <section className="ch-listpane" aria-labelledby="ch-list-h">
@@ -320,8 +337,54 @@ export function ChartScreen({ id }: { id: string }) {
         </div>
         <Button label={chordsCopy('chords.chart.print')} variant="secondary" icon="download" onClick={onPrint} />
         {canDrill && hasPlayable ? <Button label={chordsCopy('chords.changes.button')} variant={changesOpen ? 'primary' : 'secondary'} aria-expanded={changesOpen} data-testid="play-changes-button" onClick={() => setChangesOpen(!changesOpen)} /> : null}
+        {hasPlayable ? (
+          <Button
+            label={chordsCopy('chords.reharm.button')}
+            variant={reharmOpen && !changesOpen ? 'primary' : 'secondary'}
+            aria-expanded={reharmOpen && !changesOpen}
+            data-testid="reharmonize-button"
+            onClick={() => {
+              // One panel at a time: Reharmonize takes the place of Play the changes, and gives way to it.
+              setReharmOpen(changesOpen ? true : !reharmOpen);
+              setChangesOpen(false);
+            }}
+          />
+        ) : null}
         {playItems.length > 0 && view !== 'tones' ? <PlayAllButton player={player} state={playState} items={playItems} /> : null}
+        {hasVersion && view !== 'page' ? (
+          <div className="ch-control">
+            <span className="ch-control-label">{chordsCopy('chords.reharm.version')}</span>
+            <SegmentedControl<ChartVersion>
+              ariaLabel={chordsCopy('chords.reharm.version')}
+              value={doc.version}
+              onChange={(v) => update((d, now) => setVersion(d, v, now))}
+              options={[
+                { value: 'original', label: chordsCopy('chords.reharm.version.original') },
+                { value: 'reharm', label: chordsCopy('chords.reharm.version.reharm') },
+              ]}
+            />
+          </div>
+        ) : null}
       </div>
+      {hasVersion && view === 'page' && doc.version === 'reharm' ? (
+        <p className="ch-note" data-testid="version-page-note">
+          {chordsCopy('chords.reharm.version.page')}
+        </p>
+      ) : null}
+
+      {reharmOpen && !changesOpen ? (
+        <Reharmonize
+          doc={doc}
+          rows={ownRows}
+          instrument={instrument}
+          sound={progression}
+          update={update}
+          newId={svc.newId}
+          onHear={() => player.stop()}
+          onAnnounce={setAnnounce}
+          onClose={() => setReharmOpen(false)}
+        />
+      ) : null}
 
       {changesOpen && canDrill && svc.startChanges ? (
         <PlayChanges rows={rows} instrument={instrument} chartId={doc.id} chartTitle={printTitle} onStart={svc.startChanges.bind(svc)} onClose={() => setChangesOpen(false)} />
