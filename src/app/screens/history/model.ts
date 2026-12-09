@@ -2,9 +2,10 @@
  * Pure view models for History (04 section 5.8): filters kept in the URL query, local-day grouping, row detail.
  * No React and no store access.
  */
-import type { AttemptRecord, AttemptSummary } from '../../../core/types.ts';
+import type { AttemptRecord, AttemptSummary, ScaleRef } from '../../../core/types.ts';
 import { copy } from '../../../ui/copy/copy.ts';
 import { difficultyFull } from '../../../ui/copy/difficulty-names.ts';
+import { scaleKindLabel } from '../scales/index.ts';
 import { keyName } from '../setup/key-names.ts';
 import { beatUnit } from '../setup/model.ts';
 
@@ -172,10 +173,10 @@ export function rowDetail(record: AttemptRecord, prepared?: { meter: { beats: nu
 }
 
 /** The pieces of "Baritone voice · Difficulty 3 · Sight reading · C major · 4/4 · ♩ = 71", in order; a meter that is not known is left out. */
-export function metaParts(instrument: string, levelServed: number, detail: RowDetail, scale = false): string[] {
+export function metaParts(instrument: string, levelServed: number, detail: RowDetail, scale: boolean | Pick<ScaleRef, 'changes'> = false): string[] {
   // A scale try is named a scale, never a difficulty (PLAN ruling 68). A piece carries its difficulty's number and
   // plain name (PLAN R91): a piece is sight reading at whatever difficulty it was read.
-  const level = scale ? copy('scales.label') : difficultyFull(levelServed, 'pieces');
+  const level = scale ? scaleKindLabel(typeof scale === 'object' ? scale : undefined) : difficultyFull(levelServed, 'pieces');
   return [instrument, level, detail.writtenKey, ...(detail.meter ? [detail.meter] : []), detail.tempo];
 }
 

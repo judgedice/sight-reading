@@ -49,6 +49,8 @@ test('play the changes of a chart as an alto saxophonist: drill, results, back t
   await expect(panel.getByRole('radio')).toHaveCount(3);
   await expect(panel.getByTestId('changes-summary')).toContainText('Whole chart, bars 1 to 2');
   await expect(panel).toContainText('Alto saxophone');
+  // Focus moves to the panel's heading when it opens.
+  await expect(panel.getByRole('heading', { name: 'Play the changes' })).toBeFocused();
   await shot(page, '2-panel');
 
   // The tempo starts at 60, can be set, and the chart keeps it: the panel says it, and the try screen's chip too.
@@ -66,6 +68,8 @@ test('play the changes of a chart as an alto saxophonist: drill, results, back t
   await expect(scan).toContainText('Autumn changes, bars 1 to 2: chord tones');
   await expect(scan.getByRole('button', { name: 'Back to chart' })).toBeVisible();
   await expect(scan).toContainText('85 beats a minute');
+  // A drill is headed with its kind, not as a scale.
+  await expect(scan.locator('.scan-summary').first()).toContainText(/^Chord tones · /);
   // The notes are written for the alto: B D, E G sharp, then A C sharp E G sharp (a staff of 12 notes in bars 1 and 2: 2+2+4).
   await expect(scan.locator('[data-expected-idx]')).toHaveCount(8, { timeout: 30_000 });
   await shot(page, '3-scan');
@@ -75,6 +79,7 @@ test('play the changes of a chart as an alto saxophonist: drill, results, back t
   await expect(page.getByTestId('screen-practice.results')).toBeVisible({ timeout: 90_000 });
   await expect(page.getByTestId('res-scale-title')).toHaveText('Autumn changes, bars 1 to 2: chord tones');
   await expect(page.getByTestId('res-summary')).toContainText('2 bars');
+  await expect(page.getByTestId('res-summary')).toContainText(/^Chord tones · /);
   await shot(page, '4-results');
 
   // Back returns to the chart, not to Learn.
@@ -85,9 +90,12 @@ test('play the changes of a chart as an alto saxophonist: drill, results, back t
   await page.getByTestId('play-changes-button').click();
   await expect(page.getByTestId('changes-bpm')).toHaveValue('85');
 
-  // The try is in History under the chart's name.
+  // The finished try is in History, as a row titled with the chart's name and headed with the drill kind.
   await page.goto('./#/progress/history');
-  await expect(page.getByText('Autumn changes, bars 1 to 2: chord tones').first()).toBeVisible();
+  const row = page.getByTestId('history-row').filter({ hasText: 'Autumn changes, bars 1 to 2: chord tones' });
+  await expect(row).toHaveCount(1);
+  await expect(row.locator('.hist-title')).toHaveText('Autumn changes, bars 1 to 2: chord tones');
+  await expect(row.getByTestId('meta-line')).toContainText('Chord tones · ');
   await shot(page, '5-history');
   expect(errors).toEqual([]);
 });

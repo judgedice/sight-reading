@@ -18,7 +18,7 @@ import { scaleRhythm } from '../../../session/index.ts';
 import { beatUnit } from '../setup/model.ts';
 import { keyName } from '../setup/key-names.ts';
 import { servedMeter } from '../history/model.ts';
-import { tryTitle } from '../scales/index.ts';
+import { scaleKindLabel, tryTitle } from '../scales/index.ts';
 import { text, type TextKey } from './text.ts';
 
 // ---- header credit line (5.5.1) -------------------------------------------------------------
@@ -528,7 +528,7 @@ export function recordSummary(record: AttemptRecord, prepared?: { meter: { beats
   const parts = [
     // A scale try names itself a scale, never a difficulty (PLAN ruling 68); a piece carries its difficulty's number
     // and plain name (PLAN R91).
-    record.kind === 'scale' ? copy('scales.label') : difficultyFull(record.levelServed, 'pieces'),
+    record.kind === 'scale' ? scaleKindLabel(record.scale) : difficultyFull(record.levelServed, 'pieces'),
     keyName(record.writtenKey),
     ...(meter ? [meter] : []),
     copy('tempo.marking', { unit: beatUnit(meter ?? '4/4'), bpm: record.bpm }),

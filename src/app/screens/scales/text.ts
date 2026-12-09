@@ -69,6 +69,9 @@ export function scaleRows(config: ScalesConfig, set: ScaleSet): ScaleRow[] {
   });
 }
 
+/** What a scale try is called where a difficulty would be: "Scale", or for a drill made from a chart its kind ("Chord tones"). */
+export const scaleKindLabel = (scale: Pick<ScaleRef, 'changes'> | undefined | null): string => (scale?.changes ? copy(`changes.kind.${scale.changes.drill}`) : copy('scales.label'));
+
 /** True for a scale try (an attempt or its history row). */
 export const isScaleTry = (a: Pick<AttemptRecord, 'kind'> | Pick<AttemptSummary, 'kind'>): boolean => a.kind === 'scale';
 

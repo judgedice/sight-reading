@@ -1210,6 +1210,9 @@ describe('a scale try on results (PLAN ruling 68)', () => {
     renderScreen(f);
     expect($('[data-testid="res-scale-title"]').textContent).toBe('Autumn Leaves, bars 1 to 4: chord tones');
     expect($('[data-testid="res-summary"]').textContent).toContain('4 bars');
+    // A drill is headed with its kind, never "Scale".
+    expect($('[data-testid="res-summary"]').textContent).toMatch(/^Chord tones · /);
+    expect($('[data-testid="res-summary"]').textContent).not.toContain('Scale');
     // Back goes to the chart, and so does the primary button; "Next scale" is not offered.
     expect([...document.querySelectorAll('button')].some((b) => b.textContent === copy('action.nextScale'))).toBe(false);
     click($('.res-home'));
@@ -1223,6 +1226,15 @@ describe('a scale try on results (PLAN ruling 68)', () => {
     act(() => f.loc.navigate('/practice/results', false));
     click(button(copy('action.sameDrillAgain')));
     expect(done).toEqual(['again']);
+  });
+
+  it('heads a one-bar drill with its kind and "1 bar", not "1 bars"', () => {
+    const p = (step: 'D' | 'F', octave: number) => ({ step, alter: 0 as const, octave });
+    const changes = { drill: 'roots' as const, chartId: 'chart 1', chartTitle: 'Blues', fromBar: 1, toBar: 1, writtenFifths: 0, concertFifths: 0, bars: 1, notes: [{ written: p('D', 4), concert: p('D', 4), beat: 0, beats: 4 }] };
+    const r = scaleRecord();
+    const f = fixture({ record: { ...r, scale: { ...r.scale!, id: 'changes-chart 1', pattern: 'changes-roots', degrees: [], changes } } });
+    renderScreen(f);
+    expect($('[data-testid="res-summary"]').textContent).toMatch(/^Roots · .* · 1 bar$/);
   });
 
   it('never opens the session summary after a scale', () => {

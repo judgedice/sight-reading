@@ -1,5 +1,6 @@
 /** The one-line summary of a take (05 section 8.12): "Baritone voice · Difficulty 2 · C major · 4/4 · ♩ = 71". */
 import { Fragment } from 'react';
+import type { ScaleRef } from '../../../core/types.ts';
 import { BeatUnitText } from '../../../ui/components/domain/index.ts';
 import { metaParts, type RowDetail } from './model.ts';
 
@@ -8,7 +9,7 @@ export interface MetaLineProps {
   levelServed: number;
   detail: RowDetail;
   /** A scale try: "Scale" in place of the difficulty (PLAN ruling 68). */
-  scale?: boolean;
+  scale?: boolean | Pick<ScaleRef, 'changes'>;
   className?: string;
 }
 
