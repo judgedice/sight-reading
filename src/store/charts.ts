@@ -8,8 +8,15 @@
 import type { JsonValue } from '../core/types.ts';
 import type { KeyValue } from '../core/platform.ts';
 
-/** Version of the chart document. A reader drops a document with a higher version instead of guessing. */
-export const CHART_SCHEMA_VERSION = 1;
+/**
+ * Version of the chart document. A reader drops a document with a higher version instead of guessing.
+ *   1  the chart: systems, chords, pins
+ *   2  adds `key`, `reharm` and `version` (Reharmonize, roadmap item 5). A version 1 document is read as a chart with
+ *      no key set, nothing kept and the original showing.
+ */
+export const CHART_SCHEMA_VERSION = 2;
+/** The versions `parseChartDoc` reads. */
+const READABLE_VERSIONS: readonly unknown[] = [1, 2];
 /** Prefix of the `kv` keys. Not reserved: backups include these entries. */
 export const KV_CHART_PREFIX = 'chords:';
 
@@ -54,6 +61,32 @@ export interface ChartSystem {
   firstBar: number | null;
 }
 
+/** The key the player set for a chart: the tonic as a note name ("Bb", "F#") and the mode. */
+export interface ChartKey {
+  tonic: string;
+  mode: 'major' | 'minor';
+}
+
+export type ChartReharmRule = 'tritone' | 'secondary-dominant' | 'ii-v' | 'minor-iv';
+const REHARM_RULES: readonly string[] = ['tritone', 'secondary-dominant', 'ii-v', 'minor-iv'];
+
+/**
+ * One kept substitution. It stands for one chord of the chart (`from`) and says what is played in its place (`to`,
+ * whose beats add up to `from.beats`). It applies only while the chart still has that chord with that symbol and
+ * length, and while the chord it leads to (`target`) is unchanged; the chart's own chords are never altered by it.
+ */
+export interface ChartReharm {
+  id: string;
+  rule: ChartReharmRule;
+  from: { id: string; symbol: string; beats: number };
+  /** The chord the new chords lead to, or null. */
+  target: { id: string; symbol: string } | null;
+  /** Plain chord symbols at concert pitch with their beats, in order. */
+  to: { symbol: string; beats: number }[];
+}
+
+export type ChartVersion = 'original' | 'reharm';
+
 export interface ChartDoc {
   schemaVersion: typeof CHART_SCHEMA_VERSION;
   id: string;
@@ -72,6 +105,12 @@ export interface ChartDoc {
   chords: ChartChord[];
   /** Chord id to voicing id: the shapes the player chose. */
   pins: Record<string, string>;
+  /** The key the player set, or null while the app works it out from the chords. */
+  key: ChartKey | null;
+  /** The kept substitutions: the chart's reharmonized version. Empty when nothing is kept. */
+  reharm: ChartReharm[];
+  /** Which version the chart shows and drills: its own chords, or those with the kept substitutions. */
+  version: ChartVersion;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -97,9 +136,42 @@ function chord(v: unknown): ChartChord | null {
   return { id: v['id'], symbol: v['symbol'], systemIndex: v['systemIndex'], barIndex, box: b, confidence: conf, raw: isStr(v['raw']) ? v['raw'] : '', suggestions };
 }
 
-/** A chart document from stored or imported JSON, or null when it is not one this version can read. */
+function chartKey(v: unknown): ChartKey | null {
+  if (!isObj(v) || !isStr(v['tonic']) || !/^[A-G][b#]?$/.test(v['tonic'])) return null;
+  const mode = v['mode'];
+  return mode === 'major' || mode === 'minor' ? { tonic: v['tonic'], mode } : null;
+}
+
+const isBeats = (v: unknown): v is number => isNum(v) && v > 0;
+
+function reharm(v: unknown): ChartReharm | null {
+  if (!isObj(v) || !isStr(v['id']) || v['id'] === '' || !isStr(v['rule']) || !REHARM_RULES.includes(v['rule'])) return null;
+  const from = v['from'];
+  if (!isObj(from) || !isStr(from['id']) || !isStr(from['symbol']) || !isBeats(from['beats'])) return null;
+  let target: ChartReharm['target'] = null;
+  if (v['target'] !== null && v['target'] !== undefined) {
+    const t = v['target'];
+    if (!isObj(t) || !isStr(t['id']) || !isStr(t['symbol'])) return null;
+    target = { id: t['id'], symbol: t['symbol'] };
+  }
+  if (!Array.isArray(v['to']) || v['to'].length === 0) return null;
+  const to: ChartReharm['to'] = [];
+  for (const c of v['to']) {
+    if (!isObj(c) || !isStr(c['symbol']) || c['symbol'] === '' || !isBeats(c['beats'])) return null;
+    to.push({ symbol: c['symbol'], beats: c['beats'] });
+  }
+  // The new chords take exactly the time of the chord they stand for.
+  if (to.reduce((n, c) => n + c.beats, 0) !== from['beats']) return null;
+  return { id: v['id'], rule: v['rule'] as ChartReharmRule, from: { id: from['id'], symbol: from['symbol'], beats: from['beats'] }, target, to };
+}
+
+/**
+ * A chart document from stored or imported JSON, or null when it is not one this version can read. A version 1
+ * document is brought up to date: no key set, nothing kept, the original showing. In a version 2 document a kept
+ * substitution that is not well formed is left out; the chart and its other substitutions still load.
+ */
 export function parseChartDoc(v: unknown): ChartDoc | null {
-  if (!isObj(v) || v['schemaVersion'] !== CHART_SCHEMA_VERSION) return null;
+  if (!isObj(v) || !READABLE_VERSIONS.includes(v['schemaVersion'])) return null;
   if (!isStr(v['id']) || v['id'] === '' || !isStr(v['title']) || !isStr(v['createdAt']) || !isStr(v['updatedAt'])) return null;
   const profile = v['profile'];
   if (profile !== 'comping' && profile !== 'simple' && profile !== 'full') return null;
@@ -129,6 +201,13 @@ export function parseChartDoc(v: unknown): ChartDoc | null {
   if (!isStr(reading) || !READINGS.includes(reading)) return null;
   const pins: Record<string, string> = {};
   for (const [k, p] of Object.entries(v['pins'])) if (isStr(p)) pins[k] = p;
+  const kept: ChartReharm[] = [];
+  if (Array.isArray(v['reharm'])) {
+    for (const r of v['reharm']) {
+      const parsed = reharm(r);
+      if (parsed && !kept.some((k) => k.id === parsed.id)) kept.push(parsed);
+    }
+  }
   return {
     schemaVersion: CHART_SCHEMA_VERSION,
     id: v['id'],
@@ -142,6 +221,9 @@ export function parseChartDoc(v: unknown): ChartDoc | null {
     systems,
     chords,
     pins,
+    key: chartKey(v['key']),
+    reharm: kept,
+    version: v['version'] === 'reharm' && kept.length > 0 ? 'reharm' : 'original',
   };
 }
 

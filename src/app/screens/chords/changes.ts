@@ -25,7 +25,9 @@ export interface DrillSection {
 interface Group {
   bar: number;
   system: number;
-  chords: ChordSymbol[];
+  rows: (Row & { parsed: ChordSymbol })[];
+  /** Per chord: something that is not a chord (N.C., a symbol the app cannot read) stands between it and the chord before. */
+  breakBefore: boolean[];
 }
 
 /** Beats of each of `n` chords sharing a bar of four: 4, 2 2, 1 1 2, 1 1 1 1 (a fifth chord or more get one beat each). */
@@ -36,31 +38,72 @@ export function barSplit(n: number): number[] {
   return Array.from({ length: n }, () => 1);
 }
 
-/**
- * The parts of a chart that can be drilled, in order. Chords the app cannot read and N.C. are left out. A chord with no bar on
- * the page takes the bar after the one before. Chords that share a bar share its four beats; the last chord of a bar that
- * is followed by empty bars lasts one more bar. A chart of up to eight bars is one part; a longer one is cut at the ends of
- * its lines where it can be, and inside a line of more than eight bars every eight.
- */
-export function drillSections(rows: readonly Row[]): DrillSection[] {
+/** One chord of the chart with its length and the bar it starts in. */
+export interface TimedRow {
+  row: Row;
+  chord: ChordSymbol;
+  beats: number;
+  bar: number;
+  system: number;
+  /** True when N.C. or a chord the app cannot read stands between this chord and the one before. */
+  breakBefore: boolean;
+}
+
+interface TimedGroup {
+  group: Group;
+  chords: TimedRow[];
+  beats: number;
+  bars: number;
+}
+
+function timedGroups(rows: readonly Row[]): TimedGroup[] {
   const groups: Group[] = [];
   let bar = 0;
+  let broken = false;
   for (const row of rows) {
-    if (row.parsed?.kind !== 'chord') continue;
+    if (row.parsed?.kind !== 'chord') {
+      broken = true;
+      continue;
+    }
     bar = row.barNumber ?? bar + 1;
     const last = groups[groups.length - 1];
-    if (last && last.bar === bar && last.system === row.chord.systemIndex) last.chords.push(row.parsed);
-    else groups.push({ bar, system: row.chord.systemIndex, chords: [row.parsed] });
+    const chordRow = row as Row & { parsed: ChordSymbol };
+    if (last && last.bar === bar && last.system === row.chord.systemIndex) {
+      last.rows.push(chordRow);
+      last.breakBefore.push(broken);
+    } else groups.push({ bar, system: row.chord.systemIndex, rows: [chordRow], breakBefore: [broken] });
+    broken = false;
   }
-  const timed = groups.map((g, i) => {
-    const split = barSplit(g.chords.length);
+  return groups.map((g, i) => {
+    // A version with kept substitutions says how long each chord lasts; the chart itself shares the bar.
+    const explicit = g.rows.every((r) => r.beats !== undefined);
+    const split = barSplit(g.rows.length);
     const next = groups[i + 1];
     const gap = next ? next.bar - g.bar - 1 : 0;
-    const chords: DrillChord[] = g.chords.map((chord, k) => ({ chord, beats: split[k] ?? 1 }));
-    if (gap > 0) chords[chords.length - 1]!.beats += BEATS_PER_BAR;
+    const chords: TimedRow[] = g.rows.map((row, k) => ({ row, chord: row.parsed, beats: explicit ? (row.beats as number) : (split[k] ?? 1), bar: g.bar, system: g.system, breakBefore: g.breakBefore[k] === true }));
+    if (gap > 0 && !explicit) chords[chords.length - 1]!.beats += BEATS_PER_BAR;
     const beats = chords.reduce((n, c) => n + c.beats, 0);
     return { group: g, chords, beats, bars: Math.ceil(beats / BEATS_PER_BAR) };
   });
+}
+
+/**
+ * Every chord of a chart the app can read, in order, with its length in beats. Chords the app cannot read and N.C. are
+ * left out. A chord with no bar on the page takes the bar after the one before. Chords that share a bar share its four
+ * beats; the last chord of a bar that is followed by empty bars lasts one more bar. A row that carries its own `beats`
+ * (a version with kept substitutions) keeps them.
+ */
+export function timedRows(rows: readonly Row[]): TimedRow[] {
+  return timedGroups(rows).flatMap((g) => g.chords);
+}
+
+/**
+ * The parts of a chart that can be drilled, in order, timed as `timedRows` times them. A chart of up to eight bars is
+ * one part; a longer one is cut at the ends of its lines where it can be, and inside a line of more than eight bars
+ * every eight.
+ */
+export function drillSections(rows: readonly Row[]): DrillSection[] {
+  const timed = timedGroups(rows);
   type Item = (typeof timed)[number];
   const sections: Item[][] = [];
   let current: Item[] = [];
@@ -91,6 +134,6 @@ export function drillSections(rows: readonly Row[]): DrillSection[] {
     const first = items[0]!;
     const last = items[items.length - 1]!;
     const beats = items.reduce((n, t) => n + t.beats, 0);
-    return { id: `${i}`, fromBar: first.group.bar, toBar: last.group.bar + last.bars - 1, chords: items.flatMap((t) => t.chords), beats };
+    return { id: `${i}`, fromBar: first.group.bar, toBar: last.group.bar + last.bars - 1, chords: items.flatMap((t) => t.chords.map((c) => ({ chord: c.chord, beats: c.beats }))), beats };
   });
 }

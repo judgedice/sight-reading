@@ -15,7 +15,7 @@ import {
   type PlanStep,
   type Voicing,
 } from '../../../guitar/index.ts';
-import type { ChartBox, ChartChord, ChartDoc, ChartProfile, ChartSymbolStyle, ChartSystem } from '../../../store/charts.ts';
+import type { ChartBox, ChartChord, ChartDoc, ChartProfile, ChartReharmRule, ChartSymbolStyle, ChartSystem } from '../../../store/charts.ts';
 import { CHART_SCHEMA_VERSION } from '../../../store/charts.ts';
 import { chordsCopy } from '../../../ui/copy/chords.ts';
 import type { ReadResult } from './reader.ts';
@@ -96,7 +96,7 @@ export interface NewChartInput {
 }
 
 export function emptyChart({ id, title, now }: NewChartInput): ChartDoc {
-  return { schemaVersion: CHART_SCHEMA_VERSION, id, title, createdAt: now, updatedAt: now, profile: 'comping', style: 'jazz', page: null, reading: 'typed', systems: [], chords: [], pins: {} };
+  return { schemaVersion: CHART_SCHEMA_VERSION, id, title, createdAt: now, updatedAt: now, profile: 'comping', style: 'jazz', page: null, reading: 'typed', systems: [], chords: [], pins: {}, key: null, reharm: [], version: 'original' };
 }
 
 /** Typed chords appended to a chart: they start a new line when the chart already has chords. */
@@ -153,6 +153,10 @@ export interface Row {
   step: PlanStep | null;
   pinned: boolean;
   unsure: boolean;
+  /** Beats the chord lasts, set only in a version with kept substitutions; the chart itself shares each bar between its chords. */
+  beats?: number;
+  /** The rule that put this chord here, in a version with kept substitutions. */
+  reharm?: ChartReharmRule;
 }
 
 export interface ChartPlan {

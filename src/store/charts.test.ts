@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { exportAll, importAll, parseExportFile } from './export-import.ts';
-import { KV_CHART_PREFIX, createChartStore, memoryPages, parseChartDoc, sanitiseChartEntries } from './charts.ts';
+import { CHART_SCHEMA_VERSION, KV_CHART_PREFIX, createChartStore, memoryPages, parseChartDoc, sanitiseChartEntries, type ChartReharm } from './charts.ts';
 import { isReservedKvKey } from './keys.ts';
 import { MemoryKv, memoryRepos, sampleChart } from './test-data.ts';
 import type { JsonValue } from '../core/types.ts';
@@ -14,12 +14,94 @@ describe('chart documents', () => {
   it('rejects what is not a chart this version can read', () => {
     const doc = sampleChart('c1');
     expect(parseChartDoc(null)).toBeNull();
-    expect(parseChartDoc({ ...doc, schemaVersion: 2 })).toBeNull();
+    expect(parseChartDoc({ ...doc, schemaVersion: CHART_SCHEMA_VERSION + 1 })).toBeNull();
+    expect(parseChartDoc({ ...doc, schemaVersion: 0 })).toBeNull();
     expect(parseChartDoc({ ...doc, profile: 'jazzy' })).toBeNull();
     expect(parseChartDoc({ ...doc, reading: 'maybe' })).toBeNull();
     expect(parseChartDoc({ ...doc, chords: [{ id: 'a' }] })).toBeNull();
     expect(parseChartDoc({ ...doc, chords: 'no' })).toBeNull();
     expect(parseChartDoc({ ...doc, id: '' })).toBeNull();
+  });
+});
+
+describe('chart documents with a reharmonized version (schema version 2)', () => {
+  const kept: ChartReharm = { id: 'r1', rule: 'secondary-dominant', from: { id: 'a', symbol: 'Em7b5', beats: 4 }, target: { id: 'b', symbol: 'A7' }, to: [{ symbol: 'Em7b5', beats: 2 }, { symbol: 'E7', beats: 2 }] };
+  const swap: ChartReharm = { id: 'r2', rule: 'tritone', from: { id: 'b', symbol: 'A7', beats: 4 }, target: null, to: [{ symbol: 'Eb7', beats: 4 }] };
+  const json = (v: unknown): Record<string, unknown> => JSON.parse(JSON.stringify(v)) as Record<string, unknown>;
+
+  it('is version 2', () => {
+    expect(CHART_SCHEMA_VERSION).toBe(2);
+    expect(sampleChart('c1').schemaVersion).toBe(2);
+  });
+
+  it('reads a version 1 chart as it was, with no key, nothing kept and the original showing', () => {
+    const { key: _key, reharm: _reharm, version: _version, ...old } = json(sampleChart('c1'));
+    const v1 = { ...old, schemaVersion: 1 };
+    expect(Object.keys(v1)).not.toContain('reharm');
+    const read = parseChartDoc(v1);
+    expect(read).toEqual({ ...sampleChart('c1'), key: null, reharm: [], version: 'original' });
+    expect(read?.schemaVersion).toBe(2);
+    expect(read?.chords.map((c) => c.symbol)).toEqual(['Em7b5', 'A7']);
+    expect(read?.pins).toEqual({ a: 'x-7-8-5-8-x' });
+  });
+
+  it('round-trips the key, the kept substitutions and the version showing', () => {
+    const doc = sampleChart('c1', { key: { tonic: 'Bb', mode: 'minor' }, reharm: [kept, swap], version: 'reharm' });
+    expect(parseChartDoc(json(doc))).toEqual(doc);
+  });
+
+  it('leaves out a kept substitution that is not well formed and keeps the chart and the others', () => {
+    const bad: unknown[] = [
+      { ...kept, id: 'x1', rule: 'modal-interchange' },
+      { ...kept, id: 'x2', to: [] },
+      // The new chords must last exactly as long as the chord they stand for.
+      { ...kept, id: 'x3', to: [{ symbol: 'Em7b5', beats: 2 }, { symbol: 'E7', beats: 1 }] },
+      { ...kept, id: 'x4', to: [{ symbol: 'E7', beats: 0 }, { symbol: 'E7', beats: 4 }] },
+      { ...kept, id: 'x5', from: { id: 'a', symbol: 'Em7b5' } },
+      { ...kept, id: 'x6', target: { id: 7 } },
+      { ...kept, id: '' },
+      // The same id twice: the first one stands.
+      { ...swap, id: 'r1' },
+      'nonsense',
+    ];
+    const read = parseChartDoc({ ...json(sampleChart('c1')), reharm: [kept, ...bad, swap], version: 'reharm' });
+    expect(read?.reharm).toEqual([kept, swap]);
+    expect(read?.chords).toHaveLength(2);
+  });
+
+  it('falls back to no key for a key it cannot read, and to the original when nothing is kept', () => {
+    const base = json(sampleChart('c1'));
+    expect(parseChartDoc({ ...base, key: { tonic: 'H', mode: 'major' } })?.key).toBeNull();
+    expect(parseChartDoc({ ...base, key: { tonic: 'C', mode: 'dorian' } })?.key).toBeNull();
+    expect(parseChartDoc({ ...base, key: { tonic: 'F#', mode: 'minor' } })?.key).toEqual({ tonic: 'F#', mode: 'minor' });
+    expect(parseChartDoc({ ...base, version: 'reharm', reharm: [] })?.version).toBe('original');
+    expect(parseChartDoc({ ...base, version: 'reharm', reharm: [kept] })?.version).toBe('reharm');
+    expect(parseChartDoc({ ...base, version: 'something' })?.version).toBe('original');
+  });
+
+  it('a backup carries the reharmonized version to another device, and a version 1 backup still restores', async () => {
+    const kvA = new MemoryKv();
+    const storeA = createChartStore(kvA, memoryPages());
+    await storeA.save(sampleChart('c1', { key: { tonic: 'D', mode: 'minor' }, reharm: [kept, swap], version: 'reharm' }));
+    const file = JSON.parse(JSON.stringify(await exportAll(memoryRepos(kvA), kvA))) as { kv: Record<string, Record<string, unknown>> };
+    // A chart saved before Reharmonize rides in the same backup.
+    const { key: _key, reharm: _reharm, version: _version, ...old } = json(sampleChart('old'));
+    file.kv[`${KV_CHART_PREFIX}old`] = { ...old, schemaVersion: 1 };
+
+    const kvB = new MemoryKv();
+    await importAll(memoryRepos(kvB), file, kvB);
+    const storeB = createChartStore(kvB, memoryPages());
+    const back = await storeB.get('c1');
+    expect(back?.reharm).toEqual([kept, swap]);
+    expect(back?.key).toEqual({ tonic: 'D', mode: 'minor' });
+    expect(back?.version).toBe('reharm');
+    expect(back?.chords.map((c) => c.symbol)).toEqual(['Em7b5', 'A7']);
+    const oldBack = await storeB.get('old');
+    expect(oldBack).toMatchObject({ schemaVersion: 2, reharm: [], key: null, version: 'original' });
+    expect(oldBack?.chords.map((c) => c.symbol)).toEqual(['Em7b5', 'A7']);
+    // Exporting again from the second device gives the same chart back.
+    const again = JSON.parse(JSON.stringify(await exportAll(memoryRepos(kvB), kvB))) as { kv: Record<string, unknown> };
+    expect(parseChartDoc(again.kv[`${KV_CHART_PREFIX}c1`])).toEqual(back);
   });
 });
 
