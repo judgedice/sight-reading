@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createChartStore, memoryPages } from '../../../store/charts.ts';
 import { STANDARD_TUNING } from '../../../guitar/index.ts';
-import { KV_CHART_VIEW } from '../../../store/keys.ts';
+import { KV_CHART_TEMPO_PREFIX, KV_CHART_VIEW } from '../../../store/keys.ts';
 import { MemoryKv } from '../../../store/test-data.ts';
 import { setNativePagePrinter } from '../../../ui/print-page.ts';
 import { act, click, mount, type Mounted } from '../../../ui/primitives/test-render.ts';
@@ -755,6 +755,64 @@ describe('Play the changes', () => {
     // Concert Dm7 G7 Cmaj7 is B, E, A for an alto saxophone.
     expect(written(ref)).toEqual(['B', 'E', 'A']);
     expect(nav).toHaveBeenCalledWith('/practice/scan');
+  });
+
+  it('sets the drill tempo, starts at it, keeps it for the chart, and opens an older chart at 60', async () => {
+    const { svc, charts, kv, start } = withDrill();
+    await seedChart(charts, 'Dm7 G7 | Cmaj7');
+    await render(svc, <ChartScreen id="c1" />);
+    click(q('[data-testid=play-changes-button]'));
+    await flush();
+    const bpm = q<HTMLInputElement>('[data-testid=changes-bpm]');
+    expect(bpm.value).toBe('60');
+    typeInto(bpm, '92');
+    act(() => void bpm.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+    await flush();
+    expect(q<HTMLInputElement>('[data-testid=changes-bpm]').value).toBe('92');
+    click(q('[data-testid=changes-faster]'));
+    await flush();
+    expect(q('[data-testid=changes-summary]').textContent).toContain('At 93 beats a minute');
+    expect(await kv.get(KV_CHART_TEMPO_PREFIX + 'c1')).toBe(93);
+    click(q('[data-testid=changes-start]'));
+    await flush();
+    expect(start.mock.calls[0]![1]).toBe(93);
+    // Reopened later (a new screen over the same store) the chart remembers it.
+    current!.unmount();
+    await render(svc, <ChartScreen id="c1" />);
+    click(q('[data-testid=play-changes-button]'));
+    await flush();
+    expect(q<HTMLInputElement>('[data-testid=changes-bpm]').value).toBe('93');
+  });
+
+  it('keeps the drill tempo between 40 and 176, and ignores a stored value that is not a number', async () => {
+    const { svc, charts, kv, start } = withDrill();
+    await seedChart(charts, 'Dm7 G7 | Cmaj7');
+    await kv.set(KV_CHART_TEMPO_PREFIX + 'c1', 'fast');
+    await render(svc, <ChartScreen id="c1" />);
+    click(q('[data-testid=play-changes-button]'));
+    await flush();
+    const bpm = q<HTMLInputElement>('[data-testid=changes-bpm]');
+    expect(bpm.value).toBe('60');
+    typeInto(bpm, '400');
+    act(() => void bpm.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+    await flush();
+    expect(q<HTMLInputElement>('[data-testid=changes-bpm]').value).toBe('176');
+    expect(q('[data-testid=changes-faster]').getAttribute('aria-disabled')).toBe('true');
+    typeInto(q<HTMLInputElement>('[data-testid=changes-bpm]'), '10');
+    act(() => void q('[data-testid=changes-bpm]').dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+    await flush();
+    expect(q<HTMLInputElement>('[data-testid=changes-bpm]').value).toBe('40');
+    click(q('[data-testid=changes-start]'));
+    await flush();
+    expect(start.mock.calls[0]![1]).toBe(40);
+  });
+
+  it('removes the remembered tempo with the chart', async () => {
+    const { charts, kv } = withDrill();
+    await seedChart(charts, 'Dm7 G7');
+    await kv.set(KV_CHART_TEMPO_PREFIX + 'c1', 80);
+    await charts.remove('c1');
+    expect(await kv.get(KV_CHART_TEMPO_PREFIX + 'c1')).toBeUndefined();
   });
 
   it('plays the arpeggios by default and the guide tones when chosen', async () => {

@@ -654,7 +654,10 @@ export class PracticeSession implements PracticeSessionInstance {
         const inst = this.cfg.instrumentById[s.instrumentId];
         if (!inst) throw new RangeError(`unknown instrument ${s.instrumentId}`);
         const want = bpm !== undefined && Number.isFinite(bpm) ? bpm : 60;
-        prepared = scaleExcerpt(changes, inst, this.cfg, { level: scales.level, bpm: Math.round(Math.min(scales.tempo.maxBpm, Math.max(scales.tempo.minBpm, want))), tempo: scales.tempo });
+        // A drill's tempo is the player's own, anywhere in the Metronome's range, not the scales' narrower one.
+        const all = [...this.cfg.levels.levels.map((l) => l.tempo), this.cfg.levels.compound.dottedBpm];
+        const tempo = { minBpm: Math.min(...all.map((t) => t.minBpm)), maxBpm: Math.max(...all.map((t) => t.maxBpm)) };
+        prepared = scaleExcerpt(changes, inst, this.cfg, { level: scales.level, bpm: Math.round(Math.min(tempo.maxBpm, Math.max(tempo.minBpm, want))), tempo });
       } else prepared = prepareScale(scales, this.cfg, s.instrumentId, scaleId, bpm);
       const plan = planTake(prepared, this.cfg);
       // The record says what was sung: the scale's key, meter, tempo and difficulty, and the mode it was served in.

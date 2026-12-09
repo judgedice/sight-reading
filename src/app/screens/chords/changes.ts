@@ -8,6 +8,12 @@ import type { Row } from './model.ts';
 
 /** The tempo a drill starts at, beats a minute. */
 export const DRILL_BPM = 60;
+/** The tempos a drill may be set to, beats a minute: the Metronome's range (`metronomeRange`). */
+export const DRILL_BPM_MIN = 40;
+export const DRILL_BPM_MAX = 176;
+
+/** `v` as a drill tempo: a whole number inside the range (a number outside it is brought in), or null when it is not a number. */
+export const clampDrillBpm = (v: number): number | null => (Number.isFinite(v) ? Math.min(DRILL_BPM_MAX, Math.max(DRILL_BPM_MIN, Math.round(v))) : null);
 /** The most bars a drill covers at once; a longer chart is drilled a part at a time. */
 export const MAX_SECTION_BARS = 8;
 const BEATS_PER_BAR = 4;

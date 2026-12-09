@@ -8,6 +8,7 @@ import { App } from '../App.tsx';
 import type { LocationSource } from '../router.tsx';
 import { appConfigs } from '../compose/configs.ts';
 import { HIDDEN_LOOKAHEAD_SEC, LOOKAHEAD_SEC, MetronomeController, REFUSAL_TICKS, STALL_TICKS, START_LEAD_SEC, type MetronomeDeps } from './controller.ts';
+import { DRILL_BPM_MAX, DRILL_BPM_MIN } from '../screens/chords/changes.ts';
 import { addTap, metronomeRange, parsePrefs, tapBpm } from './model.ts';
 
 const RANGE = { min: 40, max: 176 };
@@ -376,6 +377,8 @@ describe('metronome persistence', () => {
 describe('tempo range and tap tempo', () => {
   it('matches the widest range the practice setup offers', () => {
     expect(metronomeRange(appConfigs())).toEqual({ min: 40, max: 176 });
+    // "Play the changes" offers the same tempos.
+    expect({ min: DRILL_BPM_MIN, max: DRILL_BPM_MAX }).toEqual(metronomeRange(appConfigs()));
   });
   it('averages taps, restarts after a pause, and needs two', () => {
     expect(tapBpm([0], RANGE)).toBeNull();

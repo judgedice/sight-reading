@@ -1121,7 +1121,7 @@
   "changes.drill.roots": "roots",
   "changes.drill.chord-tones": "chord tones",
   "changes.drill.guide-tones": "guide tones",
-  "changes.scan.chip": "Chart: {title}",
+  "changes.scan.chip": "Chart: {title}, {bpm} beats a minute",
   "scales.pattern.changes-roots": "The root of each chord, held for its length",
   "scales.pattern.changes-chord-tones": "The tones of each chord, one note a beat",
   "scales.pattern.changes-guide-tones": "The third and the seventh of each chord",

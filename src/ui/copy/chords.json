@@ -228,6 +228,10 @@
   "chords.changes.part.bars": "Bars {from} to {to}",
   "chords.changes.part.bar": "Bar {from}",
   "chords.changes.tempo": "At {bpm} beats a minute, after a two-bar count-in.",
+  "chords.changes.tempoLabel": "Tempo",
+  "chords.changes.tempoUnit": "beats a minute",
+  "chords.changes.slower": "Slower by one",
+  "chords.changes.faster": "Faster by one",
   "chords.changes.start": "Start the drill",
   "chords.changes.close": "Close",
   "chords.changes.none": "Add at least one chord the app can read to play the changes."

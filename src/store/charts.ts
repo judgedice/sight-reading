@@ -7,6 +7,7 @@
  */
 import type { JsonValue } from '../core/types.ts';
 import type { KeyValue } from '../core/platform.ts';
+import { KV_CHART_TEMPO_PREFIX } from './keys.ts';
 
 /** Version of the chart document. A reader drops a document with a higher version instead of guessing. */
 export const CHART_SCHEMA_VERSION = 1;
@@ -216,6 +217,7 @@ export function createChartStore(kv: KeyValue, pages: PageBlobs): ChartStore {
     },
     async remove(id) {
       await kv.delete(key(id));
+      await kv.delete(KV_CHART_TEMPO_PREFIX + id);
       await pages.delete(id);
     },
     image: (id) => pages.get(id),

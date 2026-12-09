@@ -225,6 +225,25 @@
   gap: var(--space-1);
 }
 
+.ch-tempo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ch-tempo-number {
+  box-sizing: border-box;
+  width: 5rem;
+  min-height: var(--target-min);
+  padding: var(--space-2);
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+}
+
 .ch-control-label,
 .ch-label {
   font-size: var(--type-small-size);

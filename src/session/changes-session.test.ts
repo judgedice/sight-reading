@@ -204,6 +204,36 @@ describe('a "Play the changes" drill on the fake backend', () => {
     expect(h.session.scale).toEqual({ scaleId: ref.id, bpm: 60 });
   }, 90_000);
 
+  it('runs a drill at the tempo chosen, anywhere from 40 to 176, in the plan, the record and the next try', async () => {
+    const h = await harness();
+    const ref = drillRef('voice-baritone', 'chord-tones');
+    const prepared = await h.session.prepareChanges(ref, settings({ listening: true }), 120);
+    expect(prepared.selection.settings.bpm).toBe(120);
+    expect(h.session.scale).toEqual({ scaleId: ref.id, bpm: 120 });
+    await h.session.ensureAudio();
+    await h.session.startTake();
+    for (let i = 0; i < 20 && h.be.log.scheduledTakes.length === 0; i++) await flush();
+    // Two bars of count-in, counted in beats, at the chosen tempo.
+    expect(h.session.takeClock).toMatchObject({ bpm: 120, countInBeats: 8 });
+    sing(h, 0.04);
+    await drive(h, 80, () => h.session.state === 'results');
+    expect(lastRecord(h)).toMatchObject({ kind: 'scale', bpm: 120 });
+    // The same drill again, and a History replay, keep the tempo.
+    await h.session.nextScale();
+    expect(h.session.scale).toEqual({ scaleId: ref.id, bpm: 120 });
+    const again = await h.session.preparedForRecord(lastRecord(h));
+    expect(again?.selection.settings.bpm).toBe(120);
+  }, 90_000);
+
+  it('does not bring a drill tempo into the scales range, only into the Metronome range', async () => {
+    const h = await harness();
+    const ref = drillRef('voice-baritone', 'roots');
+    expect((await h.session.prepareChanges(ref, settings(), 176)).selection.settings.bpm).toBe(176);
+    expect((await h.session.prepareChanges(ref, settings(), 40)).selection.settings.bpm).toBe(40);
+    expect((await h.session.prepareChanges(ref, settings(), 300)).selection.settings.bpm).toBe(176);
+    expect((await h.session.prepareChanges(ref, settings(), 5)).selection.settings.bpm).toBe(40);
+  });
+
   it('writes an alto saxophone drill in written pitch with the concert pitch the chart has, for the follower to hear', async () => {
     const h = await harness();
     const ref = drillRef('sax-alto', 'guide-tones');

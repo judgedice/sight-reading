@@ -20,6 +20,9 @@ export const KV_AUDIO_INPUT = 'audioInput';
 /** The view the player last chose on a chart (src/app/screens/chords): device-local, one choice for every chart. */
 export const KV_CHART_VIEW = 'chartView';
 
+/** The tempo of a chart's "Play the changes" drill, a number of beats a minute, under `chartTempo:<chart id>` (src/app/screens/chords): travels with a backup, removed with the chart. */
+export const KV_CHART_TEMPO_PREFIX = 'chartTempo:';
+
 /** The standalone metronome's last tempo, beats per bar and accent, `{ bpm, beatsPerBar, accent }` (src/app/metronome): device-local. */
 export const KV_METRONOME = 'metronome';
 /** Where the player left the Metronome's window, `{ x, y }` in CSS pixels (src/app/metronome): device-local. */

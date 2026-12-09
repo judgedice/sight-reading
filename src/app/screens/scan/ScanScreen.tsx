@@ -508,7 +508,7 @@ export function ScanScreen(_props: ScreenProps) {
   const requestedBars = settings.practice.bars;
   const note = prepared && !prepared.scale ? servedBarsNote(prepared, requestedBars) : null;
   const sLine = prepared && !prepared.scale ? sourceLine(prepared.source) : null;
-  const scaleChip = prepared?.scale ? copy(prepared.scale.changes ? 'changes.scan.chip' : 'scales.scan.chip', { title: scaleTitle(prepared.scale) }) : null;
+  const scaleChip = prepared?.scale ? copy(prepared.scale.changes ? 'changes.scan.chip' : 'scales.scan.chip', { title: scaleTitle(prepared.scale), bpm }) : null;
   // Practice has no reading timer: the same line for the whole read-through. Ranked says when the count-in is near.
   const soon = startingInSeconds(mode, remainingSec);
   const readHint = mode === 'practice' ? copy('scan.practice.readHint') : soon !== null ? copy('scan.ranked.soon', { seconds: soon }) : null;

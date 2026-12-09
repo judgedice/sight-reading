@@ -51,6 +51,13 @@ test('play the changes of a chart as an alto saxophonist: drill, results, back t
   await expect(panel).toContainText('Alto saxophone');
   await shot(page, '2-panel');
 
+  // The tempo starts at 60, can be set, and the chart keeps it: the panel says it, and the try screen's chip too.
+  await expect(panel.getByTestId('changes-bpm')).toHaveValue('60');
+  await panel.getByTestId('changes-bpm').fill('84');
+  await panel.getByTestId('changes-bpm').press('Enter');
+  await panel.getByRole('button', { name: 'Faster by one' }).click();
+  await expect(panel.getByTestId('changes-summary')).toContainText('At 85 beats a minute');
+
   await panel.getByTestId('changes-start').click();
   const scan = page.getByTestId('screen-practice.scan');
   await expect(scan).toHaveAttribute('data-state', 'scanning', { timeout: 30_000 });
@@ -58,6 +65,7 @@ test('play the changes of a chart as an alto saxophonist: drill, results, back t
   // The screen is named after the chart, and the way back says chart.
   await expect(scan).toContainText('Autumn changes, bars 1 to 2: chord tones');
   await expect(scan.getByRole('button', { name: 'Back to chart' })).toBeVisible();
+  await expect(scan).toContainText('85 beats a minute');
   // The notes are written for the alto: B D, E G sharp, then A C sharp E G sharp (a staff of 12 notes in bars 1 and 2: 2+2+4).
   await expect(scan.locator('[data-expected-idx]')).toHaveCount(8, { timeout: 30_000 });
   await shot(page, '3-scan');
@@ -73,6 +81,9 @@ test('play the changes of a chart as an alto saxophonist: drill, results, back t
   await page.getByRole('button', { name: 'Back to chart' }).first().click();
   await expect(page).toHaveURL(chartUrl);
   await expect(page.getByTestId('screen-chords-chart')).toBeVisible();
+  // The chart remembers the tempo for the next drill.
+  await page.getByTestId('play-changes-button').click();
+  await expect(page.getByTestId('changes-bpm')).toHaveValue('85');
 
   // The try is in History under the chart's name.
   await page.goto('./#/progress/history');
