@@ -43,12 +43,14 @@ Day total for 2026-12-07: 885 in agents, plus the main session's own use (not vi
 | 2026-12-09 | Item 4, Play the changes | 269 | 530 to 1,040 |
 | 2026-12-09 | QA re-test of the Mac feedback fixes | 187 | 150 |
 | 2026-12-09 | Product owner: decision registry, doc updates, review | 122 | 150 |
+| 2026-12-09 | Tempo control for Play the changes | 129 | 120 |
+| 2026-12-09 | Item 5, Reharmonize, first version | 322 | 700 to 1,380 |
 
 Day total for 2026-12-08 (one working stretch, afternoon through overnight): at least 3,291 in agents (2,503 overnight, then 788 on the owner's Mac feedback, started at the owner's request with the budget already spent), plus the main session's own use (not visible). Over the 2,000,000 budget by at least 1,291. The four planned pieces cost 636 against 960 to 2,120 estimated; the overrun is the owner's changes (583), QA (438), and QA fixes (846), none of which had an estimate.
 
 Daily report, 2026-12-08 at 3:43 PM Eastern: every agent run is in the ledger. No agent has run since the Mac feedback round. The allowance did not run out. It resets today at 4 PM.
 
-Budget day 2026-12-09 (from the Tuesday 4 PM reset): 578 in agents so far against 2,000,000, plus the main session's own use (not visible).
+Budget day 2026-12-09 (from the Tuesday 4 PM reset): 1,029 in agents so far against 2,000,000, plus the main session's own use (not visible).
 
 ## Run-outs
 
