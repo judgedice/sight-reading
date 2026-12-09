@@ -784,6 +784,39 @@ describe('Play the changes', () => {
     expect(q<HTMLInputElement>('[data-testid=changes-bpm]').value).toBe('93');
   });
 
+  it('does not start before the saved tempo is read, then starts at it', async () => {
+    const { svc, charts, kv, start } = withDrill();
+    await seedChart(charts, 'Dm7 G7 | Cmaj7');
+    await kv.set(KV_CHART_TEMPO_PREFIX + 'c1', 88);
+    await render(svc, <ChartScreen id="c1" />);
+    const real = kv.get.bind(kv);
+    let release: () => void = () => undefined;
+    (kv as { get: unknown }).get = (k: string) => (k === KV_CHART_TEMPO_PREFIX + 'c1' ? new Promise((r) => (release = () => r(real(k)))) : real(k));
+    click(q('[data-testid=play-changes-button]'));
+    await flush();
+    // Before it is read the panel shows no tempo (not 60), and Start does nothing.
+    expect(q<HTMLInputElement>('[data-testid=changes-bpm]').value).toBe('');
+    expect(q('[data-testid=changes-summary]').textContent).not.toContain('beats a minute');
+    expect(q('[data-testid=changes-start]').getAttribute('aria-disabled')).toBe('true');
+    click(q('[data-testid=changes-start]'));
+    expect(start).not.toHaveBeenCalled();
+    release();
+    await flush();
+    expect(q<HTMLInputElement>('[data-testid=changes-bpm]').value).toBe('88');
+    expect(q('[data-testid=changes-start]').getAttribute('aria-disabled')).toBeNull();
+    click(q('[data-testid=changes-start]'));
+    expect(start.mock.calls[0]![1]).toBe(88);
+  });
+
+  it('moves focus to the panel heading when it opens', async () => {
+    const { svc, charts } = withDrill();
+    await seedChart(charts, 'Dm7 G7 | Cmaj7');
+    await render(svc, <ChartScreen id="c1" />);
+    click(q('[data-testid=play-changes-button]'));
+    await flush();
+    expect(document.activeElement).toBe(q('#ch-changes-h'));
+  });
+
   it('keeps the drill tempo between 40 and 176, and ignores a stored value that is not a number', async () => {
     const { svc, charts, kv, start } = withDrill();
     await seedChart(charts, 'Dm7 G7 | Cmaj7');
@@ -880,8 +913,9 @@ describe('Reharmonize', () => {
     return { service, sound: { play, stop, prepare }, set };
   }
 
-  const open = async (text: string, instrument: ChartInstrument = ALTO_DRILL) => {
+  const open = async (text: string, instrument: ChartInstrument = ALTO_DRILL, storedTempo?: number) => {
     const s = setup(undefined, instrument);
+    if (storedTempo !== undefined) await s.kv.set(KV_CHART_TEMPO_PREFIX + 'c1', storedTempo);
     const start = vi.fn();
     s.svc.startChanges = start;
     const prog = fakeProgression();
@@ -936,6 +970,68 @@ describe('Reharmonize', () => {
     expect(twoFive.querySelector('.ch-reharm-why')!.textContent).toContain('G♯ø and C♯7♭9 are the two and the five of F♯-7 as a minor key has them');
     const dominant = card('secondary-dominant', 'Bar 2');
     expect(dominant.querySelector('.ch-reharm-why')!.textContent).toBe('F♯7 is the dominant seventh of B-7, a fifth above it, so playing it first pulls the ear towards B-7.');
+    // The V7 of F sharp minor is C sharp 7 in the sentence, in the change line and in the ii-V card, all the same root.
+    const into = card('secondary-dominant', 'Bar 1');
+    expect(into.querySelector('.ch-reharm-why')!.textContent).toContain('C♯7 is the dominant seventh of F♯-7');
+    expect(into.querySelector('.ch-reharm-change')!.textContent).toBe('Bar 1: AΔ for 4 beats becomes AΔ for 2 beats, then C♯7 for 2 beats.');
+    // And once kept, the Chord tones view writes that chord the same way.
+    click(into.querySelector('[data-testid=reharm-keep]')!);
+    await flush();
+    expect(tones()).toEqual(['AΔ', 'C♯7', 'F♯-7', 'B-7', 'E7']);
+  });
+
+  it('writes a tritone substitute as the flat second of its written target, and its tones from that root', async () => {
+    await open('Dm7 | G7 | Cmaj7');
+    // Concert G7 into Cmaj7 is E7 into Amaj7; the substitute is the flat second of A, B flat 7 (concert D flat 7).
+    const tritone = card('tritone');
+    expect(tritone.querySelector('.ch-reharm-change')!.textContent).toBe('Bar 2: E7 for 4 beats becomes B♭7 for 4 beats.');
+    click(tritone.querySelector('[data-testid=reharm-keep]')!);
+    await flush();
+    expect(tones()).toEqual(['B-7', 'B♭7', 'AΔ']);
+    expect([...document.querySelectorAll('[data-testid=tones-chord]')][1]!.textContent).toContain('B♭');
+  });
+
+  it('opens at the tempo the chart remembers for Play the changes, writes changes back, and Play the changes sees them', async () => {
+    const { kv, start } = await open('Dm7 | G7 | Cmaj7', ALTO_DRILL, 88);
+    expect(q<HTMLInputElement>('[data-testid=reharm-bpm]').value).toBe('88');
+    click(q('[data-testid=reharm-faster]'));
+    await flush();
+    expect(q<HTMLInputElement>('[data-testid=reharm-bpm]').value).toBe('89');
+    expect(await kv.get(KV_CHART_TEMPO_PREFIX + 'c1')).toBe(89);
+    click(q('[data-testid=reharm-hear-original]'));
+    await flush();
+    // The block chords sound at that tempo.
+    // Play the changes opens at the same tempo and starts at it.
+    click(q('[data-testid=play-changes-button]'));
+    await flush();
+    expect(q<HTMLInputElement>('[data-testid=changes-bpm]').value).toBe('89');
+    click(q('[data-testid=changes-start]'));
+    expect(start.mock.calls[0]![1]).toBe(89);
+  });
+
+  it('opens at 60 when the chart has no tempo', async () => {
+    await open('Dm7 | G7 | Cmaj7');
+    expect(q<HTMLInputElement>('[data-testid=reharm-bpm]').value).toBe('60');
+  });
+
+  it('moves focus to the panel heading when it opens', async () => {
+    await open('Dm7 | G7 | Cmaj7');
+    expect(document.activeElement).toBe(q('#ch-reharm-h'));
+  });
+
+  it('says which rule, bar and chord an out of date kept substitution was made for, written for the instrument', async () => {
+    const s = setup(undefined, ALTO_DRILL);
+    const prog = fakeProgression();
+    s.svc.progression = prog.service;
+    const doc = await seedChart(s.charts, 'Dm7 | G7 | Cmaj7');
+    const base = { rule: 'tritone' as const, from: { id: 'gone', symbol: 'G7', beats: 4, bar: 2 }, target: { id: 'gone2', symbol: 'Cmaj7' }, to: [{ symbol: 'Db7', beats: 4 }] };
+    await s.charts.save({ ...doc, version: 'reharm', reharm: [{ id: 'r1', ...base }, { id: 'r2', ...base, from: { id: 'gone', symbol: 'G7', beats: 4 } }] });
+    await render(s.svc, <ChartScreen id="c1" />);
+    click(q('[data-testid=reharmonize-button]'));
+    await flush();
+    const texts = [...document.querySelectorAll('[data-testid=reharm-stale]')].map((e) => e.querySelector('.ch-note')!.textContent);
+    expect(texts[0]).toContain('Tritone substitution at bar 2, made for E7: this no longer fits the chart');
+    expect(texts[1]).toContain('Tritone substitution, made for E7: this no longer fits the chart');
   });
 
   it('tries a suggestion in the new line without changing the chart, and one at a time', async () => {
@@ -969,7 +1065,7 @@ describe('Reharmonize', () => {
         { midis: [43, 59, 62, 65], beats: 4 },
         { midis: [48, 59, 64, 67], beats: 4 },
       ],
-      90,
+      60,
     ]);
     // The chord sounding is marked, and the button now stops.
     expect(q('[data-testid=reharm-original] [data-sounding=true]').textContent).toContain('D-7');
@@ -983,7 +1079,9 @@ describe('Reharmonize', () => {
 
     // The new line with the tritone substitute, slower.
     click(card('tritone').querySelector('[data-testid=reharm-try]')!);
-    choose('Tempo', '60');
+    const tempo = q<HTMLInputElement>('[data-testid=reharm-bpm]');
+    typeInto(tempo, '72');
+    act(() => void tempo.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
     await flush();
     click(q('[data-testid=reharm-hear-new]'));
     await flush();
@@ -994,7 +1092,7 @@ describe('Reharmonize', () => {
         { midis: [49, 59, 65, 68], beats: 4 },
         { midis: [48, 59, 64, 67], beats: 4 },
       ],
-      60,
+      72,
     ]);
     expect(q('[data-testid=reharm-hear-new]').textContent).toBe('Stop');
     // Playing is output only and never goes to the chart's own guitar strum.
@@ -1150,7 +1248,8 @@ describe('Reharmonize', () => {
     expect(document.querySelector('[role=radiogroup][aria-label="Version"]')).toBeNull();
     click(q('[data-testid=reharmonize-button]'));
     await flush();
-    expect(q('[data-testid=reharm-stale]').textContent).toContain('Tritone substitution: this no longer fits the chart');
+    // Out of date says the rule, the bar and the chord it was made for (the stored entry has no bar: the chord it was made for is looked up).
+    expect(q('[data-testid=reharm-stale]').textContent).toContain('Tritone substitution at bar 2, made for G7: this no longer fits the chart');
     // Without the block chords service there are no hear buttons, and the rest still works.
     expect(document.querySelector('[data-testid=reharm-hear-original]')).toBeNull();
     click(q('[data-testid=reharm-stale] [data-testid=reharm-remove]'));
