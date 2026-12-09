@@ -46,7 +46,7 @@ function ToneChord({ row, instrument, style }: { row: Row; instrument: ChartInst
       </>
     );
   }
-  const n = chordNotes(parsed, instrument.written, style);
+  const n = chordNotes(parsed, instrument.written, style, row.lead);
   return (
     <>
       <h3 className="ch-tones-symbol" data-testid="tones-symbol">

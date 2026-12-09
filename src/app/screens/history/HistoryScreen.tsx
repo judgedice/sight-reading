@@ -90,7 +90,7 @@ function HistoryRow({ row, detail, instrumentLabel }: { row: AttemptSummary; det
           <span className="hist-line hist-title" title={row.composer && !scale ? `${title}, ${row.composer}` : title}>
             {title}
           </span>
-          {detail ? <MetaLine className="hist-line hist-meta" instrument={instrumentLabel} levelServed={row.levelServed} detail={detail} scale={scale} /> : null}
+          {detail ? <MetaLine className="hist-line hist-meta" instrument={instrumentLabel} levelServed={row.levelServed} detail={detail} scale={row.scale ?? scale} /> : null}
         </span>
         <span className="hist-side">
           <time className="hist-time" dateTime={row.createdAt}>

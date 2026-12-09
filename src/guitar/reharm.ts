@@ -59,6 +59,18 @@ const SECOND_UP: Interval = { diatonic: 1, chromatic: 2 };
 const FLAT_SECOND_UP: Interval = { diatonic: 1, chromatic: 1 };
 const MINOR_THIRD_UP: Interval = { diatonic: 2, chromatic: 3 };
 
+/**
+ * How far above the chord it leads to a new chord stands, for the `k`th chord that rule puts in (0 is the first), or null
+ * for a chord that is not spelled from its target: the old chord kept before an inserted dominant, and minor iv. Used to
+ * write a new chord from its target's written name, so the V7 of F sharp minor is C sharp 7 on any instrument.
+ */
+export function leadInterval(rule: ReharmRule, k: number): Interval | null {
+  if (rule === 'tritone') return k === 0 ? FLAT_SECOND_UP : null;
+  if (rule === 'secondary-dominant') return k === 1 ? FIFTH_UP : null;
+  if (rule === 'ii-v') return k === 1 ? SECOND_UP : k === 2 ? FIFTH_UP : null;
+  return null;
+}
+
 const mod12 = (n: number): number => ((n % 12) + 12) % 12;
 const nameOf = (n: NoteName): string => n.step + (n.alter === 0 ? '' : n.alter > 0 ? '#' : 'b');
 
@@ -95,9 +107,11 @@ function alreadyDominantOf(p: ChordSymbol, target: ChordSymbol): boolean {
  * Offered when the chord is a dominant seventh (any extension or alteration) with no suspended tone and no slash bass,
  * and the next chord follows it directly, is major, minor or dominant with a plain root, and has its root a perfect
  * fifth below. The new chord is the plain dominant seventh a tritone away, spelled as the flat second of the chord it
- * resolves to, for the same beats.
+ * resolves to, for the same beats. When no key is known the chart's first chord is left alone: it is most likely the home chord.
  */
-export function tritoneSub(chords: readonly ReharmChord[], i: number): ReharmSuggestion | null {
+export function tritoneSub(chords: readonly ReharmChord[], i: number, key: ReharmKey | null): ReharmSuggestion | null {
+  // With no key known, the first chord is taken for the home chord (a blues I7 that is followed by its IV7): not offered.
+  if (!key && i === 0) return null;
   const here = chords[i];
   const next = chords[i + 1];
   if (!here || !next || next.breakBefore === true) return null;
@@ -111,7 +125,8 @@ export function tritoneSub(chords: readonly ReharmChord[], i: number): ReharmSug
 /**
  * A secondary dominant before the target chord at `i`.
  * Offered when the target is major, minor or dominant with a plain root and is not the home chord of the key (that
- * dominant is the key's own, not a secondary one); the chord before it follows directly, lasts at least two beats and is
+ * dominant is the key's own, not a secondary one; with no key known, neither is the first or the last chord of the chart, which
+ * most likely is home); the chord before it follows directly, lasts at least two beats and is
  * not already a dominant of the target (its V7 or the dominant a half step above). The chord before keeps its first
  * part and the target's dominant seventh takes the rest: half of it, and never more than four beats.
  * The suggestion replaces the chord before the target (`at` is `i - 1`).
@@ -121,6 +136,8 @@ export function secondaryDominant(chords: readonly ReharmChord[], i: number, key
   const prev = before(chords, i);
   if (!target || !prev || !isTarget(target.chord)) return null;
   if (key && target.chord.root.pc === key.tonic) return null;
+  // With no key known the first and the last chord of the chart are taken for the home chord: nothing is offered into them.
+  if (!key && (i === 0 || i === chords.length - 1)) return null;
   if (alreadyDominantOf(prev.chord, target.chord)) return null;
   const take = Math.min(4, Math.floor(prev.beats / 2));
   if (take < 1) return null;
@@ -203,7 +220,7 @@ export function minorFour(chords: readonly ReharmChord[], i: number, key: Reharm
 export function suggestReharm(chords: readonly ReharmChord[], key: ReharmKey | null): ReharmSuggestion[] {
   const out: ReharmSuggestion[] = [];
   for (let i = 0; i < chords.length; i++) {
-    const found = [tritoneSub(chords, i), secondaryDominant(chords, i + 1, key), twoFive(chords, i + 1), minorFour(chords, i, key)];
+    const found = [tritoneSub(chords, i, key), secondaryDominant(chords, i + 1, key), twoFive(chords, i + 1), minorFour(chords, i, key)];
     for (const s of found) if (s) out.push(s);
   }
   return out;

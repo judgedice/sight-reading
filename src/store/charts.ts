@@ -79,7 +79,8 @@ const REHARM_RULES: readonly string[] = ['tritone', 'secondary-dominant', 'ii-v'
 export interface ChartReharm {
   id: string;
   rule: ChartReharmRule;
-  from: { id: string; symbol: string; beats: number };
+  /** The chord replaced; `bar` is the bar it stood in when this was kept (absent in older charts), so an out of date entry can say where. */
+  from: { id: string; symbol: string; beats: number; bar?: number };
   /** The chord the new chords lead to, or null. */
   target: { id: string; symbol: string } | null;
   /** Plain chord symbols at concert pitch with their beats, in order. */
@@ -163,7 +164,7 @@ function reharm(v: unknown): ChartReharm | null {
   }
   // The new chords take exactly the time of the chord they stand for.
   if (to.reduce((n, c) => n + c.beats, 0) !== from['beats']) return null;
-  return { id: v['id'], rule: v['rule'] as ChartReharmRule, from: { id: from['id'], symbol: from['symbol'], beats: from['beats'] }, target, to };
+  return { id: v['id'], rule: v['rule'] as ChartReharmRule, from: { id: from['id'], symbol: from['symbol'], beats: from['beats'], ...(isNum(from['bar']) ? { bar: from['bar'] } : {}) }, target, to };
 }
 
 /**

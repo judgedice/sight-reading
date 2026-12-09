@@ -44,6 +44,8 @@ export interface ChordNotes {
   /** True when the written and concert symbols read differently. */
   transposed: boolean;
   tones: readonly ChordToneNote[];
+  /** The written root as a plain name: "A", "C#", "Bb". */
+  root: string;
   /** Written bass note of a slash chord, or null. */
   bass: string | null;
 }
@@ -158,9 +160,34 @@ function noteOfName(name: string): NoteName {
   return { step, alter: alter as -1 | 0 | 1, pc: (((STEP_PC[step] + alter) % 12) + 12) % 12 };
 }
 
-function spell(chord: ChordSymbol, root: NoteName): Spelling {
+/**
+ * The chords a root is judged by: the quality's family of everyday chords, as degree lists. One root is chosen for the
+ * whole family, so the extensions a symbol happens to name never move it (concert E7, E9, E13 and E7b9 on an alto
+ * saxophone all keep one written root). Suspensions, added tones and alterations of the fifth are left out of it.
+ */
+function familyDegrees(c: ChordSymbol): readonly (readonly Degree[])[] {
+  const q = c.quality;
+  if (q === 'dominant') {
+    const base: Degree[] = ['R', '3', '5', 'b7'];
+    return [base, [...base, '9'], [...base, '9', '13'], [...base, 'b9'], [...base, '#9'], [...base, '#11'], [...base, 'b13']];
+  }
+  if (q === 'major') {
+    const base: Degree[] = ['R', '3', '5', '7'];
+    return [base, ['R', '3', '5', '6'], [...base, '9'], [...base, '9', '#11'], [...base, '9', '13']];
+  }
+  if (q === 'minor') {
+    const base: Degree[] = ['R', 'b3', '5', 'b7'];
+    return [base, ['R', 'b3', '5', '6'], [...base, '9'], [...base, '9', '11'], [...base, '9', '11', '13']];
+  }
+  if (q === 'minor-major') return [['R', 'b3', '5', '7'], ['R', 'b3', '5', '7', '9']];
+  if (q === 'half-diminished') return [['R', 'b3', 'b5', 'b7'], ['R', 'b3', 'b5', 'b7', '11']];
+  if (q === 'diminished') return [['R', 'b3', 'b5', 'bb7']];
+  return [['R', '3', '#5', 'b7']];
+}
+
+function spell(chord: ChordSymbol, root: NoteName, degrees: readonly Degree[] = chordDegrees(chord)): Spelling {
   let respelled = 0;
-  const tones = chordDegrees(chord).map((degree): ChordToneNote => {
+  const tones = degrees.map((degree): ChordToneNote => {
     if (degree === 'R') return { degree, name: nameOf(root), guide: false };
     const raw = degreeNoteName(root, degree);
     const name = readableName(raw);
@@ -196,25 +223,50 @@ function enharmonicRoots(pc: number): NoteName[] {
   return out;
 }
 
-/** The root spelling a chart would print: fewest repeated letters, then fewest respelled tones, then fewest accidentals, then flats. */
+/**
+ * The root spelling a chart would print: of the written root and its enharmonic names, the one whose chord family (see
+ * `familyDegrees`) has fewest repeated letters, then fewest respelled tones, then fewest accidentals, then flats, summed
+ * over the family. The chord's own tones are then spelled from that root, so the root never depends on its extensions.
+ */
 function bestSpelling(chord: ChordSymbol, written: NoteName): Spelling {
-  const candidates = [written, ...enharmonicRoots(written.pc)].map((r) => spell(chord, r));
-  const rank = (s: Spelling) => [s.repeats, s.respelled, s.accidentals, s.root.alter > 0 ? 1 : 0];
-  let best = candidates[0]!;
-  for (const c of candidates.slice(1)) {
-    const a = rank(c);
-    const b = rank(best);
-    const i = a.findIndex((v, k) => v !== b[k]);
-    if (i >= 0 && a[i]! < b[i]!) best = c;
+  const family = familyDegrees(chord);
+  const roots = [written, ...enharmonicRoots(written.pc)];
+  const rank = (root: NoteName): number[] => {
+    const spelled = family.map((degrees) => spell(chord, root, degrees));
+    const sum = (f: (x: Spelling) => number): number => spelled.reduce((n, x) => n + f(x), 0);
+    return [sum((x) => x.repeats), sum((x) => x.respelled), sum((x) => x.accidentals), root.alter > 0 ? 1 : 0];
+  };
+  let best = roots[0]!;
+  let bestRank = rank(best);
+  for (const r of roots.slice(1)) {
+    const a = rank(r);
+    const i = a.findIndex((v, k) => v !== bestRank[k]);
+    if (i >= 0 && a[i]! < bestRank[i]!) {
+      best = r;
+      bestRank = a;
+    }
   }
-  return best;
+  return spell(chord, best);
 }
 
-/** The chord's tones as note names for an instrument whose written pitch is `written` above sounding pitch. */
-export function chordNotes(chord: ChordSymbol, written: Interval, style: SymbolStyle): ChordNotes {
+/** An inserted chord's place in its progression: the chord it leads to and how far above that chord's root it stands. */
+export interface SpellLead {
+  target: ChordSymbol;
+  by: Interval;
+}
+
+/**
+ * The chord's tones as note names for an instrument whose written pitch is `written` above sounding pitch.
+ *
+ * The written root is chosen in one of two ways, never from the chord's extensions. A chord of the chart takes the root a
+ * chart would print for its family (`bestSpelling`). A chord a reharmonization put in (`lead`) is spelled from the chord it
+ * leads to: the V7 of F sharp minor is C sharp 7, a tritone substitute is the flat second above its target.
+ */
+export function chordNotes(chord: ChordSymbol, written: Interval, style: SymbolStyle, lead?: SpellLead): ChordNotes {
   const moved = transposeNote(chord.root, written);
   const transposing = written.chromatic !== 0 || written.diatonic !== 0;
-  const spelling = transposing ? bestSpelling(chord, moved) : spell(chord, moved);
+  const led = lead && transposing ? transposeNote(noteOfName(chordNotes(lead.target, written, style).root), lead.by) : null;
+  const spelling = led ? spell(chord, led) : transposing ? bestSpelling(chord, moved) : spell(chord, moved);
   const root = spelling.root;
   let bass = chord.bass ? transposeNote(chord.bass, written) : null;
   if (bass && transposing) {
@@ -225,5 +277,5 @@ export function chordNotes(chord: ChordSymbol, written: Interval, style: SymbolS
   }
   const symbol = formatChordSymbol({ ...chord, root, bass, symbol: '' }, style);
   const concertSymbol = formatChordSymbol(chord, style);
-  return { symbol, concertSymbol, transposed: symbol !== concertSymbol, tones: spelling.tones, bass: bass ? nameOf(bass) : null };
+  return { symbol, concertSymbol, transposed: symbol !== concertSymbol, tones: spelling.tones, root: nameOf(root), bass: bass ? nameOf(bass) : null };
 }

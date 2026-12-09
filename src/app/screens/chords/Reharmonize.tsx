@@ -1,21 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
-import { chordNotes, prettyNote, type ChordSymbol, type ReharmKey, type ReharmSuggestion } from '../../../guitar/index.ts';
+import { chordNotes, prettyNote, type ChordSymbol, type ReharmKey, type ReharmSuggestion, type SpellLead } from '../../../guitar/index.ts';
 import type { ChartDoc, ChartReharm } from '../../../store/charts.ts';
 import { chordsCopy, type ChordsKey } from '../../../ui/copy/chords.ts';
 import { Button } from '../../../ui/components/form/Button.tsx';
 import { Select } from '../../../ui/components/form/Select.tsx';
+import { TempoControl, useChartTempo, useFocusOnOpen } from './TempoControl.tsx';
 import { useReadable } from '../scan/hooks.ts';
 import { timedRows, type TimedRow } from './changes.ts';
-import type { Row } from './model.ts';
+import { parseSymbol, type Row } from './model.ts';
 import {
   ALL_KEYS,
   chartBars,
   chartKeyOf,
   DEFAULT_RANGE_BARS,
-  HEAR_BPM,
-  HEAR_BPMS,
   keepSuggestion,
   keyId,
+  leadOf,
   newStrip,
   offered,
   originalStrip,
@@ -37,6 +37,13 @@ const IDLE: ProgressionState = { playing: false, index: null, failed: false };
 const NO_SOUND = { get: (): ProgressionState => IDLE, subscribe: (): (() => void) => () => undefined };
 
 type Which = 'original' | 'new';
+
+/** A chord of a suggestion with its length and what it is spelled from. */
+interface LedChord {
+  chord: ChordSymbol;
+  beats: number;
+  lead?: SpellLead | undefined;
+}
 
 /**
  * Reharmonize: the chart's chords in a range of bars beside what four named rules would put there. The player hears
@@ -73,7 +80,10 @@ export function Reharmonize({
   const all = useMemo(() => offered(timeline, keyInfo.key, kept.applied), [timeline, keyInfo.key, kept.applied]);
 
   const [range, setRange] = useState<{ from: number; to: number } | null>(null);
-  const [bpm, setBpm] = useState(HEAR_BPM);
+  // One tempo per chart, the same one Play the changes uses. Null until it has been read; nothing is heard before that.
+  const tempo = useChartTempo(doc.id);
+  const bpm = tempo.bpm;
+  const heading = useFocusOnOpen();
   const [tryingId, setTryingId] = useState<string | null>(null);
   const [which, setWhich] = useState<Which | null>(null);
   const state = useReadable(sound?.state ?? NO_SOUND);
@@ -98,28 +108,40 @@ export function Reharmonize({
   const fresh = useMemo(() => newStrip(timeline, indexes, kept.applied, trying), [timeline, indexes, kept.applied, trying]);
   const changed = fresh.some((c) => c.rule !== null);
 
-  const name = (c: ChordSymbol): string => chordNotes(c, instrument.written, doc.style).symbol;
+  const name = (c: ChordSymbol, lead?: SpellLead): string => chordNotes(c, instrument.written, doc.style, lead).symbol;
+  /** The chords a suggestion puts in, each with what it is spelled from. */
+  const withLeads = (s: ReharmSuggestion): LedChord[] => s.with.map((c, k) => ({ ...c, lead: leadOf(timeline, s, k) }));
   const keyName = (k: ReharmKey): string => {
     const concert = chordsCopy(`chords.reharm.key.${k.mode}` as ChordsKey, { tonic: prettyNote(writtenTonic(k, 0)) });
     const written = chordsCopy(`chords.reharm.key.${k.mode}` as ChordsKey, { tonic: prettyNote(writtenTonic(k, instrument.written.chromatic)) });
     return written === concert ? concert : chordsCopy('chords.reharm.key.concert', { key: written, concert });
   };
   const ruleName = (rule: ChartReharm['rule']): string => chordsCopy(`chords.reharm.rule.${rule}` as ChordsKey);
-  const chordBeats = (c: { chord: ChordSymbol; beats: number }): string => chordsCopy('chords.reharm.chordBeats', { symbol: name(c.chord), n: c.beats });
-  const changeText = (bar: number, old: { chord: ChordSymbol; beats: number }, to: readonly { chord: ChordSymbol; beats: number }[]): string =>
+  const chordBeats = (c: LedChord): string => chordsCopy('chords.reharm.chordBeats', { symbol: name(c.chord, c.lead), n: c.beats });
+  const changeText = (bar: number, old: LedChord, to: readonly LedChord[]): string =>
     chordsCopy('chords.reharm.change', { bar, from: chordBeats(old), to: to.map(chordBeats).reduce((a, b) => chordsCopy('chords.reharm.then', { first: a, next: b })) });
   const whyText = (s: ReharmSuggestion): string => {
     const old = timeline[s.at]!.chord;
     const target = s.target === null ? null : timeline[s.target]!.chord;
-    const newest = s.with[s.with.length - 1]!.chord;
+    const led = withLeads(s);
+    const newest = led[led.length - 1]!;
+    const second = led[1] ?? newest;
     return chordsCopy(`chords.reharm.why.${s.reason}` as ChordsKey, {
       old: name(old),
-      new: name(newest),
+      new: name(newest.chord, newest.lead),
       target: target ? name(target) : '',
-      two: name(s.with[1]?.chord ?? newest),
-      five: name(newest),
+      two: name(second.chord, second.lead),
+      five: name(newest.chord, newest.lead),
       key: keyInfo.key ? prettyNote(writtenTonic(keyInfo.key, instrument.written.chromatic)) : '',
     });
+  };
+
+  /** An out of date kept substitution: its rule, the bar it was made for and the chord it was made for, as the player's instrument writes it. */
+  const staleText = (k: ChartReharm): string => {
+    const bar = k.from.bar ?? timeline.find((t) => t.row.chord.id === k.from.id)?.bar;
+    const parsed = parseSymbol(k.from.symbol);
+    const chord = parsed.ok && parsed.chord.kind === 'chord' ? name(parsed.chord) : k.from.symbol;
+    return bar === undefined ? chordsCopy('chords.reharm.staleNoBar', { rule: ruleName(k.rule), chord }) : chordsCopy('chords.reharm.stale', { rule: ruleName(k.rule), bar, chord });
   };
 
   const stop = (): void => {
@@ -135,6 +157,7 @@ export function Reharmonize({
     }
     onHear();
     setWhich(w);
+    if (bpm === null) return;
     void sound.play(stripSound(strip), bpm).catch(() => setWhich(null));
   };
   const change = (fn: () => void): void => {
@@ -163,7 +186,7 @@ export function Reharmonize({
   return (
     <section className="ch-changes ch-reharm" data-testid="reharmonize" aria-labelledby="ch-reharm-h">
       <div className="ch-listhead">
-        <h2 id="ch-reharm-h" className="ch-h2">
+        <h2 id="ch-reharm-h" className="ch-h2" tabIndex={-1} ref={heading}>
           {chordsCopy('chords.reharm.heading')}
         </h2>
         <Button label={chordsCopy('chords.reharm.close')} variant="quiet" size="compact" onClick={onClose} />
@@ -193,15 +216,7 @@ export function Reharmonize({
               <span className="ch-control-label">{chordsCopy('chords.reharm.to')}</span>
               <Select ariaLabel={chordsCopy('chords.reharm.to')} value={String(to)} onChange={(v) => change(() => setRange({ from: Math.min(from, Number(v)), to: Number(v) }))} options={barOptions} />
             </div>
-            <div className="ch-control">
-              <span className="ch-control-label">{chordsCopy('chords.reharm.tempo')}</span>
-              <Select
-                ariaLabel={chordsCopy('chords.reharm.tempo')}
-                value={String(bpm)}
-                onChange={(v) => change(() => setBpm(Number(v)))}
-                options={HEAR_BPMS.map((b) => ({ value: String(b), label: chordsCopy('chords.reharm.tempo.value', { bpm: b }) }))}
-              />
-            </div>
+            <TempoControl tempo={tempo} testId="reharm" labelId="ch-reharm-tempo" />
           </div>
           <p className="ch-meta" data-testid="reharm-key" data-key-source={keyInfo.source}>
             {keyInfo.key ? chordsCopy(keyInfo.source === 'player' ? 'chords.reharm.key.player' : 'chords.reharm.key.inferred', { key: keyName(keyInfo.key) }) : chordsCopy('chords.reharm.key.unknown')}
@@ -216,7 +231,7 @@ export function Reharmonize({
               chords={original}
               name={name}
               soundingIndex={playing === 'original' ? state.index : null}
-              action={sound ? <Button label={playing === 'original' ? chordsCopy('chords.reharm.stop') : chordsCopy('chords.reharm.hear.original')} variant="secondary" size="compact" icon={playing === 'original' ? 'stop' : 'play'} onClick={() => hear('original', original)} data-testid="reharm-hear-original" /> : null}
+              action={sound ? <Button label={playing === 'original' ? chordsCopy('chords.reharm.stop') : chordsCopy('chords.reharm.hear.original')} variant="secondary" size="compact" icon={playing === 'original' ? 'stop' : 'play'} disabled={bpm === null} onClick={() => hear('original', original)} data-testid="reharm-hear-original" /> : null}
             />
             <Strip
               testId="reharm-new"
@@ -228,7 +243,7 @@ export function Reharmonize({
               ruleName={ruleName}
               soundingIndex={playing === 'new' ? state.index : null}
               note={changed ? null : chordsCopy('chords.reharm.new.same')}
-              action={sound ? <Button label={playing === 'new' ? chordsCopy('chords.reharm.stop') : chordsCopy('chords.reharm.hear.new')} variant="secondary" size="compact" icon={playing === 'new' ? 'stop' : 'play'} onClick={() => hear('new', fresh)} data-testid="reharm-hear-new" /> : null}
+              action={sound ? <Button label={playing === 'new' ? chordsCopy('chords.reharm.stop') : chordsCopy('chords.reharm.hear.new')} variant="secondary" size="compact" icon={playing === 'new' ? 'stop' : 'play'} disabled={bpm === null} onClick={() => hear('new', fresh)} data-testid="reharm-hear-new" /> : null}
             />
           </div>
           {state.failed && which !== null ? (
@@ -251,7 +266,7 @@ export function Reharmonize({
                 return (
                   <li key={id} className="ch-reharm-item" data-testid="reharm-suggestion" data-rule={s.rule} data-trying={on ? 'true' : undefined}>
                     <h4 className="ch-reharm-rule">{ruleName(s.rule)}</h4>
-                    <p className="ch-reharm-change">{changeText(t.bar, t, s.with)}</p>
+                    <p className="ch-reharm-change">{changeText(t.bar, t, withLeads(s))}</p>
                     <p className="ch-meta ch-reharm-why">{whyText(s)}</p>
                     <div className="ch-reharm-actions">
                       <Button
@@ -283,7 +298,7 @@ export function Reharmonize({
                 return (
                   <li key={a.kept.id} className="ch-reharm-item" data-testid="reharm-kept-item" data-rule={a.kept.rule}>
                     <h4 className="ch-reharm-rule">{ruleName(a.kept.rule)}</h4>
-                    <p className="ch-reharm-change">{changeText(t.bar, t, a.chords)}</p>
+                    <p className="ch-reharm-change">{changeText(t.bar, t, a.chords.map((c, k) => ({ ...c, lead: leadOf(timeline, { rule: a.kept.rule, target: a.target }, k) })))}</p>
                     <div className="ch-reharm-actions">
                       <Button label={chordsCopy('chords.reharm.remove')} variant="secondary" size="compact" aria-label={chordsCopy('chords.reharm.removeLabel', { rule: ruleName(a.kept.rule), bar: t.bar })} data-testid="reharm-remove" onClick={() => remove(a.kept)} />
                     </div>
@@ -292,7 +307,7 @@ export function Reharmonize({
               })}
               {kept.stale.map((k) => (
                 <li key={k.id} className="ch-reharm-item" data-testid="reharm-stale" data-rule={k.rule}>
-                  <p className="ch-note">{chordsCopy('chords.reharm.stale', { rule: ruleName(k.rule) })}</p>
+                  <p className="ch-note">{staleText(k)}</p>
                   <div className="ch-reharm-actions">
                     <Button label={chordsCopy('chords.reharm.remove')} variant="secondary" size="compact" aria-label={chordsCopy('chords.reharm.removeStale', { rule: ruleName(k.rule) })} data-testid="reharm-remove" onClick={() => remove(k)} />
                   </div>
@@ -323,7 +338,7 @@ function Strip({
   from: number;
   to: number;
   chords: readonly StripChord[];
-  name: (c: ChordSymbol) => string;
+  name: (c: ChordSymbol, lead?: SpellLead) => string;
   ruleName?: (rule: ChartReharm['rule']) => string;
   soundingIndex: number | null;
   note?: string | null;
@@ -338,7 +353,7 @@ function Strip({
       <ol className="ch-reharm-chords" aria-label={chordsCopy('chords.reharm.strip', { name: title, from, to })}>
         {chords.map((c, i) => (
           <li key={i} className="ch-reharm-chord" data-testid="reharm-chord" data-new={c.rule ? 'true' : undefined} data-trying={c.trying ? 'true' : undefined} data-sounding={soundingIndex === i ? 'true' : undefined} data-bar-start={i === 0 || chords[i - 1]!.bar !== c.bar ? 'true' : undefined}>
-            <span className="ch-reharm-symbol">{name(c.chord)}</span>
+            <span className="ch-reharm-symbol">{name(c.chord, c.lead)}</span>
             <span className="ch-reharm-beats">{chordsCopy('chords.reharm.beats', { n: c.beats })}</span>
             {c.rule && ruleName ? <span className="ui-visually-hidden">{chordsCopy('chords.reharm.tag', { rule: ruleName(c.rule) })}</span> : null}
           </li>

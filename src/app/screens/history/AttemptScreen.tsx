@@ -279,7 +279,7 @@ export function AttemptScreen({ route }: ScreenProps) {
           {scale ? (patternLine(record.scale?.pattern ?? '') ?? '') : record.credit.composerDates ? `${record.credit.composer} (${record.credit.composerDates})` : record.credit.composer}
         </p>
         <p className="hist-attempt-meta">
-          <MetaLine instrument={inst ? instrumentName(inst) : record.instrumentId} levelServed={record.levelServed} detail={detail} scale={scale} />
+          <MetaLine instrument={inst ? instrumentName(inst) : record.instrumentId} levelServed={record.levelServed} detail={detail} scale={record.scale ?? scale} />
         </p>
         <p className="hist-attempt-when">
           {status === 'not-graded' ? <GradeBadge kind={status} /> : <ModePill mode={status} size="compact" testId="attempt-mode" />}

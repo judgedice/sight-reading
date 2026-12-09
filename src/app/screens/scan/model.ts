@@ -2,6 +2,7 @@
 import type { Configs, ExcerptSource, KeySig, PreparedExcerpt } from '../../../core/types.ts';
 import { countInBarsFor } from '../../../session/index.ts';
 import { copy } from '../../../ui/copy/copy.ts';
+import { scaleKindLabel } from '../scales/index.ts';
 import { beatUnit } from '../setup/model.ts';
 import { keyName } from '../setup/key-names.ts';
 
@@ -24,7 +25,10 @@ export function formatClock(sec: number): string {
 
 /** "Level 5 · E major · 6/8 · ♩. = 60 · 10 bars"; a scale reads "Scale · C major · 4/4 · ♩ = 66 · 3 bars" (PLAN ruling 68). */
 export function scanSummary(p: PreparedExcerpt): string {
-  return copy(p.scale ? 'scales.summary' : 'scan.summary', {
+  // A drill made from a chart is named for its kind (Roots, Chord tones, Guide tones), not called a scale.
+  const drill = p.scale?.changes ? scaleKindLabel(p.scale) : '';
+  return copy(p.scale?.changes ? 'changes.summary' : p.scale ? 'scales.summary' : 'scan.summary', {
+    drill,
     level: p.levelServed,
     key: keyName(p.writtenKey),
     meter: meterString(p),

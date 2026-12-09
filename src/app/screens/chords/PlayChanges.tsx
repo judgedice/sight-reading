@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { buildChangesDrill } from '../../../guitar/changes.ts';
 import { changesScaleRef } from '../../../session/index.ts';
 import type { ChangesDrill } from '../../../core/types.ts';
@@ -6,10 +6,10 @@ import { chordsCopy, type ChordsKey } from '../../../ui/copy/chords.ts';
 import { Button } from '../../../ui/components/form/Button.tsx';
 import { SegmentedControl } from '../../../ui/components/form/SegmentedControl.tsx';
 import { useNavigate } from '../../router.tsx';
-import { KV_CHART_TEMPO_PREFIX } from '../../../store/keys.ts';
-import { clampDrillBpm, DRILL_BPM, DRILL_BPM_MAX, DRILL_BPM_MIN, drillSections, type DrillSection } from './changes.ts';
+import { drillSections, type DrillSection } from './changes.ts';
 import type { Row } from './model.ts';
-import { useChordsServices, type ChartInstrument } from './services.ts';
+import type { ChartInstrument } from './services.ts';
+import { TempoControl, useChartTempo, useFocusOnOpen } from './TempoControl.tsx';
 
 const DRILLS: readonly ChangesDrill[] = ['roots', 'chord-tones', 'guide-tones'];
 
@@ -36,40 +36,17 @@ export function PlayChanges({
   onClose: () => void;
 }) {
   const navigate = useNavigate();
-  const kv = useChordsServices().videos.kv;
-  // The chart's own tempo, kept under its id; a chart that has none (an older one) opens at 60.
-  const [bpm, setBpm] = useState(DRILL_BPM);
-  const [draft, setDraft] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    kv.get(KV_CHART_TEMPO_PREFIX + chartId).then(
-      (v) => {
-        const n = typeof v === 'number' ? clampDrillBpm(v) : null;
-        if (live && n !== null) setBpm(n);
-      },
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [kv, chartId]);
-  const choose = (v: number): void => {
-    const n = clampDrillBpm(v);
-    if (n === null) return;
-    setBpm(n);
-    kv.set(KV_CHART_TEMPO_PREFIX + chartId, n).catch(() => undefined);
-  };
-  const commit = (): void => {
-    if (draft !== null && draft.trim() !== '') choose(Number(draft));
-    setDraft(null);
-  };
+  // The chart's own tempo, shared with Reharmonize: null until it has been read, so Start never uses a tempo that was not chosen.
+  const tempo = useChartTempo(chartId);
+  const bpm = tempo.bpm;
+  const heading = useFocusOnOpen();
   const sections = useMemo(() => drillSections(rows), [rows]);
   const [drill, setDrill] = useState<ChangesDrill>('chord-tones');
   const [part, setPart] = useState(sections[0]?.id ?? '0');
   const section = sections.find((s) => s.id === part) ?? sections[0];
   const range = instrument.drillRange;
   const start = (): void => {
-    if (!section || !range) return;
+    if (!section || !range || bpm === null) return;
     const changes = buildChangesDrill({
       chords: section.chords,
       drill,
@@ -86,7 +63,7 @@ export function PlayChanges({
   return (
     <section className="ch-changes" data-testid="play-changes" aria-labelledby="ch-changes-h">
       <div className="ch-listhead">
-        <h2 id="ch-changes-h" className="ch-h2">
+        <h2 id="ch-changes-h" className="ch-h2" tabIndex={-1} ref={heading}>
           {chordsCopy('chords.changes.heading')}
         </h2>
         <Button label={chordsCopy('chords.changes.close')} variant="quiet" size="compact" onClick={onClose} />
@@ -119,36 +96,13 @@ export function PlayChanges({
                 />
               </div>
             ) : null}
-            <div className="ch-control">
-              <span className="ch-control-label" id="ch-changes-tempo">
-                {`${chordsCopy('chords.changes.tempoLabel')}, ${chordsCopy('chords.changes.tempoUnit')}`}
-              </span>
-              <div className="ch-tempo" role="group" aria-labelledby="ch-changes-tempo">
-                <Button label="−" aria-label={chordsCopy('chords.changes.slower')} variant="secondary" size="compact" disabled={bpm <= DRILL_BPM_MIN} onClick={() => choose(bpm - 1)} data-testid="changes-slower" />
-                <input
-                  className="ch-tempo-number"
-                  type="number"
-                  inputMode="numeric"
-                  aria-labelledby="ch-changes-tempo"
-                  data-testid="changes-bpm"
-                  min={DRILL_BPM_MIN}
-                  max={DRILL_BPM_MAX}
-                  value={draft ?? String(bpm)}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onBlur={commit}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') commit();
-                  }}
-                />
-                <Button label="+" aria-label={chordsCopy('chords.changes.faster')} variant="secondary" size="compact" disabled={bpm >= DRILL_BPM_MAX} onClick={() => choose(bpm + 1)} data-testid="changes-faster" />
-              </div>
-            </div>
+            <TempoControl tempo={tempo} testId="changes" labelId="ch-changes-tempo" />
           </div>
           <p className="ch-meta" data-testid="changes-summary">
-            {`${partLabel(section, sections.length === 1)}. ${chordsCopy(`chords.changes.drill.${drill}.hint` as ChordsKey)} ${chordsCopy('chords.changes.tempo', { bpm })}`}
+            {`${partLabel(section, sections.length === 1)}. ${chordsCopy(`chords.changes.drill.${drill}.hint` as ChordsKey)}${bpm === null ? '' : ` ${chordsCopy('chords.changes.tempo', { bpm })}`}`}
           </p>
           <div>
-            <Button label={chordsCopy('chords.changes.start')} variant="primary" onClick={start} data-testid="changes-start" />
+            <Button label={chordsCopy('chords.changes.start')} variant="primary" onClick={start} disabled={bpm === null} data-testid="changes-start" />
           </div>
         </>
       )}

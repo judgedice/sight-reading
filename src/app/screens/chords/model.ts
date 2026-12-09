@@ -13,6 +13,7 @@ import {
   type ParsedChord,
   type Plan,
   type PlanStep,
+  type SpellLead,
   type Voicing,
 } from '../../../guitar/index.ts';
 import type { ChartBox, ChartChord, ChartDoc, ChartProfile, ChartReharmRule, ChartSymbolStyle, ChartSystem } from '../../../store/charts.ts';
@@ -157,6 +158,8 @@ export interface Row {
   beats?: number;
   /** The rule that put this chord here, in a version with kept substitutions. */
   reharm?: ChartReharmRule;
+  /** For a chord a substitution put in: the chord it leads to and how far above it this one stands, so it is spelled from its target. */
+  lead?: SpellLead;
 }
 
 export interface ChartPlan {

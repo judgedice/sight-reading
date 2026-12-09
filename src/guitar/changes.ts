@@ -14,7 +14,7 @@
  */
 import type { ChangesDrill, ChangesNote, ChangesRef, Interval, SpelledPitch, Step } from '../core/types.ts';
 import { chordNotes } from './chord-notes.ts';
-import type { ChordNotes } from './chord-notes.ts';
+import type { ChordNotes, SpellLead } from './chord-notes.ts';
 import type { ChordSymbol, Degree } from './types.ts';
 
 const NATURAL_PC: Readonly<Record<Step, number>> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -25,6 +25,8 @@ const BEATS_PER_BAR = 4;
 export interface DrillChord {
   chord: ChordSymbol;
   beats: number;
+  /** Set on a chord a reharmonization put in: the chord it leads to, so it is spelled as the Chord tones view spells it. */
+  lead?: SpellLead;
 }
 
 export interface ChangesInput {
@@ -137,8 +139,8 @@ export function buildChangesDrill(o: ChangesInput): ChangesRef {
   let beat = 0;
   let prev: number | null = null;
   for (const c of o.chords) {
-    const w = chordNotes(c.chord, o.written, 'plain');
-    const k = chordNotes(c.chord, concertWritten, 'plain');
+    const w = chordNotes(c.chord, o.written, 'plain', c.lead);
+    const k = chordNotes(c.chord, concertWritten, 'plain', c.lead);
     const m = members(w);
     const at = (idx: number): { written: string; concert: string } => ({ written: w.tones[idx]!.name, concert: k.tones[idx]?.name ?? w.tones[idx]!.name });
     const push = (idx: number, midi: number, from: number, len: number): void => {

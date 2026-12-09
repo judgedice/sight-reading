@@ -60,6 +60,8 @@ test('reharmonize a chart as an alto saxophonist: try, hear both, keep, switch v
   await expect(tritone).toContainText('Bar 2: E7 for 4 beats becomes B♭7 for 4 beats.');
   await expect(tritone).toContainText('B♭7 is the dominant seventh a tritone away from E7');
   await expect(panel.getByTestId('reharm-kept-none')).toBeVisible();
+  // Focus moves to the panel's heading when it opens.
+  await expect(panel.getByRole('heading', { name: 'Reharmonize', level: 2 })).toBeFocused();
   await shot(page, '1-panel', true);
 
   // Try it: the new line changes, the original and the chart do not.
@@ -70,7 +72,8 @@ test('reharmonize a chart as an alto saxophonist: try, hear both, keep, switch v
   await shot(page, '2-trying', true);
 
   // Hear original, then Hear new: one sounds at a time, the chord sounding is marked, and Stop stops it.
-  await panel.getByRole('combobox', { name: 'Tempo' }).selectOption('60');
+  // The tempo is the chart's own (60 until it is set), the same control Play the changes uses.
+  await expect(panel.getByTestId('reharm-bpm')).toHaveValue('60');
   await panel.getByTestId('reharm-hear-original').click();
   await expect(panel.getByTestId('reharm-hear-original')).toHaveText('Stop');
   await expect(original.locator('[data-sounding=true]')).toHaveCount(1);
