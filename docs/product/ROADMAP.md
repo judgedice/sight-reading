@@ -1,6 +1,6 @@
 # Sightread roadmap
 
-Written 2026-12-07. `docs/PLAN.md` still holds the rulings; anything here that changes one needs a new ruling before it is built. Decisions made since are in `docs/product/DECISIONS.md`. Dated status notes (2026-12-08) follow each section that has moved; the original text is kept.
+Written 2026-12-07. `docs/PLAN.md` still holds the rulings; anything here that changes one needs a new ruling before it is built. Decisions made since are in `docs/product/DECISIONS.md`. Dated status notes (2026-12-08 and 2026-12-09) follow each section that has moved; the original text is kept.
 
 ## Vision and who it is for
 
@@ -107,6 +107,16 @@ Sizes: S is days, M is two to four weeks, L is more than a month.
 - **Changed by you:** the tabs are **Learn** and **Charts**; **Progress** is a bubble in the bar with **History** inside it; the count-in is two bars on every try; guitar players open a chart on **Guitar shapes**. See D-019 to D-037.
 - **Superseded in the text below:** "a one-bar count-in" under What exists today; the Home name; "A standalone tuner and metronome screen" under What we will not build (you asked for both as icons, D-021).
 
+## Status on 2026-12-09
+
+- **Item 4, Play the changes: shipped (first version).** The **Play the changes** button on a chart offers **Roots**, **Chord tones**, and **Guide tones**, written for the player's instrument and in its range, one part of the chart at a time, run as a try through the scale pipeline (two-bar count-in, marks, results, History). A tempo control (40 to 176, remembered per chart) landed the same day (D-043). It is practice only (D-046).
+  - Leaves out, compared with the text of item 4: drills in any meter but 4/4 (D-047); altered-scale or other pattern drills beyond the three above; a **Charts** kind in History (drills sit under **Scales**, D-049); a ranked or kept score (decision 3, D-046); any count of days played or score trend per tune, which the "worked if" line needs.
+- **Item 5, Reharmonize: shipped (first version).** The **Reharmonize** button on a chart shows the four rules (D-044) over a range of bars, the original and new chords side by side, both heard as block chords on the piano sound, **Keep** and **Remove**, and a **Version** switch (**Original** or **Reharmonized**) that Play the changes and the other views follow. Kept substitutions are stored in the chart (schema version 2, D-053).
+  - Leaves out, compared with the text of item 5: hearing at the chart's own tempo (a picker of nine tempos from 50 to 160, opening at 90, is used); a bar range picked as parts of the chart (From and To bars, Open decision 14); a secondary dominant into the tonic; the tritone for a dominant that does not resolve down a fifth; minor iv in a minor key; stacked substitutions (D-051); the reharmonized version on the **Page** view (D-052); and any use of the player's recording or microphone, which the roadmap never asked for.
+  - Kept from the text: the "does not" line holds. Nothing rewrites a melody, checks a fit, voice-leads, recommends a tune, learns a style, or goes online, and every suggestion names its rule.
+- **Decisions 3 and 4 above:** built as the recommendation for decision 3 (practice only) and the stated four rules for decision 4, both still without a direct owner answer except D-044. The measures of "worked if" for both items cannot be read from the app; see `REVIEW-2026-12-09.md`.
+- **Not built:** item 2 (needs your time at the Mac), items 6 to 10, and Search.
+
 ## What we will not build
 
 - **Accounts, sync, leaderboards, or teacher classrooms.** The product promise is that everything stays on your device, and none of this serves a single player practising.
@@ -133,8 +143,9 @@ Sizes: S is days, M is two to four weeks, L is more than a month.
 | 1. Finish the try loop | Shipped in pieces, 2026-12-04 to 2026-12-08; not yet confirmed on the Mac |
 | 2. First real-hardware check | Not started; waits for the owner |
 | 3. Charts for every instrument | Shipped 2026-12-08 |
-| 4. Play the changes | Being built |
-| 5 to 10 | Not started |
+| 4. Play the changes | Shipped, first version, 2026-12-09 (see Status on 2026-12-09) |
+| 5. Reharmonize | Shipped, first version, 2026-12-09 (see Status on 2026-12-09) |
+| 6 to 10 | Not started |
 | Tuner | Shipped 2026-12-08, as an icon in the bar |
 | Metronome | Shipped 2026-12-08, as a floating window |
 | Search | Not started |

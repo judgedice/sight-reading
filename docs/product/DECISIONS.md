@@ -37,18 +37,30 @@ Kept by the product owner role (D-042), updated at each round's review. "Owner" 
 | D-028 | 2026-12-08 | The tabs are Learn and Charts. "Home" is renamed Learn. | Owner | In force; shipped. Supersedes R78 for the tab name and the "Home" back links. | `routes.tsx` TABS; `nav.home` is "Learn" |
 | D-029 | 2026-12-08 | Progress is a bubble on the right of the top bar showing a small visual of progress; History lives inside Progress. | Owner | In force; shipped | `progress-bubble/`; `/progress/history` |
 | D-030 | 2026-12-08 | The bubble measures rank, drawn as a ring of the way to the next rank. | Lead (owner: "I don't know") | In force; open to change, see Open decisions | `nav.progress.bubble` |
-| D-031 | 2026-12-08 | Reharmonize starts with four rules: tritone substitution, secondary dominant, ii-V into a target, and minor iv. | Lead (owner: "I don't know") | In force; not built (item 5) | `ROADMAP.md` item 5 |
+| D-031 | 2026-12-08 | Reharmonize starts with four rules: tritone substitution, secondary dominant, ii-V into a target, and minor iv. | Lead (owner: "I don't know") | In force; first version built 2026-12-09 (D-044) | `ROADMAP.md` item 5 |
 | D-032 | 2026-12-08 | The daily token budget is 2,000,000, and a QA team checks code and experience each round. | Owner | In force; supersedes D-001 | `BUDGET.md` |
 | D-033 | 2026-12-08 | The review screen says it is a review, and a Slower button sits beside Listen. | Owner | In force; shipped | `results/review`; `listen.slower` |
 | D-034 | 2026-12-08 | The save-diagnostics dialog closes after a save. | Owner | In force; shipped | Diagnostics dialog |
 | D-035 | 2026-12-08 | A message dictionary lives in Settings, Advanced. | Owner | In force; shipped | `settings.advanced.dictionary` |
 | D-036 | 2026-12-08 | The "several marks changed" banner needs at least three changed marks, and mentions the microphone only when the signal is poor. | Owner | In force; shipped | `results` banner |
-| D-037 | 2026-12-08 | First-run setup can be rerun from Settings, Advanced ("Run setup again"), keeping scores, history, and difficulty. | Owner | In force; shipped | `settings.advanced.setup.run` |
+| D-037 | 2026-12-08 | First-run setup can be rerun from Settings, Advanced ("Run setup again"), keeping scores, history, and difficulty. | Owner | In force; shipped. Difficulty kept from 2026-12-09 (D-045). | `settings.advanced.setup.run` |
 | D-038 | 2026-12-08 | Reports to the owner cover plan versus actual, scope, and budget. | Owner | In force | This registry, review notes |
 | D-039 | 2026-12-08 | A product owner role reviews each round and keeps this registry. | Owner | In force | This file |
 | D-040 | 2026-12-08 | The Metronome stops when a count-in starts. | Lead | In force as written in the roadmap; not confirmed in code | `ROADMAP.md` Owner additions |
 | D-041 | 2026-12-08 | Budget practice: QA is budgeted at about 40 percent of build cost for each step, and no agent starts whose low estimate exceeds what is left in the day. | Lead (recorded as the adjustment after the overrun) | In force | `BUDGET.md` Overruns |
 | D-042 | 2026-12-08 | The product owner keeps the registry and the review in `docs/product/`, and does not edit `src/`, `src-tauri/`, `e2e/`, or the owner-requests ledger. | Lead | In force | This file |
+| D-043 | 2026-12-09 | Play the changes has a tempo control, 40 to 176 beats a minute, remembered for each chart. A chart with no remembered tempo opens at 60. | Owner | In force; shipped | `PlayChanges.tsx`; `chartTempo:` key in `keys.ts` |
+| D-044 | 2026-12-09 | Reharmonize is started with the four rules of D-031: tritone substitution, secondary dominant, ii-V into a target, and minor iv. | Owner | In force; first version shipped. Settles that the build starts with these four; whether they are the right set for the music played stays open for use (see Open decisions). | `Reharmonize.tsx`, `guitar/reharm.ts` |
+| D-045 | 2026-12-09 | **Run setup again** in Settings, Advanced keeps scores, history, and difficulty. | Owner | In force; shipped. Refines D-037: the difficulty was the part not yet kept until the fix of 2026-12-09. | `settings.advanced.setup.run`; `app-services.ts` |
+| D-046 | 2026-12-09 | Drills from a chart are practice only and unranked: they give a marked score but no XP, rank, or streak credit, and they never change the difficulty. There is no **Keep my score** choice on them. | Lead (default; the owner has not ruled; roadmap decision 3 recommended it) | In force; shipped; open to change | `practice-session.ts` `prepareChanges` |
+| D-047 | 2026-12-09 | Drills are always in 4/4, with the chart's own bar numbers. A chart in another meter is drilled as if in 4/4. | Lead (default) | In force; shipped | `changes.ts` `BEATS_PER_BAR` |
+| D-048 | 2026-12-09 | A chart of more than eight bars is drilled in parts, cut at the ends of its lines where it can be, otherwise every eight bars. | Lead (default) | In force; shipped | `drillSections` |
+| D-049 | 2026-12-09 | A drill try is listed in History under the **Scales** kind, named by its chart, bars, and drill ("Autumn Leaves, bars 1 to 8: chord tones"). History has no **Charts** kind yet. | Lead (default) | In force; shipped; the **Charts** kind in `NAVIGATION.md` step 2 is not built | `scaleTitle`; `HistoryScreen.tsx` |
+| D-050 | 2026-12-09 | Reharmonize works in a key that is inferred from the chart's chords, shown on screen, and changeable by the player (**Auto** or any of 24 keys). The choice is kept with the chart. | Lead (default) | In force; shipped | `chartKeyOf`; `chords.reharm.key.*` |
+| D-051 | 2026-12-09 | Substitutions do not stack. Each kept substitution replaces exactly one original chord, and a chord already changed is not offered again. | Lead (default) | In force; shipped | `offered`, `keepSuggestion` in `reharm.ts` |
+| D-052 | 2026-12-09 | The **Page** view always shows the chart as written, never the reharmonized version, and says so when the reharmonized version is chosen. | Lead (default) | In force; shipped | `chords.reharm.version.page` |
+| D-053 | 2026-12-09 | The chart document moves to schema version 2 (adds the key, the kept substitutions, and the chosen version). A version 1 document is read and upgraded. An older build drops a version 2 chart instead of guessing, so a backup made now cannot bring its charts back into an older build. | Lead (default) | In force; shipped | `CHART_SCHEMA_VERSION` in `store/charts.ts` |
+| D-054 | 2026-12-09 | Block-chord playback (Reharmonize, Hear both) and the Metronome are mutually exclusive: starting one stops the other. | Lead (default) | In force; shipped | `practice-session.ts` `playChords` |
 
 ## Open decisions
 
@@ -59,8 +71,19 @@ For the owner unless noted.
 3. **Guitar cannot be chosen as an instrument.** Charts opens on Guitar shapes for guitar players (D-026), but guitar is not in the instrument picker, so nobody can be one. Add it, or make the default a chart setting?
 4. **Where the Metronome stops.** It stops on a count-in (D-040), but the tools are now visible on every screen with chrome. Should it also stop on screens without the tools, such as the setup wizard?
 5. **What the bubble measures.** Rank was the lead's default (D-030). Streak, today's minutes, or a score trend are the alternatives.
-6. **Tuner and Metronome during a try.** `NAVIGATION.md` section 9 said neither is available during a count-in or a try. The shell draws both icons on every chrome but onboarding, including the try. Keep them, or hide them during a try?
-7. **Search.** Decided (D-014), not scheduled. Build it before or after item 4?
+6. **Tuner and Metronome during a try.** Answered 2026-12-09 and confirmed by QA: both icons are shown and disabled during a try. `NAVIGATION.md` section 9 is updated to say so.
+7. **Search.** Decided (D-014), not scheduled. Item 4 is built, so the question is now: before or after item 6? See `REVIEW-2026-12-09.md`.
 8. **Roadmap decisions 2 to 7** are still unanswered: how many recordings to keep (20 is built), whether chart drills count with Keep my score, whether the four rules are right (D-031 is a lead default), whether a marked try over a backing is worth building, when the Mac check can run, and whether to allow reharmonize.com.
 9. **Allowance reset time zone** is assumed US Eastern (D-002). Confirm.
 10. **A ruling for stored recordings.** R9 says no stored audio. The app now keeps the last 20 tries. The owner asked for it (D-015), so the question is only whether to record an amendment to R9 in `docs/PLAN.md`.
+11. **R87 needs an amendment.** Charts now have a microphone, a score, and History entries through Play the changes. See `REVIEW-2026-12-09.md` for the wording.
+12. **Chart drills and Keep my score.** Practice only is the built default (D-046). Should a drill ever be ranked? This is roadmap decision 3, still without an owner answer.
+
+Open questions from the Reharmonize builder, for the owner unless noted:
+
+13. **Secondary dominant into the tonic.** It is not offered when the target is the home chord of the key, because that dominant is the key's own and not a secondary one. Should a V7 into the tonic be offered anyway?
+14. **Bar range.** The player sets From and To bars. Should the range be parts of the chart (the same parts as Play the changes) instead?
+15. **Tritone scope.** The tritone rule is offered only for a dominant that resolves down a fifth. Should it also be offered for a dominant that resolves another way?
+16. **Minor iv output.** The chord qualities the minor iv rule writes: for the IV chord a minor, minor 6, or minor 7 to match it, and for the ii chord a minor on the fourth degree with a sixth (or plain minor for a triad). Are they the ones you would play?
+17. **Rule name wording.** The ii-V rule reads "Two-five (ii-V) into a chord". Is that the name you want?
+18. **Next after a drill.** After a drill try, **Next** returns to the chart, not to the next part. Should it go to the next part when the chart has one?

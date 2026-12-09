@@ -146,6 +146,8 @@ This keeps the breakpoints in `design/tokens.json` and the chrome levels in the 
 - **Play the changes** and **Reharmonize** appear on the chart. Back links name the origin. History gains the **Charts** kind. No tab changes.
 - Test: start a drill from a chart, finish, and say where you expect to land; find that try afterwards; keep one substitution and find it again next day.
 
+Status, 2026-12-09: step 2 shipped in its first version. **Play the changes** and **Reharmonize** are two buttons on the chart; only one panel is open at a time. After a drill, the results button reads **Back to chart** and returns to the chart, and **Next** does not move to the next part. What step 2 leaves out: the breadcrumb that names the origin, and the **Charts** kind in History (a drill is listed under **Scales**, with the chart's name in its title). Kept substitutions show as a **Version** switch on the chart, **Original** or **Reharmonized**, which the **Chord tones**, **Guitar shapes**, and Play the changes follow; the **Page** view always shows the chart as written. The step's third test, "find that try afterwards", has to be run with the owner.
+
 Status, 2026-12-08: step 1 shipped. Part of step 3 was brought forward at the owner's request: **History** moved inside **Progress**, and **Progress** became a bubble. The tabs are **Learn** and **Charts**, not the four listed in step 3. **Sight reading** and Today's practice are not built.
 
 **Step 3, Next (item 6). The one structural change.**
@@ -175,6 +177,8 @@ Status, 2026-12-08: step 1 shipped. Part of step 3 was brought forward at the ow
 This tree replaces the sitemap in section 3. Four destinations plus the gear: **Home**, **Sight reading**, **Charts**, **Progress**.
 
 Built so far (2026-12-08, owner's words): the main tabs are **Learn** (the old Home; the route stays `/`) and **Charts**. **Progress** is a round bubble at the right of the bar, before the Tuner, the Metronome and the gear, with the player's way to the next rank drawn as a ring round the rank; its address is `/progress`, with **Overview** and **History** as its two sections (`/progress/history`, `/progress/history/:id`). The old `/history` addresses redirect there. The breadcrumb is not built yet.
+
+Status, 2026-12-09: **Play the changes** and **Reharmonize** are built as chart panels (see section 7). During a try the **Tuner** and **Metronome** icons are shown but disabled, which QA confirmed; this answers the open question about the last bullet under Tuner and metronome below. Block chords from **Reharmonize** and the Metronome never sound together (D-054).
 
 Status, 2026-12-08: the **Tuner** and **Metronome** are built as always-visible icons in the bar (floating at the top right where a screen has no bar, and not on the setup wizard). They are not hidden during a try, which differs from the last bullet under Tuner and metronome below. **Search** is not built. The **Home** button, the breadcrumb, the **Sight reading** section, Today's practice, **Versions**, and Hear the harmony are not built.
 
