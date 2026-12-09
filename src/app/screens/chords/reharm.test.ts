@@ -82,7 +82,7 @@ describe('keeping a substitution', () => {
     expect(kept.chords).toEqual(doc.chords);
     expect(kept.version).toBe('reharm');
     expect(kept.updatedAt).toBe(NOW);
-    expect(kept.reharm).toEqual([{ id: expect.any(String), rule: 'tritone', from: { id: doc.chords[1]!.id, symbol: 'G7', beats: 4 }, target: { id: doc.chords[2]!.id, symbol: 'Cmaj7' }, to: [{ symbol: 'Db7', beats: 4 }] }]);
+    expect(kept.reharm).toEqual([{ id: expect.any(String), rule: 'tritone', from: { id: doc.chords[1]!.id, symbol: 'G7', beats: 4, bar: 2 }, target: { id: doc.chords[2]!.id, symbol: 'Cmaj7' }, to: [{ symbol: 'Db7', beats: 4 }] }]);
     expect(version(kept)).toEqual(['Dm7:4', 'Db7:4', 'Cmaj7:4']);
     // The stored chart reads back the same.
     expect(parseChartDoc(JSON.parse(JSON.stringify(kept)))).toEqual(kept);

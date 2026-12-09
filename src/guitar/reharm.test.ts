@@ -49,7 +49,7 @@ describe('tritone substitution', () => {
     ['F#7 B', 0, 'C7:4'],
     ['B7 Em', 0, 'F7:4'],
   ])('%s: chord %i becomes %s', (text, i, want) => {
-    const s = tritoneSub(prog(text), i);
+    const s = tritoneSub(prog(text), i, key('C'));
     expect(shown(s)).toBe(want);
     expect(s).toMatchObject({ rule: 'tritone', reason: 'tritone', at: i, target: i + 1, changesHead: true });
   });
@@ -69,7 +69,14 @@ describe('tritone substitution', () => {
     ['a resolution across something unreadable', 'G7 | C', 0],
     ['an index outside the progression', 'G7 C', 5],
   ])('offers nothing for %s', (_why, text, i) => {
-    expect(tritoneSub(prog(text), i)).toBeNull();
+    expect(tritoneSub(prog(text), i, key('C'))).toBeNull();
+  });
+
+  it('is not offered for the first chord when no key is known (a blues I7 followed by its IV7), and is offered later', () => {
+    expect(tritoneSub(prog('C7 F7 C7 G7'), 0, null)).toBeNull();
+    expect(shown(tritoneSub(prog('C7 F7 C7 G7'), 0, key('C')))).toBe('Gb7:4');
+    expect(shown(tritoneSub(prog('Dm7 G7 Cmaj7'), 1, null))).toBe('Db7:4');
+    expect(suggestReharm(prog('C7 F7 C7 G7'), null).some((s) => s.rule === 'tritone' && s.at === 0)).toBe(false);
   });
 });
 
@@ -96,8 +103,17 @@ describe('secondary dominant', () => {
     expect(s).toMatchObject({ rule: 'secondary-dominant', at: i - 1, target: i, changesHead: false });
   });
 
-  it('is offered into any target when no key is known', () => {
-    expect(shown(secondaryDominant(prog('Dm7 Cmaj7'), 1, null))).toBe('Dm7:2 G7:2');
+  it('is offered into an inner target when no key is known', () => {
+    expect(shown(secondaryDominant(prog('Dm7 Am7 Cmaj7'), 1, null))).toBe('Dm7:2 E7:2');
+  });
+
+  it('is not offered into the first or the last chord when no key is known: that is most likely home', () => {
+    expect(secondaryDominant(prog('Dm7 Cmaj7'), 1, null)).toBeNull();
+    expect(secondaryDominant(prog('C7 F7 C7'), 2, null)).toBeNull();
+    expect(secondaryDominant(prog('C7 F7 C7'), 0, null)).toBeNull();
+    // With the key set it is the home-chord rule that applies, as before.
+    expect(shown(secondaryDominant(prog('Dm7 Am7'), 1, key('C')))).toBe('Dm7:2 E7:2');
+    expect(suggestReharm(prog('C7 C7 F7 C7 G7 C7'), null).filter((x) => x.rule === 'secondary-dominant' && (x.target === 0 || x.target === 5))).toEqual([]);
   });
 
   it.each([

@@ -6,14 +6,11 @@
  * substitution that no longer fits the chart (its chord was edited, moved, removed or changed length, or the chord it
  * leads to changed) is not applied and is listed as out of date, so the player can remove it.
  */
-import { blockChord, inferKey, keyTonicName, suggestReharm, tonicPc, type ChordSymbol, type KeyMode, type ReharmKey, type ReharmSuggestion } from '../../../guitar/index.ts';
+import { blockChord, inferKey, keyTonicName, leadInterval, suggestReharm, tonicPc, type SpellLead, type ChordSymbol, type KeyMode, type ReharmKey, type ReharmSuggestion } from '../../../guitar/index.ts';
 import type { ChartChord, ChartDoc, ChartKey, ChartReharm, ChartVersion } from '../../../store/charts.ts';
 import { timedRows, type TimedRow } from './changes.ts';
 import { buildPlan, parseSymbol, type ChartPlan, type Row } from './model.ts';
 
-/** The tempo the block chords start at, and the tempos the player can choose, beats a minute. */
-export const HEAR_BPM = 90;
-export const HEAR_BPMS: readonly number[] = [50, 60, 70, 80, 90, 100, 120, 140, 160];
 /** The most bars the panel opens on. */
 export const DEFAULT_RANGE_BARS = 8;
 
@@ -109,6 +106,13 @@ export function resolveKept(timeline: readonly TimedRow[], kept: readonly ChartR
   return { applied, stale };
 }
 
+/** What the `k`th new chord of a kept substitution is spelled from: the chord it leads to, or undefined when it has none. */
+export function leadOf(timeline: readonly TimedRow[], a: { rule: ChartReharm['rule']; target: number | null }, k: number): SpellLead | undefined {
+  const by = leadInterval(a.rule, k);
+  const target = a.target === null ? undefined : timeline[a.target];
+  return by && target ? { target: target.chord, by } : undefined;
+}
+
 /** The suggestions the rules have for the chart that can still be kept beside what is kept already. */
 export function offered(timeline: readonly TimedRow[], key: ReharmKey | null, applied: ReadonlyMap<number, AppliedReharm>): ReharmSuggestion[] {
   return suggestReharm(timeline, key).filter((s) => !collides(applied, s));
@@ -127,7 +131,7 @@ export function keepSuggestion(doc: ChartDoc, timeline: readonly TimedRow[], s: 
   const kept: ChartReharm = {
     id,
     rule: s.rule,
-    from: { id: from.row.chord.id, symbol: from.chord.symbol, beats: from.beats },
+    from: { id: from.row.chord.id, symbol: from.chord.symbol, beats: from.beats, bar: from.bar },
     target: target ? { id: target.row.chord.id, symbol: target.chord.symbol } : null,
     to: s.with.map((c) => ({ symbol: c.chord.symbol, beats: c.beats })),
   };
@@ -162,6 +166,7 @@ export function reharmVersion(doc: ChartDoc, original: readonly Row[]): ReharmVe
   const kept = resolveKept(timeline, doc.reharm);
   const beats = new Map<string, number>();
   const rules = new Map<string, ChartReharm['rule']>();
+  const leads = new Map<string, SpellLead>();
   const at = new Map<string, number>();
   timeline.forEach((t, i) => {
     beats.set(t.row.chord.id, t.beats);
@@ -180,6 +185,8 @@ export function reharmVersion(doc: ChartDoc, original: readonly Row[]): ReharmVe
       elapsed += n.beats;
       beats.set(id, n.beats);
       if (!stays) rules.set(id, a.kept.rule);
+      const lead = leadOf(timeline, { rule: a.kept.rule, target: a.target }, k);
+      if (lead && !stays) leads.set(id, lead);
       return stays ? { ...c } : { id, symbol: n.chord.symbol, systemIndex: c.systemIndex, barIndex, box: null, confidence: null, raw: '', suggestions: [] };
     });
   });
@@ -187,7 +194,8 @@ export function reharmVersion(doc: ChartDoc, original: readonly Row[]): ReharmVe
   const rows = built.rows.map((r): Row => {
     const b = beats.get(r.chord.id);
     const rule = rules.get(r.chord.id);
-    return { ...r, ...(b !== undefined ? { beats: b } : {}), ...(rule ? { reharm: rule } : {}) };
+    const lead = leads.get(r.chord.id);
+    return { ...r, ...(b !== undefined ? { beats: b } : {}), ...(rule ? { reharm: rule } : {}), ...(lead ? { lead } : {}) };
   });
   return { rows, plan: built.plan, kept };
 }
@@ -204,6 +212,8 @@ export interface StripChord {
   rule: ChartReharm['rule'] | null;
   /** True when it comes from the suggestion being tried, not from a kept one. */
   trying: boolean;
+  /** What a new chord is spelled from (the chord it leads to), when it has one. */
+  lead?: SpellLead;
 }
 
 /** The bar numbers of the chart that hold a chord, in order. */
@@ -228,9 +238,13 @@ export function newStrip(timeline: readonly TimedRow[], indexes: readonly number
   return indexes.flatMap((i): StripChord[] => {
     const t = timeline[i]!;
     const a = applied.get(i);
-    const swap = a ? { chords: a.chords, rule: a.kept.rule, changesHead: a.changesHead, trying: false } : trying && trying.at === i ? { chords: trying.with, rule: trying.rule, changesHead: trying.changesHead, trying: true } : null;
+    const swap = a ? { chords: a.chords, rule: a.kept.rule, changesHead: a.changesHead, trying: false, target: a.target } : trying && trying.at === i ? { chords: trying.with, rule: trying.rule, changesHead: trying.changesHead, trying: true, target: trying.target } : null;
     if (!swap) return [{ chord: t.chord, beats: t.beats, bar: t.bar, rule: null, trying: false }];
-    return swap.chords.map((c, k) => ({ chord: c.chord, beats: c.beats, bar: t.bar, rule: k === 0 && !swap.changesHead ? null : swap.rule, trying: swap.trying && !(k === 0 && !swap.changesHead) }));
+    return swap.chords.map((c, k): StripChord => {
+      const own = k === 0 && !swap.changesHead;
+      const lead = own ? undefined : leadOf(timeline, swap, k);
+      return { chord: c.chord, beats: c.beats, bar: t.bar, rule: own ? null : swap.rule, trying: swap.trying && !own, ...(lead ? { lead } : {}) };
+    });
   });
 }
 

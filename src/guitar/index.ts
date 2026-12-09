@@ -13,12 +13,13 @@
 export type * from './types.ts';
 export { CHORD_TOKENS, formatChordSymbol, isParseError, normaliseChordText, parseChordSymbol, spokenChordName, type ChordToken, type ChordTokenKind } from './symbol.ts';
 export { CONFUSIONS, misreadDistance, rankChordSymbols, suggestChordSymbols, SUGGEST_ROOTS, SUGGEST_SUFFIXES, type ChordSuggestion } from './suggest.ts';
-export { chordDegrees, chordNotes, prettyNote, transposeNote, type ChordNotes, type ChordToneNote } from './chord-notes.ts';
+export { chordDegrees, chordNotes, prettyNote, transposeNote, type ChordNotes, type ChordToneNote, type SpellLead } from './chord-notes.ts';
 export {
   blockChord,
   inferKey,
   KEY_MIN_SHARE,
   keyTonicName,
+  leadInterval,
   minorFour,
   REHARM_RULES,
   secondaryDominant,

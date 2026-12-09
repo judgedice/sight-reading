@@ -2,7 +2,7 @@
  * "Play the changes": which stretches of a chart can be drilled and how long each chord lasts. Pure: no React, no DOM.
  * The notes themselves come from `guitar/changes.ts`.
  */
-import type { ChordSymbol } from '../../../guitar/index.ts';
+import type { ChordSymbol, SpellLead } from '../../../guitar/index.ts';
 import type { DrillChord } from '../../../guitar/changes.ts';
 import type { Row } from './model.ts';
 
@@ -53,6 +53,8 @@ export interface TimedRow {
   system: number;
   /** True when N.C. or a chord the app cannot read stands between this chord and the one before. */
   breakBefore: boolean;
+  /** Set on a chord a kept substitution put in: what it is spelled from. */
+  lead?: SpellLead;
 }
 
 interface TimedGroup {
@@ -86,7 +88,7 @@ function timedGroups(rows: readonly Row[]): TimedGroup[] {
     const split = barSplit(g.rows.length);
     const next = groups[i + 1];
     const gap = next ? next.bar - g.bar - 1 : 0;
-    const chords: TimedRow[] = g.rows.map((row, k) => ({ row, chord: row.parsed, beats: explicit ? (row.beats as number) : (split[k] ?? 1), bar: g.bar, system: g.system, breakBefore: g.breakBefore[k] === true }));
+    const chords: TimedRow[] = g.rows.map((row, k) => ({ row, chord: row.parsed, beats: explicit ? (row.beats as number) : (split[k] ?? 1), bar: g.bar, system: g.system, breakBefore: g.breakBefore[k] === true, ...(row.lead ? { lead: row.lead } : {}) }));
     if (gap > 0 && !explicit) chords[chords.length - 1]!.beats += BEATS_PER_BAR;
     const beats = chords.reduce((n, c) => n + c.beats, 0);
     return { group: g, chords, beats, bars: Math.ceil(beats / BEATS_PER_BAR) };
@@ -140,6 +142,6 @@ export function drillSections(rows: readonly Row[]): DrillSection[] {
     const first = items[0]!;
     const last = items[items.length - 1]!;
     const beats = items.reduce((n, t) => n + t.beats, 0);
-    return { id: `${i}`, fromBar: first.group.bar, toBar: last.group.bar + last.bars - 1, chords: items.flatMap((t) => t.chords.map((c) => ({ chord: c.chord, beats: c.beats }))), beats };
+    return { id: `${i}`, fromBar: first.group.bar, toBar: last.group.bar + last.bars - 1, chords: items.flatMap((t) => t.chords.map((c) => ({ chord: c.chord, beats: c.beats, ...(c.lead ? { lead: c.lead } : {}) }))), beats };
   });
 }
