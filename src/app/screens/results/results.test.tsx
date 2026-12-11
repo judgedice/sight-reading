@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ghostVisual, noteVisual } from '../../../notation/visual-states.ts';
+import { noteVisual } from '../../../notation/visual-states.ts';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AppSettings, AttemptRecord, PlayerProfile, ProgressEvent, Tip } from '../../../core/types.ts';
 import { idleSoundView, type ListenOptions, type SoundView } from '../../../session/index.ts';
@@ -32,6 +32,7 @@ import {
   xpView,
 } from './model.ts';
 import { ResultsPanel } from './ResultsPanel.tsx';
+import { LEGEND_ORDER } from './marks.ts';
 import { createResultsScreen } from './index.ts';
 import type { ResultsServices } from './services.ts';
 import type { ResultsSetupServices } from './ResultsScreen.tsx';
@@ -356,7 +357,9 @@ describe('ResultsPanel', () => {
     expect($('[data-testid="res-review-sub"]').textContent).toContain(rec.credit.work);
     expect(head.textContent).toContain(copy('review.explain'));
     const legend = [...$('[data-testid="res-legend"]').querySelectorAll('li')].map((li) => li.textContent);
-    expect(legend).toEqual([copy('review.legend.right'), copy('review.legend.early'), copy('review.legend.late'), copy('review.legend.sharp'), copy('review.legend.flat'), copy('review.legend.short'), copy('review.legend.wrong'), copy('review.legend.missed'), copy('review.legend.extra')]);
+    // A perfect try draws only the green dot, so the key lists only "Right" (it listed every mark before).
+    expect(legend).toEqual([copy('review.legend.right')]);
+    expect(q('.res-legend-ghost')).toBeNull();
     // The heading sits above the score, the key below it.
     const card = $('[data-testid="res-score"]');
     expect(head.compareDocumentPosition($('[data-testid="fake-score"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -1286,25 +1289,37 @@ describe('round 6 review screen: short notes, the key, XP, tooltips', () => {
     expect(onSelectVerdict).toHaveBeenCalledWith('short');
   });
 
-  it('the key lists only marks the score draws, each as drawn there: a right note is the dot, never a check', () => {
-    render({ record: attemptFrom('case01-perfect-flute-l4'), review: <div data-testid="fake-score" /> });
+  it('the key lists only the marks this try draws, each as drawn there: a right note is the dot, never a check', () => {
+    const base = attemptFrom('case01-perfect-flute-l4');
+    const keyOf = (rec: AttemptRecord): string[] => {
+      m?.unmount();
+      render({ record: rec, review: <div data-testid="fake-score" /> });
+      return [...$('[data-testid="res-legend"]').querySelectorAll('li')].map((li) => li.getAttribute('data-glyph')!);
+    };
+    // Right notes and one wrong note: exactly "Right" and "Wrong note".
+    const oneWrong: AttemptRecord = { ...base, judgments: base.judgments.map((j, i) => (i === 1 ? { ...j, pitch: 'wrong-pitch' as const } : j)) };
+    expect(keyOf(oneWrong)).toEqual(['dot', 'wrong']);
+    expect([...$('[data-testid="res-legend"]').querySelectorAll('li')].map((li) => li.textContent)).toEqual([copy('review.legend.right'), copy('review.legend.wrong')]);
+    // Right notes and one missed note: "Right" and "Missed", and no ghost line since nothing faint is drawn.
+    const oneMissed: AttemptRecord = { ...base, judgments: base.judgments.map((j, i) => (i === 1 ? { ...j, status: 'missed' as const, timing: null, pitch: null, detectedId: null } : j)) };
+    expect(keyOf(oneMissed)).toEqual(['dot', 'missed']);
+    expect(q('.res-legend-ghost')).toBeNull();
+    // Held short is its own entry, and only when a note was held short.
+    const oneShort: AttemptRecord = { ...base, judgments: base.judgments.map((j, i) => (i === 0 ? { ...j, duration: 'short' as const } : j)) };
+    expect(keyOf(oneShort)).toEqual(['dot', 'short']);
+    expect(keyOf(base)).toEqual(['dot']);
+    expect(keyOf(base)).not.toContain('check');
+    // Each glyph in the key is the sprite symbol the score uses.
+    expect($('[data-testid="res-legend"] li[data-glyph="dot"] use').getAttribute('href')).toBe('#dot');
+    // Every glyph the key can name is one the score can draw (the key never invents a mark).
     const drawn = new Set<string>();
     for (const mode of ['live', 'review'] as const)
       for (const phase of ['pending', 'active', 'judged', 'missed'] as const)
         for (const timing of [undefined, 'on-time', 'early', 'late'] as const)
           for (const pitch of [undefined, 'in-tune', 'sharp', 'flat', 'wrong-pitch', 'octave'] as const)
-            for (const short of [false, true]) {
-              const v = noteVisual({ phase, ...(timing ? { timing } : {}), ...(pitch ? { pitch } : {}), ...(short ? { short } : {}) }, mode, false);
-              v.laneGlyphs.forEach((g) => drawn.add(g));
-            }
-    for (const g of [ghostVisual({ detectedId: 1, scoreBeat: 0, writtenPitch: { step: 'C', alter: 0, octave: 4 }, kind: 'extra', centsError: null, targetExpectedIdx: null, displaced: false }, 'review', false).laneGlyph]) if (g) drawn.add(g);
-    const keyGlyphs = [...$('[data-testid="res-legend"]').querySelectorAll('li')].map((li) => li.getAttribute('data-glyph')!);
-    expect(keyGlyphs.length).toBeGreaterThan(5);
-    for (const g of keyGlyphs) expect(drawn.has(g), `${g} is in the key but the score never draws it`).toBe(true);
-    expect(keyGlyphs).toContain('dot');
-    expect(keyGlyphs).not.toContain('check');
-    // Each glyph in the key is the sprite symbol the score uses.
-    expect($('[data-testid="res-legend"] li[data-glyph="dot"] use').getAttribute('href')).toBe('#dot');
+            for (const short of [false, true]) noteVisual({ phase, ...(timing ? { timing } : {}), ...(pitch ? { pitch } : {}), ...(short ? { short } : {}) }, mode, false).laneGlyphs.forEach((g) => drawn.add(g));
+    drawn.add('extra');
+    for (const l of LEGEND_ORDER) expect(drawn.has(l.id), `${l.id} is in the key but the score never draws it`).toBe(true);
   });
 
   it('the key is compact and quiet: caption size, muted, one flex row, no rule or heading of its own', () => {

@@ -592,6 +592,7 @@
   "review.legend.flat": "Flat",
   "review.legend.short": "Held short",
   "review.legend.wrong": "Wrong note",
+  "review.legend.octave": "Wrong octave",
   "review.legend.missed": "Missed",
   "review.legend.extra": "Extra note",
   "review.legend.ghost": "A faint note is one you played that was not written.",

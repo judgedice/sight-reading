@@ -35,6 +35,7 @@ import {
   type HeaderState,
   type LevelCard,
 } from './model.ts';
+import { legendFor } from './marks.ts';
 import { visibleRejudges } from './rejudge.ts';
 import { TipsSection } from './TipsSection.tsx';
 import { text } from './text.ts';
@@ -186,30 +187,20 @@ function Sure({ record, configs, diagnostics }: { record: AttemptRecord; configs
  * What the marks on the review's score mean: only marks the score draws, each as it is drawn there (a right note is the
  * green dot under it, not a check), then a few words about the faint notes. One quiet line where it fits.
  */
-const LEGEND = [
-  { id: 'dot', label: 'review.legend.right' },
-  { id: 'early', label: 'review.legend.early' },
-  { id: 'late', label: 'review.legend.late' },
-  { id: 'sharp', label: 'review.legend.sharp' },
-  { id: 'flat', label: 'review.legend.flat' },
-  { id: 'short', label: 'review.legend.short' },
-  { id: 'wrong', label: 'review.legend.wrong' },
-  { id: 'missed', label: 'review.legend.missed' },
-  { id: 'extra', label: 'review.legend.extra' },
-] as const;
-
-function MarksLegend() {
+function MarksLegend({ record }: { record: AttemptRecord }) {
+  const { entries, ghosts } = useMemo(() => legendFor(record), [record]);
+  if (entries.length === 0) return null;
   return (
     <div className="res-legend" data-testid="res-legend">
       <ul className="res-legend-list" aria-label={text('review.legend.label')}>
-        {LEGEND.map((l) => (
+        {entries.map((l) => (
           <li key={l.id} className="res-legend-item" data-glyph={l.id}>
             <Glyph id={l.id} size={14} />
             <span>{text(l.label)}</span>
           </li>
         ))}
       </ul>
-      <p className="res-legend-ghost">{text('review.legend.ghost')}</p>
+      {ghosts ? <p className="res-legend-ghost">{text('review.legend.ghost')}</p> : null}
     </div>
   );
 }
@@ -481,7 +472,7 @@ export function ResultsPanel(props: ResultsPanelProps) {
             </header>
           )}
           {props.review ?? <p className="res-clean-line">{text('results.void.cleanScore')}</p>}
-          {!state.clean && props.review ? <MarksLegend /> : null}
+          {!state.clean && props.review ? <MarksLegend record={record} /> : null}
           {timingNote && graded ? <p className="res-timing-note">{text(calibrationOutOfDate(record) ? 'badge.timingStale' : 'badge.timingOffset')}</p> : null}
         </section>
       ) : null}
