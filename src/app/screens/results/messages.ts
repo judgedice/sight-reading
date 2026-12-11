@@ -103,6 +103,7 @@ export const RESULTS_MESSAGES: readonly ResultsMessage[] = [
   { key: 'sure.clear', group: 'confidence', when: (c) => `Nearly every note was steady: at least ${pct(c.grading.ui.sure.clearAgree)} of the heard notes had frames that agree on one pitch, and at most ${c.grading.ui.sure.clearMaxChanged} marks changed after the try.`, vars: { steady: 27, total: 28 } },
   { key: 'sure.clear.plain', group: 'confidence', when: () => 'The same condition as the clear line, where the count of steady notes is not known.' },
   { key: 'sure.mostly', group: 'confidence', when: (c) => `At least ${pct(c.grading.ui.sure.mostlyAgree)} of the heard notes had frames that agree, and at most ${c.grading.ui.sure.mostlyMaxChanged} marks changed after the try, but not clear enough for the line above. A note whose frames straddle a semitone edge does not count as steady, so a wavering voice lands here.`, vars: { n: 3 } },
+  { key: 'sure.mostly.none', group: 'confidence', when: () => 'The "mostly" level when no mark changed after the try: some notes were not steady, but nothing is in doubt, so it never says "0 marks may be wrong".' },
   { key: 'sure.unsure', group: 'confidence', when: () => 'Below the "mostly" limits: fewer steady notes or more changed marks, or no note was heard at all.' },
   { key: 'sure.unsure.help', group: 'confidence', when: () => 'The second line of the unsure message: it is shown together with it, every time. It is advice about the room and the level, not a measurement of the mic.' },
 

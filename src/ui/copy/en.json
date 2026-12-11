@@ -1093,6 +1093,7 @@
   "sure.clear": "We heard you clearly. {steady} of {total} notes were steady and clear.",
   "sure.clear.plain": "We heard you clearly.",
   "sure.mostly": "We heard most of it. {n, plural, one {# mark} other {# marks}} may be wrong.",
+  "sure.mostly.none": "We heard most of it. No mark looks doubtful.",
   "sure.unsure": "We weren't sure about many notes. Treat these marks as a rough guide.",
   "sure.unsure.help": "Move the mic away from the speakers, or use headphones, and play or sing a little louder.",
   "setup.time.a11yFew": "{beats}/{unit}, few pieces",

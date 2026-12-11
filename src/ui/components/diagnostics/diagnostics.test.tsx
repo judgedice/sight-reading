@@ -204,6 +204,13 @@ describe('SureLine', () => {
     current?.unmount();
     expect(m(<SureLine level="mostly" n={4} />).textContent).toBe('We heard most of it. 4 marks may be wrong.');
     current?.unmount();
+    // Never a count of zero: when nothing changed after the try, nothing is in doubt.
+    const none = m(<SureLine level="mostly" n={0} />).textContent!;
+    expect(none).toBe('We heard most of it. No mark looks doubtful.');
+    expect(none).not.toMatch(/\b0\b/);
+    current?.unmount();
+    expect(m(<SureLine level="mostly" />).textContent).toBe(none);
+    current?.unmount();
     const c4 = m(<SureLine level="unsure" />);
     expect(c4.textContent).toContain("We weren't sure about many notes.");
     expect(c4.textContent).toContain('Move the mic away from the speakers');
