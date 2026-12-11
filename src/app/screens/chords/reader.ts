@@ -57,6 +57,8 @@ export interface ReadSystem {
 }
 
 export interface ReadResult {
+  /** The tempo marking on the page, in beats a minute, when the reader found one. */
+  tempo?: number | null;
   chords: ReadChord[];
   systems: ReadSystem[];
 }

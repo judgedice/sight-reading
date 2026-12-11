@@ -73,9 +73,12 @@ export class ChordPlayer {
     }
   }
 
-  /** A press on a play button: stops this chord when it sounds, else plays it. Call from the gesture handler. */
+  /**
+   * A press on a play button: stops when this chord sounds (also while "Play all" is on it: the button then reads Stop, and
+   * a Stop that played the chord again was the bug), else plays it. Call from the gesture handler.
+   */
   toggle(item: PlayItem): void {
-    if (this.state.key === item.key && !this.state.all) this.stop();
+    if (this.state.key === item.key) this.stop();
     else this.play(item);
   }
 
@@ -168,6 +171,8 @@ export class ChordPlayer {
       await this.ready();
       if (ticket !== this.ticket) return;
       await audio.playNotes(notes, { at: (audio.now() + LEAD_SEC) as ReturnType<typeof audio.now>, peak: CHORD_PEAK, sound: 'guitar' });
+      // Stop was pressed while the notes were being scheduled: they land after the cut, so cut again (only when nothing newer sounds).
+      if (ticket !== this.ticket && this.state.key === null) this.silence();
     } catch {
       // A take is running, or the output is gone: say so once, quietly.
       this.fail(ticket);

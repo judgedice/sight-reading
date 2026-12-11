@@ -113,6 +113,8 @@ export interface ChartDoc {
   reharm: ChartReharm[];
   /** Which version the chart shows and drills: its own chords, or those with the kept substitutions. */
   version: ChartVersion;
+  /** The tempo marking the page reader found on the page, in beats a minute. Absent when the chart has none. */
+  tempo?: number;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -226,6 +228,7 @@ export function parseChartDoc(v: unknown): ChartDoc | null {
     key: chartKey(v['key']),
     reharm: kept,
     version: v['version'] === 'reharm' && kept.length > 0 ? 'reharm' : 'original',
+    ...(isNum(v['tempo']) && v['tempo'] > 0 ? { tempo: Math.round(v['tempo']) } : {}),
   };
 }
 

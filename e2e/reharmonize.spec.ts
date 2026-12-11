@@ -146,10 +146,11 @@ test('a longer chart: a bar range, a ii-V that takes time from the chord before,
   await page.getByTestId('reharmonize-button').click();
   const panel = page.getByTestId('reharmonize');
   // The panel opens on the first eight bars of ten.
-  await expect(panel.getByRole('combobox', { name: 'From bar' })).toHaveValue('1');
-  await expect(panel.getByRole('combobox', { name: 'To bar' })).toHaveValue('8');
-  await panel.getByRole('combobox', { name: 'From bar' }).selectOption('5');
-  await panel.getByRole('combobox', { name: 'To bar' }).selectOption('6');
+  await expect(panel.getByTestId('reharm-range-open')).toHaveText('Bars 1 to 8');
+  // The two handles of the bar slider are range inputs: a value is the place of a bar, from 0.
+  await panel.getByRole('slider', { name: 'First bar' }).fill('4');
+  await panel.getByRole('slider', { name: 'Last bar' }).fill('5');
+  await expect(panel.getByTestId('reharm-range-open')).toHaveText('Bars 5 to 6');
   expect(await symbols(panel.getByTestId('reharm-original'))).toEqual(['AΔ', 'DΔ']);
   // Every suggestion shown is for bar 5 or 6; the ii-V into concert Fmaj7 takes the second half of bar 5.
   const changesText = await panel.locator('.ch-reharm-change').allTextContents();
@@ -168,7 +169,7 @@ test('a longer chart: a bar range, a ii-V that takes time from the chord before,
   await expect(panel.getByTestId('reharm-hear-new')).toHaveText('Stop');
   await page.getByTestId('play-changes-button').click();
   const changes = page.getByTestId('play-changes');
-  await expect(changes.getByRole('radiogroup', { name: 'Part of the chart' }).getByRole('radio')).toHaveCount(2);
+  await expect(changes.getByTestId('changes-range-open')).toHaveText('Bars 1 to 8');
   await changes.getByTestId('changes-start').click();
   const scan = page.getByTestId('screen-practice.scan');
   await expect(scan).toHaveAttribute('data-state', 'scanning', { timeout: 30_000 });

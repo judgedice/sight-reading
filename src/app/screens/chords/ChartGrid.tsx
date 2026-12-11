@@ -4,13 +4,13 @@ import type { ChordPlayer, PlayState } from './chord-player.ts';
 import { ChordBox } from './ChordBox.tsx';
 import { litFor, PlayButton } from './PlayButton.tsx';
 import { VideoButton, VideoPanel } from './VideoClip.tsx';
-import { cells, noShapeText, voicingText, type Row } from './model.ts';
+import { cells, isEmptySlot, noShapeText, voicingText, type Row } from './model.ts';
 
 /** The Chart view: bars in a compact grid, four to a row, each chord with its box. This is what prints. */
 export function ChartGrid({ rows, player, playState }: { rows: readonly Row[]; player: ChordPlayer; playState: PlayState }) {
   return (
     <ol className="ch-grid" data-testid="chart-grid" aria-label={chordsCopy('chords.grid.heading')}>
-      {cells(rows).map((cell) => (
+      {cells(rows.filter((r) => !isEmptySlot(r))).map((cell) => (
         <li key={cell.key} className="ch-cell" data-testid="chart-cell">
           {cell.barNumber !== null ? <span className="ch-cell-bar">{chordsCopy('chords.grid.bar', { n: cell.barNumber })}</span> : <span className="ch-cell-bar">{chordsCopy('chords.grid.unlabelled', { n: cell.rows[0]!.number })}</span>}
           <div className="ch-cell-chords">
@@ -20,7 +20,7 @@ export function ChartGrid({ rows, player, playState }: { rows: readonly Row[]; p
               const ends = v ? outerNotes(v) : null;
               return (
                 <figure key={row.chord.id} className="ch-cell-chord" data-testid="chart-chord" data-chord-id={row.chord.id} data-sounding={mine && playState.key === mine.key ? 'true' : undefined}>
-                  <figcaption className="ch-cell-symbol">{row.display || chordsCopy('chords.row.unset')}</figcaption>
+                  <figcaption className="ch-cell-symbol">{row.display || row.chord.symbol.trim()}</figcaption>
                   {v && row.parsed ? (
                     <>
                       <ChordBox diagram={toChordDiagram(v)} label={voicingText(v, row.parsed)} className="ch-box-grid" lit={mine ? litFor(playState, mine) : null} />

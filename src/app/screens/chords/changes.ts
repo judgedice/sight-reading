@@ -138,10 +138,29 @@ export function drillSections(rows: readonly Row[]): DrillSection[] {
     }
   }
   flush();
-  return sections.map((items, i) => {
-    const first = items[0]!;
-    const last = items[items.length - 1]!;
-    const beats = items.reduce((n, t) => n + t.beats, 0);
-    return { id: `${i}`, fromBar: first.group.bar, toBar: last.group.bar + last.bars - 1, chords: items.flatMap((t) => t.chords.map((c) => ({ chord: c.chord, beats: c.beats, ...(c.lead ? { lead: c.lead } : {}) }))), beats };
-  });
+  return sections.map((items, i) => sectionOf(items, `${i}`));
+}
+
+function sectionOf(items: readonly TimedGroup[], id: string): DrillSection {
+  const first = items[0]!;
+  const last = items[items.length - 1]!;
+  const beats = items.reduce((n, t) => n + t.beats, 0);
+  return { id, fromBar: first.group.bar, toBar: last.group.bar + last.bars - 1, chords: items.flatMap((t) => t.chords.map((c) => ({ chord: c.chord, beats: c.beats, ...(c.lead ? { lead: c.lead } : {}) }))), beats };
+}
+
+/** The bars a chord starts in, in order: the bars a range of the chart can begin and end at. */
+export function drillBars(rows: readonly Row[]): number[] {
+  return [...new Set(timedGroups(rows).map((g) => g.group.bar))].sort((a, b) => a - b);
+}
+
+/**
+ * The part of the chart from the bar `from` to the bar `to` (both inclusive, by the bar a chord starts in), timed as
+ * `drillSections` times it, or null when no chord starts there. A part never runs past `MAX_SECTION_BARS`: chords at its end
+ * are left out until it fits.
+ */
+export function drillSectionFor(rows: readonly Row[], from: number, to: number): DrillSection | null {
+  const items = timedGroups(rows).filter((g) => g.group.bar >= from && g.group.bar <= to);
+  const length = (xs: readonly TimedGroup[]): number => (xs.length === 0 ? 0 : xs[xs.length - 1]!.group.bar + xs[xs.length - 1]!.bars - xs[0]!.group.bar);
+  while (items.length > 1 && length(items) > MAX_SECTION_BARS) items.pop();
+  return items.length === 0 ? null : sectionOf(items, `${from}-${to}`);
 }

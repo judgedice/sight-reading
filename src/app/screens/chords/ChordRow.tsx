@@ -5,7 +5,7 @@ import type { ChordPlayer, PlayState } from './chord-player.ts';
 import { ChordBox } from './ChordBox.tsx';
 import { litFor, PlayButton } from './PlayButton.tsx';
 import { VideoButton, VideoPanel } from './VideoClip.tsx';
-import { noShapeText, voicingText, type Row } from './model.ts';
+import { isEmptySlot, noShapeText, voicingText, type Row } from './model.ts';
 
 export interface ChordRowProps {
   row: Row;
@@ -22,11 +22,14 @@ export interface ChordRowProps {
   onUnpin(): void;
   player: ChordPlayer;
   playState: PlayState;
+  /** The player's instrument is a guitar: shapes, frets, strumming and videos show only then. */
+  guitar: boolean;
 }
 
 /** One chord of the list: its symbol, its chord box and fret pattern, and the buttons to edit, reorder, delete and choose a shape. */
-export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate, onEdit, onMove, onDelete, onToggleShapes, onPin, onUnpin, player, playState }: ChordRowProps) {
-  const name = row.display || chordsCopy('chords.row.unset');
+export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate, onEdit, onMove, onDelete, onToggleShapes, onPin, onUnpin, player, playState, guitar }: ChordRowProps) {
+  const empty = isEmptySlot(row);
+  const name = row.display || (empty ? chordsCopy('chords.row.empty') : row.chord.symbol.trim());
   const v = row.step?.voicing ?? null;
   const alternatives = row.step?.alternatives ?? [];
   const n = row.number;
@@ -53,8 +56,9 @@ export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate,
         {row.unsure ? <span className="ch-tag ch-tag-unsure">{chordsCopy('chords.row.unsure')}</span> : null}
         {row.pinned ? <span className="ch-tag">{chordsCopy('chords.row.pinned')}</span> : null}
       </div>
+      {guitar || !row.parsed ? (
       <div className="ch-row-body">
-        {v && row.parsed ? (
+        {v && row.parsed && guitar ? (
           <>
             <ChordBox diagram={toChordDiagram(v)} label={voicingText(v, row.parsed)} className="ch-box-list" lit={mine ? litFor(playState, mine) : null} />
             <div className="ch-shape">
@@ -76,12 +80,13 @@ export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate,
           <p className="ch-note">{noShapeText(row)}</p>
         )}
       </div>
+      ) : null}
       <div className="ch-row-actions">
-        <Button label={chordsCopy('chords.row.edit')} aria-label={chordsCopy('chords.row.editLabel', { n, name })} variant="quiet" size="compact" onClick={onEdit} />
+        <Button label={empty ? chordsCopy('chords.row.fill') : chordsCopy('chords.row.edit')} aria-label={empty ? chordsCopy('chords.row.fillLabel', { n }) : chordsCopy('chords.row.editLabel', { n, name })} variant="quiet" size="compact" onClick={onEdit} />
         <Button label={chordsCopy('chords.row.up')} aria-label={chordsCopy('chords.row.upLabel', { n })} variant="quiet" size="compact" disabled={isFirst} onClick={() => onMove(-1)} />
         <Button label={chordsCopy('chords.row.down')} aria-label={chordsCopy('chords.row.downLabel', { n })} variant="quiet" size="compact" disabled={isLast} onClick={() => onMove(1)} />
         <Button label={chordsCopy('chords.row.delete')} aria-label={chordsCopy('chords.row.deleteLabel', { n, name })} variant="quiet" size="compact" onClick={onDelete} />
-        {row.parsed && v ? (
+        {row.parsed && v && guitar ? (
           <Button
             label={shapesOpen ? chordsCopy('chords.row.shapesHide') : chordsCopy('chords.row.shapes')}
             aria-label={chordsCopy('chords.row.shapesLabel', { n, name })}
@@ -91,9 +96,9 @@ export function ChordRow({ row, active, isFirst, isLast, shapesOpen, onActivate,
             onClick={onToggleShapes}
           />
         ) : null}
-        {row.pinned ? <Button label={chordsCopy('chords.row.unpin')} aria-label={chordsCopy('chords.row.unpinLabel', { n, name })} variant="secondary" size="compact" onClick={onUnpin} /> : null}
+        {row.pinned && guitar ? <Button label={chordsCopy('chords.row.unpin')} aria-label={chordsCopy('chords.row.unpinLabel', { n, name })} variant="secondary" size="compact" onClick={onUnpin} /> : null}
       </div>
-      {shapesOpen && row.parsed ? (
+      {shapesOpen && row.parsed && guitar ? (
         alternatives.length === 0 ? (
           <p className="ch-note">{chordsCopy('chords.row.noAlternatives')}</p>
         ) : (

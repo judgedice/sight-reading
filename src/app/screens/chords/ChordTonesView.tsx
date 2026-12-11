@@ -1,18 +1,21 @@
 import { chordNotes, prettyNote, type SymbolStyle } from '../../../guitar/index.ts';
 import { chordsCopy, type ChordsKey } from '../../../ui/copy/chords.ts';
-import type { Row } from './model.ts';
+import { isEmptySlot, type Row } from './model.ts';
 import type { ChartInstrument } from './services.ts';
 
 /** The Chord tones view: each chord in order with its tones as note names written for the player's instrument. This prints too. */
-export function ChordTonesView({ rows, instrument, style }: { rows: readonly Row[]; instrument: ChartInstrument; style: SymbolStyle }) {
+export function ChordTonesView({ rows: all, instrument, style }: { rows: readonly Row[]; instrument: ChartInstrument; style: SymbolStyle }) {
   const concert = instrument.written.chromatic === 0 && instrument.written.diatonic === 0;
+  // A slot the reader left empty is not a chord: it has no tones to show (the Page view is where it is filled).
+  const rows = all.filter((r) => !isEmptySlot(r));
   return (
     <section className="ch-tones" data-testid="chord-tones" aria-labelledby="ch-tones-h">
       <h2 id="ch-tones-h" className="ch-h2">
         {chordsCopy('chords.tones.heading')}
       </h2>
       <p className="ch-meta">
-        {concert ? chordsCopy('chords.tones.forConcert') : chordsCopy('chords.tones.forInstrument', { instrument: instrument.label })} {chordsCopy('chords.tones.guideHint')}
+        {concert ? '' : `${chordsCopy('chords.tones.forInstrument', { instrument: instrument.label })} `}
+        {chordsCopy('chords.tones.guideHint')}
       </p>
       {rows.length === 0 ? <p className="ch-note">{chordsCopy('chords.chart.noChords')}</p> : null}
       <ol className="ch-tones-list">
@@ -31,7 +34,7 @@ function ToneChord({ row, instrument, style }: { row: Row; instrument: ChartInst
   if (!parsed) {
     return (
       <>
-        <h3 className="ch-tones-symbol">{row.chord.symbol.trim() || chordsCopy('chords.row.unset')}</h3>
+        <h3 className="ch-tones-symbol">{row.chord.symbol.trim()}</h3>
         <p className="ch-note" data-testid="tones-unreadable">
           {chordsCopy('chords.tones.unreadable')}
         </p>
@@ -55,11 +58,6 @@ function ToneChord({ row, instrument, style }: { row: Row; instrument: ChartInst
       {row.reharm ? (
         <p className="ch-meta ch-tones-new" data-testid="tones-new">
           {chordsCopy('chords.reharm.tag', { rule: chordsCopy(`chords.reharm.rule.${row.reharm}` as ChordsKey) })}
-        </p>
-      ) : null}
-      {n.transposed ? (
-        <p className="ch-meta ch-tones-concert" data-testid="tones-concert">
-          {chordsCopy('chords.tones.concert', { symbol: n.concertSymbol })}
         </p>
       ) : null}
       <ul className="ch-tones-notes" aria-label={chordsCopy('chords.tones.notes', { name: n.symbol })}>

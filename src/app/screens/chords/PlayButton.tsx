@@ -4,6 +4,8 @@ import { chordsCopy } from '../../../ui/copy/chords.ts';
 import { Glyph } from '../../../ui/primitives/index.ts';
 import { Button } from '../../../ui/components/form/Button.tsx';
 import { chordStrum, type ChordPlayer, type PlayItem, type PlayState } from './chord-player.ts';
+import type { Row } from './model.ts';
+import type { ProgressionSound, ProgressionState } from './services.ts';
 import { useVideosOptional } from './video-context.tsx';
 
 /** The player's state, re-read whenever it changes. */
@@ -88,5 +90,42 @@ export function PlayAllButton({ player, state, items }: PlayAllButtonProps) {
         else player.playAll(items);
       }}
     />
+  );
+}
+
+export interface PlaybackBarProps {
+  player: ChordPlayer;
+  state: PlayState;
+  rows: readonly Row[];
+  progression: ProgressionSound | undefined;
+  progressionState: ProgressionState;
+}
+
+/**
+ * The controls of what is sounding, kept at the foot of the window while it sounds: Play all follows the chord it is on down
+ * the page, and a Stop that scrolled away would be a Stop nobody could press. It sits after the content, so it never covers
+ * the last chords, and the chords carry a scroll margin the height of the bar so the one that sounds stays above it.
+ */
+export function PlaybackBar({ player, state, rows, progression, progressionState }: PlaybackBarProps) {
+  const sounding = state.key !== null;
+  const hearing = progressionState.playing;
+  if (!sounding && !hearing) return null;
+  const row = sounding ? rows.find((r) => r.chord.id === state.key!.split('#')[0]) : undefined;
+  const text = state.all ? chordsCopy('chords.playbar.all') : row ? chordsCopy('chords.playbar.chord', { n: row.number, name: row.spoken }) : chordsCopy('chords.playbar.progression');
+  return (
+    <div className="ch-playbar" role="group" aria-label={chordsCopy('chords.playbar.label')} data-testid="playback-bar">
+      <span className="ch-playbar-text">{text}</span>
+      <Button
+        label={chordsCopy('chords.playbar.stop')}
+        variant="primary"
+        size="compact"
+        icon="stop"
+        data-testid="playback-stop"
+        onClick={() => {
+          player.stop();
+          progression?.stop();
+        }}
+      />
+    </div>
   );
 }

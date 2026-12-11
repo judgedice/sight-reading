@@ -19,10 +19,10 @@ import { ChordRow } from './ChordRow.tsx';
 import { appendTyped, buildPlan, insertChord, lines, moveChord, pinShape, placeOnPage, removeChord, setProfile, setStyle, setSymbol, setTitle, unpinShape, type Row } from './model.ts';
 import { PageView } from './PageView.tsx';
 import { PlayChanges } from './PlayChanges.tsx';
-import { PlayAllButton, usePlayState } from './PlayButton.tsx';
+import { PlayAllButton, PlaybackBar, usePlayState } from './PlayButton.tsx';
 import { Reharmonize } from './Reharmonize.tsx';
 import { reharmVersion, setVersion } from './reharm.ts';
-import { CONCERT_INSTRUMENT, useChordsServices, type ChartInstrument } from './services.ts';
+import { CONCERT_INSTRUMENT, useChordsServices, type ChartInstrument, type ProgressionState } from './services.ts';
 import { TypedEntry } from './TypedEntry.tsx';
 import { useChart } from './use-chart.ts';
 import { VideoProvider } from './video-context.tsx';
@@ -31,6 +31,8 @@ type View = 'tones' | 'chart' | 'page';
 const VIEWS: readonly View[] = ['tones', 'chart', 'page'];
 const isView = (v: unknown): v is View => typeof v === 'string' && (VIEWS as readonly string[]).includes(v);
 
+const IDLE_PROGRESSION: ProgressionState = { playing: false, index: null, failed: false };
+const NO_PROGRESSION = { get: (): ProgressionState => IDLE_PROGRESSION, subscribe: (): (() => void) => () => undefined };
 const NO_INSTRUMENT = { get: (): ChartInstrument => CONCERT_INSTRUMENT, subscribe: (): (() => void) => () => undefined };
 
 /** The view a chart opens in until the player chooses one: chord tones, or the guitar shapes for a guitarist. */
@@ -67,7 +69,10 @@ export function ChartScreen({ id }: { id: string }) {
   }, [svc.videos.kv]);
   // A chart with no chords yet shows the page and its list, where chords are added; the tones have nothing to show.
   const noChordsYet = state.status === 'ready' && state.doc.chords.length === 0;
-  const view: View = chosen ?? (noChordsYet ? 'page' : (stored ?? defaultView(instrument)));
+  const wanted: View = chosen ?? (noChordsYet ? 'page' : (stored ?? defaultView(instrument)));
+  // Guitar shapes are for a guitarist: any other instrument has Chord tones and the Page, and a remembered "shapes" falls back to the tones.
+  const guitar = instrument.guitar;
+  const view: View = wanted === 'chart' && !guitar ? 'tones' : wanted;
   const setView = (v: View): void => {
     setChosen(v);
     svc.videos.kv.set(KV_CHART_VIEW, v).catch(() => undefined);
@@ -101,6 +106,7 @@ export function ChartScreen({ id }: { id: string }) {
   }, [player]);
   // A strummed shape and the block chords of Reharmonize never sound together: the one pressed last plays.
   const progression = svc.progression;
+  const progressionState = useReadable(progression?.state ?? NO_PROGRESSION);
   useEffect(() => {
     if (playState.key !== null) progression?.stop();
   }, [playState.key, playState.run, progression]);
@@ -111,7 +117,9 @@ export function ChartScreen({ id }: { id: string }) {
     const el = document.getElementById(`chord-row-${id}`) ?? document.querySelector<HTMLElement>(`[data-chord-id="${id}"]`);
     if (!el) return;
     const r = el.getBoundingClientRect();
-    if (r.top < 0 || r.bottom > window.innerHeight) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // The floating bar holds the Stop control at the foot of the window: a chord is in view only above it.
+    const floor = document.querySelector('.ch-playbar')?.getBoundingClientRect().top ?? window.innerHeight;
+    if (r.top < 0 || r.bottom > floor) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [playState.all, playState.key, playState.run]);
 
   // Print always prints the grid, whichever view is open (the beforeprint event fires for the print button and for Ctrl+P).
@@ -188,11 +196,11 @@ export function ChartScreen({ id }: { id: string }) {
   }
 
   // Print follows the view: the tones when they are showing, else the shapes grid.
-  const shown: View = printing && view !== 'tones' ? 'chart' : view;
+  const shown: View = printing && view !== 'tones' ? (guitar ? 'chart' : 'tones') : view;
   const rowAt = (rid: string): Row | undefined => rows.find((r) => r.chord.id === rid);
   const total = showReharm && reharm ? reharm.plan : built.plan;
   const hasPlayable = rows.some((r) => r.parsed);
-  const playItems: PlayItem[] = rows.flatMap((r) => (r.step?.voicing ? [{ key: r.chord.id, voicing: r.step.voicing }] : []));
+  const playItems: PlayItem[] = !guitar ? [] : rows.flatMap((r) => (r.step?.voicing ? [{ key: r.chord.id, voicing: r.step.voicing }] : []));
   // "Play the changes" is offered when the app can start a drill and the instrument has a range to put the notes in.
   const canDrill = svc.startChanges !== undefined && instrument.drillRange !== undefined;
   const unsureCount = rows.filter((r) => r.unsure).length;
@@ -251,7 +259,19 @@ export function ChartScreen({ id }: { id: string }) {
         <h2 id="ch-list-h" className="ch-h2">
           {chordsCopy('chords.list.chords')}
         </h2>
-        <Button label={chordsCopy('chords.add.chord')} variant="secondary" size="compact" icon="plus" onClick={addFromList} />
+        <div className="ch-listhead-actions">
+          {playItems.length > 0 ? <PlayAllButton player={player} state={playState} items={playItems} /> : null}
+          <Button label={chordsCopy('chords.add.chord')} variant="secondary" size="compact" icon="plus" onClick={addFromList} />
+        </div>
+      </div>
+      <div className="ch-control ch-symbols">
+        <span className="ch-control-label">{chordsCopy('chords.chart.style')}</span>
+        <SegmentedControl<ChartSymbolStyle>
+          ariaLabel={chordsCopy('chords.chart.style')}
+          value={doc.style}
+          onChange={(s) => update((d, now) => setStyle(d, s, now))}
+          options={STYLES.map((s) => ({ value: s, label: chordsCopy(`chords.chart.style.${s}`) }))}
+        />
       </div>
       {rows.length === 0 ? <p className="ch-note">{chordsCopy('chords.chart.noChords')}</p> : null}
       {lines(rows).map((line) => (
@@ -275,6 +295,7 @@ export function ChartScreen({ id }: { id: string }) {
                 onUnpin={() => onUnpin(row)}
                 player={player}
                 playState={playState}
+                guitar={guitar}
               />
             ))}
           </ul>
@@ -310,12 +331,12 @@ export function ChartScreen({ id }: { id: string }) {
             onChange={setView}
             options={[
               { value: 'tones', label: chordsCopy('chords.chart.view.tones') },
-              { value: 'chart', label: chordsCopy('chords.chart.view.chart') },
+              ...(guitar ? [{ value: 'chart' as const, label: chordsCopy('chords.chart.view.chart') }] : []),
               { value: 'page', label: chordsCopy('chords.chart.view.page') },
             ]}
           />
         </div>
-        {view !== 'tones' ? (
+        {guitar && view !== 'tones' ? (
         <div className="ch-control">
           <span className="ch-control-label">{chordsCopy('chords.chart.profile')}</span>
           <SegmentedControl<ChartProfile>
@@ -326,15 +347,6 @@ export function ChartScreen({ id }: { id: string }) {
           />
         </div>
         ) : null}
-        <div className="ch-control">
-          <span className="ch-control-label">{chordsCopy('chords.chart.style')}</span>
-          <SegmentedControl<ChartSymbolStyle>
-            ariaLabel={chordsCopy('chords.chart.style')}
-            value={doc.style}
-            onChange={(s) => update((d, now) => setStyle(d, s, now))}
-            options={STYLES.map((s) => ({ value: s, label: chordsCopy(`chords.chart.style.${s}`) }))}
-          />
-        </div>
         <Button label={chordsCopy('chords.chart.print')} variant="secondary" icon="download" onClick={onPrint} />
         {canDrill && hasPlayable ? <Button label={chordsCopy('chords.changes.button')} variant={changesOpen ? 'primary' : 'secondary'} aria-expanded={changesOpen} data-testid="play-changes-button" onClick={() => setChangesOpen(!changesOpen)} /> : null}
         {hasPlayable ? (
@@ -350,7 +362,6 @@ export function ChartScreen({ id }: { id: string }) {
             }}
           />
         ) : null}
-        {playItems.length > 0 && view !== 'tones' ? <PlayAllButton player={player} state={playState} items={playItems} /> : null}
         {hasVersion && view !== 'page' ? (
           <div className="ch-control">
             <span className="ch-control-label">{chordsCopy('chords.reharm.version')}</span>
@@ -387,19 +398,9 @@ export function ChartScreen({ id }: { id: string }) {
       ) : null}
 
       {changesOpen && canDrill && svc.startChanges ? (
-        <PlayChanges rows={rows} instrument={instrument} chartId={doc.id} chartTitle={printTitle} onStart={svc.startChanges.bind(svc)} onClose={() => setChangesOpen(false)} />
+        <PlayChanges rows={rows} instrument={instrument} style={doc.style} tempoMarking={doc.tempo} chartId={doc.id} chartTitle={printTitle} onStart={svc.startChanges.bind(svc)} onClose={() => setChangesOpen(false)} />
       ) : null}
 
-      {view === 'chart' && !instrument.guitar ? (
-        <p className="ch-note" data-testid="shapes-concert">
-          {chordsCopy('chords.chart.shapesConcert')}
-        </p>
-      ) : null}
-      {hasPlayable && view !== 'tones' ? (
-        <p className="ch-meta ch-summary" data-testid="chart-summary">
-          {chordsCopy('chords.chart.travel', { n: total.totalTravel })} {chordsCopy('chords.chart.travelMax', { n: total.maxShift })}
-        </p>
-      ) : null}
       {total.ignoredPins.length > 0 ? <Banner tone="info" text={chordsCopy('chords.chart.ignoredPin')} /> : null}
       {playState.failed ? <Banner tone="caution" text={chordsCopy('chords.play.error')} /> : null}
       {saveFailed ? <Banner tone="caution" text={chordsCopy('chords.add.error.save')} /> : null}
@@ -466,8 +467,16 @@ export function ChartScreen({ id }: { id: string }) {
       ) : shown === 'tones' ? (
         <ChordTonesView rows={rows} instrument={instrument} style={doc.style} />
       ) : (
-        <ChartGrid rows={rows} player={player} playState={playState} />
+        <>
+          <div className="ch-listhead ch-chordbar">
+            <h2 className="ch-h2">{chordsCopy('chords.list.chords')}</h2>
+            {playItems.length > 0 ? <PlayAllButton player={player} state={playState} items={playItems} /> : null}
+          </div>
+          <ChartGrid rows={rows} player={player} playState={playState} />
+        </>
       )}
+
+      <PlaybackBar player={player} state={playState} rows={rows} progression={progression} progressionState={progressionState} />
 
       {editing ? (
         <ChordEditor

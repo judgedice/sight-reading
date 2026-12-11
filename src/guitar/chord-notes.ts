@@ -3,8 +3,9 @@
  *
  * The chord symbol is read by `parseChordSymbol`, its root and bass are moved by the instrument's written-minus-sounding
  * interval (the same `tryTransposePitch` the corpus uses), and each tone is spelled from the written root by `degreeNoteName`.
- * Spelling is then made readable: a name that would need a double accidental, or reads as E sharp, B sharp, C flat or
- * F flat, is written as the plain neighbour instead (B sharp is C, a double flat is a natural).
+ * Tones keep the chord's letter names: a single flat or sharp stays as spelled (the seventh of D flat 7 is C flat, the third
+ * of C sharp major is E sharp). Only a name that would need a double accidental is written as the plain neighbour (a double
+ * flat is a natural). Roots are chosen apart from the tones, and are never E sharp, B sharp, C flat or F flat.
  *
  * Guide tones are the third and the seventh (the sixth of a sixth chord stands in for the seventh). A suspended chord has
  * no third, so its fourth or second is marked in its place.
@@ -77,11 +78,23 @@ export function transposeNote(n: NoteName, by: Interval): NoteName {
   return readable(flat[0] as Step, flat.length === 1 ? 0 : -1);
 }
 
-/** Splits a spelled name such as "Abb" or "F##" and makes it readable. */
+/**
+ * A tone's name as the chord spells it: a single flat or sharp keeps its letter, so the seventh of D flat 7 is C flat, not B.
+ * Only a double accidental is simplified (to the plain neighbour `readable` picks).
+ */
+/** Splits a spelled name such as "Abb" or "F##" and makes it readable: no double accidental, no E sharp, B sharp, C flat or F flat. Used to judge roots only. */
 function readableName(spelled: string): string {
   const step = spelled[0] as Step;
   const rest = spelled.slice(1);
   const alter = rest.length === 0 ? 0 : rest[0] === '#' ? rest.length : -rest.length;
+  return nameOf(readable(step, alter));
+}
+
+function toneName(spelled: string): string {
+  const step = spelled[0] as Step;
+  const rest = spelled.slice(1);
+  if (rest.length <= 1) return spelled;
+  const alter = rest[0] === '#' ? rest.length : -rest.length;
   return nameOf(readable(step, alter));
 }
 
@@ -185,12 +198,12 @@ function familyDegrees(c: ChordSymbol): readonly (readonly Degree[])[] {
   return [['R', '3', '#5', 'b7']];
 }
 
-function spell(chord: ChordSymbol, root: NoteName, degrees: readonly Degree[] = chordDegrees(chord)): Spelling {
+function spell(chord: ChordSymbol, root: NoteName, degrees: readonly Degree[] = chordDegrees(chord), judging = false): Spelling {
   let respelled = 0;
   const tones = degrees.map((degree): ChordToneNote => {
     if (degree === 'R') return { degree, name: nameOf(root), guide: false };
     const raw = degreeNoteName(root, degree);
-    const name = readableName(raw);
+    const name = judging ? readableName(raw) : toneName(raw);
     if (name !== raw) respelled++;
     return { degree, name, guide: GUIDE.has(degree) };
   });
@@ -226,13 +239,14 @@ function enharmonicRoots(pc: number): NoteName[] {
 /**
  * The root spelling a chart would print: of the written root and its enharmonic names, the one whose chord family (see
  * `familyDegrees`) has fewest repeated letters, then fewest respelled tones, then fewest accidentals, then flats, summed
- * over the family. The chord's own tones are then spelled from that root, so the root never depends on its extensions.
+ * over the family, judged with the plain-neighbour names so that the choice of root does not depend on how the tones are
+ * finally written. The chord's own tones are then spelled from that root, so the root never depends on its extensions.
  */
 function bestSpelling(chord: ChordSymbol, written: NoteName): Spelling {
   const family = familyDegrees(chord);
   const roots = [written, ...enharmonicRoots(written.pc)];
   const rank = (root: NoteName): number[] => {
-    const spelled = family.map((degrees) => spell(chord, root, degrees));
+    const spelled = family.map((degrees) => spell(chord, root, degrees, true));
     const sum = (f: (x: Spelling) => number): number => spelled.reduce((n, x) => n + f(x), 0);
     return [sum((x) => x.repeats), sum((x) => x.respelled), sum((x) => x.accidentals), root.alter > 0 ? 1 : 0];
   };

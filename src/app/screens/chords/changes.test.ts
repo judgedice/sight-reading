@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { appendTyped, buildPlan, emptyChart, parseTyped } from './model.ts';
-import { barSplit, drillSections, timedRows } from './changes.ts';
+import { barSplit, drillBars, drillSectionFor, drillSections, timedRows } from './changes.ts';
 
 let n = 0;
 const rowsOf = (text: string) => buildPlan(appendTyped(emptyChart({ id: 'c', title: 'T', now: '2026-03-01T00:00:00.000Z' }), parseTyped(text).chords, () => `k${++n}`)).rows;
@@ -56,5 +56,23 @@ describe('every chord with its length', () => {
     expect(drillSections(rows).map((s) => ({ bars: [s.fromBar, s.toBar], beats: s.chords.map((c) => c.beats), total: s.beats }))).toEqual([{ bars: [1, 2], beats: [2, 1, 1, 4], total: 8 }]);
     // Without them the three chords of the bar are 1, 1 and 2 beats.
     expect(timedRows(rowsOf('Dm7 A7 G7 | C')).map((t) => t.beats)).toEqual([1, 1, 2, 4]);
+  });
+});
+
+describe('a range of bars', () => {
+  const chart = rowsOf(['C', 'F', 'G', 'C', 'F', 'G', 'C', 'F', 'Dm7', 'G7', 'Cmaj7', 'Am7'].join(' | '));
+  it('names the bars a chord starts in', () => {
+    expect(drillBars(chart)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(drillBars(rowsOf('Dm7 N.C. G7'))).toEqual([1, 2]);
+  });
+  it('is the chords that start in the bars chosen, timed as the whole chart is', () => {
+    const s = drillSectionFor(chart, 9, 11)!;
+    expect([s.fromBar, s.toBar]).toEqual([9, 11]);
+    expect(s.chords.map((c) => c.chord.symbol)).toEqual(['Dm7', 'G7', 'Cmaj7']);
+    expect(drillSectionFor(chart, 20, 30)).toBeNull();
+  });
+  it('never runs past eight bars: the chords at its end are left out until it fits', () => {
+    const s = drillSectionFor(chart, 1, 12)!;
+    expect([s.fromBar, s.toBar]).toEqual([1, 8]);
   });
 });

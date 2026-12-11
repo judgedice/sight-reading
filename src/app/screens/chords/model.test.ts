@@ -133,6 +133,12 @@ describe('reading and the page', () => {
   it('says empty when nothing was found', () => {
     expect(applyReading(emptyChart({ id: 'c', title: 'T', now: NOW }), { systems: [], chords: [] }).reading).toBe('empty');
   });
+  it('keeps the tempo marking the reader found, and none when it found none', () => {
+    const empty = emptyChart({ id: 'c', title: 'T', now: NOW });
+    expect(applyReading(empty, { systems: [], chords: [], tempo: 96.4 }).tempo).toBe(96);
+    expect('tempo' in applyReading(empty, { systems: [], chords: [], tempo: null })).toBe(false);
+    expect('tempo' in applyReading(empty, { systems: [], chords: [] })).toBe(false);
+  });
   it('infers the sheet style', () => {
     expect(inferStyle({ systems: [], chords: [{ ...reading.chords[0]!, chosen: 'Cmaj7' }] })).toBe('plain');
     expect(inferStyle({ systems: [], chords: [{ ...reading.chords[0]!, chosen: 'CΔ' }] })).toBe('jazz');

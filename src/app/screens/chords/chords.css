@@ -41,8 +41,7 @@
 }
 
 .ch-lead,
-.ch-note,
-.ch-privacy {
+.ch-note {
   margin: 0;
   max-width: 44rem;
 }
@@ -56,13 +55,6 @@
   color: var(--text-muted);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
-}
-
-.ch-privacy {
-  margin-top: var(--space-3);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
-  font-weight: var(--type-label-weight);
 }
 
 .ch-error {
@@ -1098,6 +1090,9 @@
   .app-skip-link,
   .ch-bar,
   .ch-controls,
+  .ch-playbar,
+  .ch-chordbar,
+  .ch-symbols,
   .ch-changes,
   .ch-reharm,
   .ch-title-input,
@@ -1365,4 +1360,210 @@
 .ch-tones-item[data-new='true'] {
   border-style: dashed;
   border-color: var(--accent);
+}
+
+/* ---- The chord bar: the heading of the chords Play all plays ---------------------------------- */
+
+.ch-listhead-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.ch-chordbar {
+  flex-wrap: wrap;
+}
+
+.ch-symbols {
+  align-self: flex-start;
+}
+
+/* ---- The playback bar: what sounds can always be stopped ----------------------------------------
+   It sits after the content (never over the last chords) and sticks to the foot of the window while it is below it. On a
+   phone the tab bar is fixed there, so the bar stays above it. The chords carry a scroll margin the size of the bar, so the
+   chord Play all is on is brought into view above it and below the app bar. */
+
+.ch {
+  --ch-bottom-reserve: 0rem;
+}
+
+@media (max-width: 63.99em) and (orientation: portrait), (max-width: 35.49em) {
+  .ch {
+    --ch-bottom-reserve: calc(var(--tabbar-height) + var(--sai-bottom));
+  }
+}
+
+.ch-row,
+.ch-cell-chord,
+.ch-tones-item {
+  scroll-margin-block-start: 5rem;
+  scroll-margin-block-end: calc(var(--ch-bottom-reserve) + 6rem);
+}
+
+.ch-playbar {
+  position: sticky;
+  bottom: calc(var(--ch-bottom-reserve) + var(--space-3));
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  margin-block-start: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  box-shadow: var(--e2);
+}
+
+.ch-playbar-text {
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  font-weight: var(--type-label-weight);
+}
+
+/* ---- Bar range: one slider, two handles ---------------------------------------------------------- */
+
+.ch-barrange {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  width: min(100%, 28rem);
+}
+
+.ch-barrange > .ui-button {
+  align-self: flex-start;
+}
+
+.ch-barrange-track {
+  position: relative;
+  height: var(--tempo-hit-size);
+}
+
+.ch-barrange-track::before,
+.ch-barrange-fill {
+  position: absolute;
+  inset-block-start: calc((var(--tempo-hit-size) - var(--tempo-track-height)) / 2);
+  height: var(--tempo-track-height);
+  border-radius: var(--radius-s);
+}
+
+.ch-barrange-track::before {
+  content: '';
+  inset-inline: calc(var(--tempo-thumb-size) / 2);
+  background: var(--track);
+}
+
+.ch-barrange-fill {
+  inset-inline-start: calc(var(--tempo-thumb-size) / 2 + (100% - var(--tempo-thumb-size)) * var(--ch-from-n, 0));
+  width: calc((100% - var(--tempo-thumb-size)) * (var(--ch-to-n, 1) - var(--ch-from-n, 0)));
+  background: var(--accent);
+}
+
+/* The two inputs lie on one track: only their handles take the pointer, so a finger or mouse reaches either one. */
+.ch-barrange-input {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.ch-barrange-track[data-front='from'] .ch-barrange-input:first-of-type {
+  z-index: 1;
+}
+
+.ch-barrange-input::-webkit-slider-runnable-track {
+  height: 100%;
+  background: transparent;
+}
+
+.ch-barrange-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--tempo-thumb-size);
+  height: var(--tempo-thumb-size);
+  margin-top: calc((var(--tempo-hit-size) - var(--tempo-thumb-size)) / 2);
+  box-sizing: border-box;
+  border: 0.125rem solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--e1);
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.ch-barrange-input::-moz-range-track {
+  height: 100%;
+  background: transparent;
+}
+
+.ch-barrange-input::-moz-range-thumb {
+  width: var(--tempo-thumb-size);
+  height: var(--tempo-thumb-size);
+  box-sizing: border-box;
+  border: 0.125rem solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--e1);
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.ch-barrange-input:focus-visible::-webkit-slider-thumb {
+  outline: 0.125rem solid var(--focus-ring, var(--accent));
+  outline-offset: 0.125rem;
+}
+
+.ch-barrange-input:focus-visible::-moz-range-thumb {
+  outline: 0.125rem solid var(--focus-ring, var(--accent));
+  outline-offset: 0.125rem;
+}
+
+.ch-barrange-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.ch-control-range {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.ch-changes-chords {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ch-changes-chordlist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ch-changes-chord {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
