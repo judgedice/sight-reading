@@ -156,6 +156,25 @@ describe('highlights', () => {
     c.highlightKeySignature(false);
     expect(host.querySelectorAll('.sf-hl-key')).toHaveLength(0);
   });
+
+  it('key signature underline, once the browser gives it boxes: a stroked path with well-formed numbers and no fill', () => {
+    const p = barsExcerpt(doc, 8);
+    const { host, c } = frame();
+    c.layout(p, { ...DESKTOP, purpose: 'read' }, notation.tickablesPerBar(p));
+    const key = host.querySelector('.vf-keysignature');
+    const svg = host.querySelector('svg.sr-system[data-system="0"]');
+    expect(key, 'the fixture draws a key signature').not.toBeNull();
+    expect(svg).not.toBeNull();
+    const box = (left: number, width: number): DOMRect => ({ left, width, right: left + width, top: 0, bottom: 10, height: 10, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
+    key!.getBoundingClientRect = () => box(60, 24);
+    svg!.getBoundingClientRect = () => box(0, 400);
+    c.highlightKeySignature(true);
+    const hl = host.querySelector('.sf-hl-key');
+    expect(hl?.tagName.toLowerCase()).toBe('path');
+    expect(hl!.getAttribute('fill')).toBe('none');
+    // M x y V y H x V y: every command has its full set of numbers (it once drew "M62.32V140.89", which is invalid).
+    expect(hl!.getAttribute('d')).toMatch(/^M-?[\d.]+ -?[\d.]+V-?[\d.]+H-?[\d.]+V-?[\d.]+$/);
+  });
 });
 
 describe('count-in band', () => {

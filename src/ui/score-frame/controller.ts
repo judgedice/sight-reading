@@ -714,7 +714,7 @@ export class ScoreFrameController implements Omit<ScoreView<HTMLElement>, 'rende
         u.appendChild(
           this.svgEl('path', {
             class: 'sf-hl sf-hl-key',
-            d: `M${n(x)}V${n(y - 0.5 * sp)}M${n(x)} ${n(y)}H${n(x + r.width * k + 0.8 * sp)}`,
+            d: `M${n(x)} ${n(y - 0.5 * sp)}V${n(y)}H${n(x + r.width * k + 0.8 * sp)}V${n(y - 0.5 * sp)}`,
             fill: 'none',
             stroke: 'var(--brass)',
             'stroke-width': n(0.2 * sp),
