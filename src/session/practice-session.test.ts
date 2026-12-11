@@ -634,6 +634,19 @@ describe('void paths (01 §7.9, 05 W4, W7, R32, R33)', () => {
     expect((await h.repos.calibrations.get(ROUTE))!.stale).toBe(true);
   }, 30_000);
 
+  it('a device change on a backend whose key names the devices (native) leaves the old route calibration valid for when it returns', async () => {
+    const h = await harness();
+    await h.session.prepare(settings());
+    await h.session.ensureAudio();
+    // Earbuds take the output, then leave again.
+    h.be.identifiedRouteChange({ routeKey: 'earbuds-route' });
+    await flush();
+    h.be.identifiedRouteChange({ routeKey: ROUTE });
+    await flush();
+    expect((await h.repos.calibrations.get(ROUTE))!.stale).toBe(false);
+    expect(await h.session.rankedAvailability({ routeKey: ROUTE, listening: true, outputMode: 'wired' })).toEqual({ available: true, block: null });
+  }, 30_000);
+
   it('a microphone chosen in the app leaves the old route calibration as it was; a device change by the system does not', async () => {
     const h = await harness();
     await h.session.prepare(settings());
@@ -805,6 +818,48 @@ describe('speakers: count-in recheck (01 §7.7, R31)', () => {
     expect(Math.abs(rc.measuredMs! - 50)).toBeLessThanOrEqual(2);
     expect(rc.usedFresh).toBe(false);
   }, 30_000);
+});
+
+describe('a calibration marked stale, measured again by the count-in (the owner\'s "Not calibrated" three minutes after calibrating)', () => {
+  const run = async (h: Awaited<ReturnType<typeof harness>>) => {
+    await h.session.prepare(settings({ mode: 'practice', outputMode: 'speakers' }));
+    await h.session.ensureAudio();
+    h.session.revealScan();
+    await h.session.startTake();
+    await driveTo(h, 'performing', 20);
+    await drive(h, 1);
+    const rec = (await h.session.stop())!;
+    await flush();
+    return rec;
+  };
+
+  it('the recheck agrees with the stored delay: the try is not held back by the calibration, and the mark is lifted', async () => {
+    const cal: Calibration = { ...makeCalibration(ROUTE), outputMode: 'speakers', roundTripMs: 50, spreadMs: 1, clicksDetected: 10, stale: true };
+    const h = await harness({ backend: { route: { routeKey: ROUTE, outputMode: 'speakers' }, loopback: { rtlSec: 0.05, gainDb: -20 } }, calibration: cal });
+    const rec = await run(h);
+    expect(rec.calibration.recheck).toMatchObject({ status: 'measured', usedFresh: false, promptRecalibrate: false });
+    expect(rec.audioEnv.gateFailures).not.toContain('calibration-unmeasured');
+    expect((await h.repos.calibrations.get(ROUTE))!.stale).toBe(false);
+    const t = (JSON.parse((await h.session.exportLastTry())!.text) as DiagnosticsFile).tries[0]!;
+    expect(t.calibration.used?.stale).toBe(false);
+  }, 60_000);
+
+  it('the recheck cannot measure (no click reaches the microphone): the calibration stays stale and the try is practice', async () => {
+    const cal: Calibration = { ...makeCalibration(ROUTE), outputMode: 'speakers', roundTripMs: 50, spreadMs: 1, clicksDetected: 10, stale: true };
+    const h = await harness({ backend: { route: { routeKey: ROUTE, outputMode: 'speakers' } }, calibration: cal });
+    const rec = await run(h);
+    expect(rec.audioEnv.gateFailures).toContain('calibration-unmeasured');
+    expect((await h.repos.calibrations.get(ROUTE))!.stale).toBe(true);
+  }, 60_000);
+
+  it('the recheck finds the delay far from the stored one: the calibration stays stale and the results ask for a new one', async () => {
+    const cal: Calibration = { ...makeCalibration(ROUTE), outputMode: 'speakers', roundTripMs: 80, spreadMs: 1, clicksDetected: 10, stale: true };
+    const h = await harness({ backend: { route: { routeKey: ROUTE, outputMode: 'speakers' }, loopback: { rtlSec: 0.05, gainDb: -20 } }, calibration: cal });
+    const rec = await run(h);
+    expect(rec.calibration.recheck).toMatchObject({ status: 'measured', usedFresh: true, promptRecalibrate: true });
+    expect(rec.audioEnv.gateFailures).toContain('calibration-unmeasured');
+    expect((await h.repos.calibrations.get(ROUTE))!.stale).toBe(true);
+  }, 60_000);
 });
 
 describe('the count-in never restarts by itself', () => {

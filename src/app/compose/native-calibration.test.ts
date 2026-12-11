@@ -43,8 +43,10 @@ const measuredFor = (routeKey: string, over: Partial<Calibration> = {}): Calibra
 
 async function stored(side: ReturnType<typeof nativeSide>, rec: NativeLatencyRecord | null, cal: Partial<Calibration> | null = {}): Promise<string> {
   const route = await side.audio.unlock();
-  if (rec) await side.kv.set(nativeLatencyKey(route.routeKey), rec as never);
-  if (cal) await side.repos.calibrations.put(measuredFor(route.routeKey, cal));
+  // The record is the one written for this calibration (`at` is its `measuredAt`), as `save` leaves them.
+  const c = cal ? measuredFor(route.routeKey, cal) : null;
+  if (rec) await side.kv.set(nativeLatencyKey(route.routeKey), { ...rec, ...(c ? { at: c.measuredAt } : {}) } as never);
+  if (c) await side.repos.calibrations.put(c);
   return route.routeKey;
 }
 const staleNow = async (side: ReturnType<typeof nativeSide>, key: string): Promise<boolean | undefined> => (await side.repos.calibrations.get(key))?.stale;
@@ -104,6 +106,40 @@ describe('rule 2: the stale guard', () => {
     expect(await staleNow(noCal, k3)).toBeUndefined();
   });
 
+  it('a record left by an earlier calibration says nothing about a newer one: a calibration made minutes ago stays valid', async () => {
+    // The owner's case: an older run stored 16.5 ms of output latency, the route now reports 24.5 ms, and the new
+    // calibration was measured with that. The old record must not mark the new calibration stale.
+    const s = nativeSide({ latency: { outputSec: 0.0245 } });
+    const route = await s.audio.unlock();
+    await s.kv.set(nativeLatencyKey(route.routeKey), record({ predictedMs: 26.5, at: '2026-11-30T10:00:00.000Z' }) as never);
+    await s.repos.calibrations.put(measuredFor(route.routeKey, { measuredAt: '2026-12-11T14:01:57.218Z', roundTripMs: 30.2 }));
+    await s.guarded.unlock();
+    s.ipc.changeRoute({}, { outputSec: 0.0245 });
+    await settle();
+    expect(await staleNow(s, route.routeKey)).toBe(false);
+    expect(s.marked()).toBe(0);
+  });
+
+  it('is not a latch: a report that moved and came back lifts the mark the guard made, and only that mark', async () => {
+    const s = nativeSide();
+    const key = await stored(s, record());
+    s.ipc.changeRoute({}, { outputSec: 0.033 });
+    await settle();
+    expect(await staleNow(s, key)).toBe(true);
+    s.ipc.changeRoute({}, { outputSec: 0.025 });
+    await settle();
+    expect(await staleNow(s, key)).toBe(false);
+    expect(s.marked()).toBe(2);
+    expect(((await s.kv.get(nativeLatencyKey(key))) as unknown as NativeLatencyRecord).guardStale).toBeUndefined();
+
+    // A calibration something else marked stale (a device change, a recheck) is not lifted by an unchanged report.
+    const other = nativeSide();
+    const k2 = await stored(other, record(), { stale: true });
+    other.ipc.changeRoute({}, { outputSec: 0.025 });
+    await settle();
+    expect(await staleNow(other, k2)).toBe(true);
+  });
+
   it('runs on every unlock too: a restart that reports another latency finds the calibration stale', async () => {
     const first = nativeSide();
     const key = await stored(first, record());
@@ -123,7 +159,7 @@ describe('rule 2: the stale guard', () => {
     const calibrations = await s.repos.calibrations.all();
     const facts = { routeKey: key, outputMode: 'speakers' as const, calibrations, listening: true, permission: 'granted' as const };
     expect(rankedAvailability(facts)).toEqual({ available: false, block: 'calibration' });
-    expect(calibrationStatus({ ...facts, lastFailure: null, now: Date.parse('2026-11-19T00:00:00Z'), localDay: (ms) => new Date(ms).toISOString().slice(0, 10) }).state).toBe('changed');
+    expect(calibrationStatus({ ...facts, lastFailure: null, now: Date.parse('2026-11-19T00:00:00Z'), localDay: (ms) => new Date(ms).toISOString().slice(0, 10) }).state).toBe('stale');
   });
 });
 

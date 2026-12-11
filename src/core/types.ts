@@ -1511,6 +1511,19 @@ export interface ChangesRef {
   /** Bars of the drill (it is in 4/4). */
   bars: number;
   notes: ChangesNote[];
+  /**
+   * Chord backing: the drill's chords as block chords, played quietly on the piano sound behind the try (not the
+   * count-in). Present only when the player had "Chord backing" on, so the stored try says what sounded.
+   */
+  backing?: ChangesBackingChord[];
+}
+
+/** One block chord of a drill's backing: concert MIDI notes that sound together, and its place in the drill in beats. */
+export interface ChangesBackingChord {
+  midis: number[];
+  /** Beats from the start of the drill. */
+  beat: number;
+  beats: number;
 }
 
 /** One shape of scale (`config/scales.json`). */

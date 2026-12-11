@@ -10,6 +10,7 @@ import { useNavigate } from '../../router.tsx';
 import { type BarSpan } from './bar-range.ts';
 import { BarRange } from './BarRange.tsx';
 import { drillBars, drillSectionFor, drillSections, MAX_SECTION_BARS, type DrillSection } from './changes.ts';
+import { ChordBackingSwitch, useDrillBacking } from './ChordBacking.tsx';
 import type { Row } from './model.ts';
 import type { ChartInstrument } from './services.ts';
 import { TempoControl, useChartTempo, useFocusOnOpen } from './TempoControl.tsx';
@@ -64,6 +65,7 @@ export function PlayChanges({
   const whole = section !== null && section.fromBar === bars[0] && drillSections(rows).length === 1;
   const [drill, setDrill] = useState<ChangesDrill>('chord-tones');
   const range8 = instrument.drillRange;
+  const backingFor = useDrillBacking();
   const start = (): void => {
     if (!section || !range8 || bpm === null) return;
     const changes = buildChangesDrill({
@@ -76,7 +78,8 @@ export function PlayChanges({
       fromBar: section.fromBar,
       toBar: section.toBar,
     });
-    onStart(changesScaleRef(changes), bpm);
+    const backing = backingFor(section.chords);
+    onStart(changesScaleRef(backing ? { ...changes, backing } : changes), bpm);
     navigate('/practice/scan');
   };
   return (
@@ -102,7 +105,14 @@ export function PlayChanges({
                 <BarRange bars={bars} from={span.from} to={span.to} maxBars={MAX_SECTION_BARS} onChange={setRange} testId="changes-range" />
               </div>
             ) : null}
-            <Options tempo={<TempoControl tempo={tempo} testId="changes" labelId="ch-changes-tempo" />} />
+            <Options
+              tempo={
+                <>
+                  <TempoControl tempo={tempo} testId="changes" labelId="ch-changes-tempo" />
+                  <ChordBackingSwitch />
+                </>
+              }
+            />
           </div>
           <Chords section={section} instrument={instrument} style={style} />
           <p className="ch-meta" data-testid="changes-what">

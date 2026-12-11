@@ -78,6 +78,10 @@ export function calTexts(s: CalStatusView, seconds: number = DEFAULT_CALIBRATE_S
         action: copy('action.recalibrate'),
       };
     }
+    case 'stale': {
+      const full = copy('calStatus.stale');
+      return { full, short: full, lead: full, title: full, detail: copy('calStatus.stale.detail', { when: whenName(s.when) }), action: again };
+    }
     case 'failed': {
       const reason = s.reason !== null && isCopyKey(s.reason) ? copy(s.reason, { ...(s.reasonVars ?? {}) }) : '';
       const full = copy('calStatus.failed');

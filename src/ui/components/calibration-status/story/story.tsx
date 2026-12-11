@@ -19,6 +19,7 @@ const STATES: { id: string; status: CalStatusView }[] = [
   { id: 'none', status: blank },
   { id: 'ok', status: { ...blank, state: 'ok', output: 'speakers', when: 'today', ms: 142 } },
   { id: 'changed', status: { ...blank, state: 'changed', output: 'bluetooth', oldOutput: 'speakers' } },
+  { id: 'stale', status: { ...blank, state: 'stale', output: 'speakers', when: 'today', ms: 30 } },
   { id: 'failed', status: { ...blank, state: 'failed', reason: 'error.clockRate' } },
 ];
 const noop = (): void => undefined;

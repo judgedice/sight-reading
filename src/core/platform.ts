@@ -364,8 +364,23 @@ export interface AudioInputDevice {
   isDefault: boolean;
 }
 
-/** Why a route changed: `chosen` is the player picking another microphone in the app; absent is anything else (a plug, the OS). */
-export type RouteChangeCause = 'chosen';
+/** One audio output a platform offers (`AudioBackend.listOutputs`). */
+export interface AudioOutputDevice {
+  /** What `chooseOutput` takes: the system's own device id. */
+  id: string;
+  label: string;
+  /** The system's default output: what plays when no device is chosen. */
+  isDefault: boolean;
+  /** The system says the device is a Bluetooth one (earbuds, a wireless speaker): its sound arrives late. */
+  bluetooth: boolean;
+}
+
+/** Why a route changed: `chosen` is the player picking another microphone or declaring another output (speakers, headphones) in the app; absent is anything else (a plug, the OS). */
+/**
+ * `identified`: the system changed a device, and this backend's route key is made of the devices' own OS ids (native), so
+ * the key that was left still names exactly the devices its calibration was measured on: coming back to them finds it valid.
+ */
+export type RouteChangeCause = 'chosen' | 'identified';
 
 export interface AudioBackend {
   readonly capabilities: PlatformCapabilities;
@@ -453,6 +468,19 @@ export interface AudioBackend {
   inputBusy?(): boolean;
   /** Called when the list of inputs may have changed (the browser's `devicechange`; native: polled). Returns the undo. */
   onInputsChange?(cb: () => void): () => void;
+  /**
+   * The audio outputs the system offers now (native only: a browser plays through the system's default and cannot say
+   * which device that is). Absent: the platform cannot choose or name its output.
+   */
+  listOutputs?(): Promise<AudioOutputDevice[]>;
+  /**
+   * The output to play through from now on (`null`: follow the system's default). Remembered for the next `unlock`. With
+   * audio open the backend closes it, since an output cannot be swapped under running sound: resolves true then, and
+   * the next `unlock` opens the chosen device. Rejects while a take or a calibration run is capturing.
+   */
+  chooseOutput?(id: string | null): Promise<boolean>;
+  /** The chosen output id (`null`: the default), and whether it was not there at the last open, so the default plays instead. */
+  outputChoice?(): { id: string | null; fellBack: boolean };
   /** Settings of the last unlock, for AudioEnv (05 §5.2). P0b addition. */
   audioInfo(): { contextSampleRate: number; contextRecreated: boolean; audioSessionType: string | null; clockRateError: number | null };
 }

@@ -250,3 +250,71 @@ describe('a "Play the changes" drill on the fake backend', () => {
     expect(prepared.concertKey).toEqual({ fifths: 0, mode: 'major' });
   });
 });
+
+describe('chord backing behind a "Play the changes" try', () => {
+  const BACKING = [
+    { midis: [38, 53, 57, 60], beat: 0, beats: 4 },
+    { midis: [43, 53, 59], beat: 4, beats: 4 },
+    { midis: [36, 52, 55, 59], beat: 8, beats: 4 },
+  ];
+  const withBacking = (ref: ReturnType<typeof drillRef>) => ({ ...ref, changes: { ...ref.changes!, backing: BACKING } });
+  const startTake = async (h: H, ref: ReturnType<typeof drillRef>): Promise<number> => {
+    // No sung starting pitch here: the only notes the backend is asked to play are the backing's.
+    await h.session.prepareChanges(ref, settings({ listening: true, autoReference: false }), 60);
+    await h.session.ensureAudio();
+    await h.session.startTake();
+    for (let i = 0; i < 20 && h.be.log.scheduledTakes.length === 0; i++) await flush();
+    for (let i = 0; i < 5; i++) await flush();
+    return h.be.log.scheduledTakes.at(-1)!.t0 as number;
+  };
+
+  it('plays the drill\'s chords on the piano from the first beat of the music, on the click\'s own clock, quietly, and not in the count-in', async () => {
+    const h = await harness();
+    const t0 = await startTake(h, withBacking(drillRef('voice-baritone', 'roots')));
+    expect(h.be.log.notePlays).toHaveLength(1);
+    const play = h.be.log.notePlays[0]!;
+    expect(h.be.log.noteSounds).toEqual(['piano']);
+    // One origin for chords and clicks: the take's t0. Each chord starts on its beat (60 beats a minute: 1 s a beat).
+    expect(play.opts.at).toBe(t0);
+    const clicks = h.be.log.scheduledTakes[0]!.clicks.filter((k) => !k.countIn).map((k) => (k.t as number) - t0);
+    for (const chord of BACKING) {
+      const notes = play.notes.filter((n) => n.startSec === chord.beat);
+      expect(notes.map((n) => Math.round(69 + 12 * Math.log2(n.hz / 440)))).toEqual(chord.midis);
+      expect(clicks.some((c) => Math.abs(c - chord.beat) < 1e-6)).toBe(true);
+      expect(notes.every((n) => n.durSec > 3.5 && n.durSec < 4)).toBe(true);
+    }
+    // Nothing sounds before the music (two bars of count-in come first), and it sits under the player: well below "Hear".
+    expect(Math.min(...play.notes.map((n) => n.startSec))).toBe(0);
+    expect(h.be.log.scheduledTakes[0]!.clicks.filter((k) => k.countIn)).toHaveLength(8);
+    expect(play.opts.peak).toBeLessThanOrEqual(0.25);
+    // The stored try says the backing sounded.
+    await h.session.stop();
+    expect(h.be.log.stopSounds).toBeGreaterThanOrEqual(1);
+    expect(lastRecord(h).scale?.changes?.backing).toEqual(BACKING);
+    expect(validAttempt(lastRecord(h)), JSON.stringify(validAttempt.errors?.slice(0, 3))).toBe(true);
+  });
+
+  it('a drill without backing plays nothing but the click', async () => {
+    const h = await harness();
+    await startTake(h, drillRef('voice-baritone', 'roots'));
+    expect(h.be.log.notePlays).toHaveLength(0);
+    const stops = h.be.log.stopSounds;
+    await h.session.stop();
+    expect(h.be.log.stopSounds).toBe(stops);
+  });
+
+  it('with headphones the backing does not change the marks: the same singing scores the same with and without it', async () => {
+    const run = async (backing: boolean): Promise<AttemptRecord> => {
+      const h = await harness();
+      const ref = drillRef('voice-baritone', 'chord-tones');
+      await startTake(h, backing ? withBacking(ref) : ref);
+      sing(h, 0.04);
+      await drive(h, 80, () => h.session.state === 'results');
+      return lastRecord(h);
+    };
+    const [plain, backed] = [await run(false), await run(true)];
+    expect(backed.score!.score).toBe(plain.score!.score);
+    expect(backed.judgments.map((j) => j.status)).toEqual(plain.judgments.map((j) => j.status));
+  });
+});
+

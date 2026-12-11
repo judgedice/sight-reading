@@ -580,6 +580,29 @@ describe('metronome on the backend (W9)', () => {
     expect(ipc.calls).toContain('cancel:take');
   });
 
+  it('a device change by the system is reported as identified: the key left behind still names its own devices', async () => {
+    const { ipc, be } = setup();
+    const first = await be.unlock();
+    const seen: [string, unknown][] = [];
+    be.onRouteChange((r, cause) => seen.push([r.routeKey, cause]));
+    ipc.changeRoute({ outputUid: 'bluetooth-earbuds' });
+    ipc.changeRoute({ outputUid: 'fake-out' });
+    expect(seen.map(([, c]) => c)).toEqual(['identified', 'identified']);
+    // The output device is part of the key: the earbuds are another route, and the speakers' key comes back as it was.
+    expect(seen[0]![0]).not.toBe(first.routeKey);
+    expect(seen[1]![0]).toBe(first.routeKey);
+  });
+
+  it('a declared output mode change is reported as chosen by the player, so the other mode\'s calibration is not marked stale', async () => {
+    const { be } = setup();
+    await be.unlock();
+    const causes: unknown[] = [];
+    be.onRouteChange((_r, cause) => causes.push(cause));
+    be.setOutputMode('wired');
+    be.setOutputMode('speakers');
+    expect(causes).toEqual(['chosen', 'chosen']);
+  });
+
   it('a declared output mode change is used by the next take', async () => {
     const { ipc, be } = setup();
     await be.unlock();

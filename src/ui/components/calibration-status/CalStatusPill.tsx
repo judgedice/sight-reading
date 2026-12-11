@@ -25,7 +25,7 @@ export interface CalStatusPillProps {
   className?: string;
 }
 
-const GLYPH: Record<CalStatusView['state'], GlyphId | null> = { ok: 'check', none: 'speaker', changed: 'caution', failed: 'speaker', delay: 'speaker' };
+const GLYPH: Record<CalStatusView['state'], GlyphId | null> = { ok: 'check', none: 'speaker', changed: 'caution', failed: 'speaker', delay: 'speaker', stale: 'caution' };
 
 function StateGlyph({ state }: { state: CalStatusView['state'] }) {
   const id = GLYPH[state];

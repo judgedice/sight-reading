@@ -164,6 +164,64 @@ describe('add a page', () => {
     await flush();
   };
 
+  it('the first file chosen opens: its bytes are read before the reader has loaded and before the input is cleared', async () => {
+    // The desktop shell's web view stops serving a picked file once the input that held it is cleared. The first page
+    // ever added also waits for the reader's code, which is when the read used to start.
+    let cleared = false;
+    class PickedFile extends File {
+      override arrayBuffer(): Promise<ArrayBuffer> {
+        return cleared ? Promise.reject(new DOMException('gone', 'NotReadableError')) : Promise.resolve(new TextEncoder().encode('jpeg').buffer as ArrayBuffer);
+      }
+    }
+    const seen: string[] = [];
+    const reader: ReaderPort = {
+      open: async (f) => {
+        // Read as the real reader does; a file that is gone rejects here.
+        const bytes = await (f instanceof PickedFile
+          ? f.arrayBuffer()
+          : new Promise<ArrayBuffer>((resolve, reject) => {
+              const r = new FileReader();
+              r.onload = () => resolve(r.result as ArrayBuffer);
+              r.onerror = () => reject(r.error);
+              r.readAsArrayBuffer(f);
+            }));
+        seen.push(new TextDecoder().decode(bytes));
+        return [page];
+      },
+      read: () => Promise.resolve({ systems: [], chords: [] }),
+      dispose: vi.fn(),
+    };
+    const { svc, charts } = setup(reader);
+    // The reader's code arrives a moment later, as a lazy chunk does the first time.
+    svc.loadReader = () => new Promise((r) => setTimeout(() => r(reader), 5));
+    await render(svc, <ListScreen />);
+    const input = q<HTMLInputElement>('[data-testid=chords-file]');
+    Object.defineProperty(input, 'files', { value: [new PickedFile(['x'], 'First.jpg', { type: 'image/jpeg' })], configurable: true });
+    Object.defineProperty(input, 'value', { set: () => void (cleared = true), get: () => '', configurable: true });
+    act(() => void input.dispatchEvent(new Event('change', { bubbles: true })));
+    // What the web view does whatever the page does: the picked file is gone a moment after the event.
+    await act(async () => void (await new Promise((r) => setTimeout(r, 1))));
+    cleared = true;
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    await flush();
+    expect(document.querySelector('[role=alert]')).toBeNull();
+    expect(seen).toEqual(['jpeg']);
+    expect(await charts.list()).toHaveLength(1);
+  });
+
+  it('a dropped file opens the same way', async () => {
+    const reader: ReaderPort = { open: () => Promise.resolve([page]), read: () => Promise.resolve({ systems: [], chords: [] }), dispose: vi.fn() };
+    const { svc, charts } = setup(reader);
+    await render(svc, <ListScreen />);
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [new File(['x'], 'Dropped.png', { type: 'image/png' })] } });
+    act(() => void q('[data-testid=chords-drop]').dispatchEvent(drop));
+    await flush();
+    await flush();
+    expect(drop.defaultPrevented).toBe(true);
+    expect((await charts.list()).map((c) => c.title)).toEqual(['Dropped']);
+  });
+
   it('reads the page, saves the chart with its picture and opens it', async () => {
     const reader: ReaderPort = {
       open: () => Promise.resolve([page]),
@@ -743,6 +801,52 @@ describe('Play the changes', () => {
   };
   const written = (ref: { changes?: { notes: { written: { step: string; alter: number } }[] } }): string[] =>
     (ref.changes?.notes ?? []).map((x) => `${x.written.step}${x.written.alter === 0 ? '' : x.written.alter > 0 ? '#' : 'b'}`);
+
+  it('"Chord backing": on, the drill carries the chart\'s chords as block chords at their beats; off, it carries none; on speakers the panel says why', async () => {
+    const { svc, charts, start } = withDrill();
+    let choice = { on: true, speakers: false };
+    const listeners = new Set<() => void>();
+    svc.changesBacking = {
+      get: () => choice,
+      subscribe: (l) => (listeners.add(l), () => void listeners.delete(l)),
+      set: (on) => {
+        choice = { ...choice, on };
+        listeners.forEach((l) => l());
+      },
+    };
+    await seedChart(charts, 'Dm7 G7 | Cmaj7');
+    await render(svc, <ChartScreen id="c1" />);
+    click(q('[data-testid=play-changes-button]'));
+    await flush();
+    const toggle = q<HTMLInputElement>('[data-testid=changes-backing] input[role=switch]');
+    expect(toggle.checked).toBe(true);
+    expect(q('[data-testid=changes-backing]').textContent).toContain('Chord backing');
+    click(q('[data-testid=changes-start]'));
+    await flush();
+    const backing = start.mock.calls[0]![0].changes.backing as { midis: number[]; beat: number; beats: number }[];
+    // Dm7 and G7 share bar 1 (two beats each), Cmaj7 has bar 2: the same voicing "Hear" plays.
+    expect(backing.map((b) => [b.beat, b.beats])).toEqual([[0, 2], [2, 2], [4, 4]]);
+    expect(backing[0]!.midis[0]! % 12).toBe(2);
+    expect(backing[2]!.midis.map((m) => m % 12).sort((a, b) => a - b)).toEqual([0, 4, 7, 11]);
+
+    click(toggle);
+    await flush();
+    expect(choice.on).toBe(false);
+    click(q('[data-testid=changes-start]'));
+    await flush();
+    expect(start.mock.calls[1]![0].changes.backing).toBeUndefined();
+
+    act(() => {
+      choice = { on: false, speakers: true };
+      listeners.forEach((l) => l());
+    });
+    expect(q('[data-testid=changes-backing-note]').textContent).toContain('Off on speakers');
+    act(() => {
+      choice = { on: true, speakers: true };
+      listeners.forEach((l) => l());
+    });
+    expect(q('[data-testid=changes-backing-note]').textContent).toContain('the microphone hears the chords too');
+  });
 
   it('starts the chosen drill for the chart, written for the player instrument, and opens the try screen', async () => {
     const { svc, charts, start } = withDrill();

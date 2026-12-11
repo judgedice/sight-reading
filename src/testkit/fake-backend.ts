@@ -230,6 +230,12 @@ export class FakeAudioBackend implements AudioBackend {
     this.routeCbs.forEach((cb) => cb(this.route, 'chosen'));
   }
 
+  /** The system changed a device on a backend whose route key names the devices by their OS ids (native): cause `identified`. */
+  identifiedRouteChange(patch: Partial<AudioRouteInfo>): void {
+    this.route = { ...this.route, ...patch };
+    this.routeCbs.forEach((cb) => cb(this.route, 'identified'));
+  }
+
   /** Script a route change at a clock time. */
   scriptRouteChange(atClock: number, patch: Partial<AudioRouteInfo>): void {
     this.addEvent(atClock, () => {

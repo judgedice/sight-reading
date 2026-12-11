@@ -26,7 +26,7 @@ use sr_audio_core::{CaptureHalf, Engine};
 
 use crate::{
     current_platform, host_clock, stamps, DeviceError, DeviceEvent, DeviceIo, EngineFactory, InterruptionReason, OpenConfig, OpenInfo, RouteFacts,
-    StreamKind, InputDeviceInfo,
+    StreamKind, InputDeviceInfo, OutputDeviceInfo,
 };
 
 /// Samples of conversion scratch (per callback; larger callbacks are rendered in several pieces).
@@ -79,6 +79,38 @@ pub fn input_device_available() -> bool {
 /// empty; a host that cannot enumerate returns the backend's error.
 pub fn list_input_devices() -> Result<Vec<InputDeviceInfo>, DeviceError> {
     on_host_thread(list_input_devices_here)
+}
+
+/// The host's output devices, with the id each is opened by ([`OpenConfig::output_device`]) and its transport.
+/// Enumerates without opening a stream. The system default is always offered, also when the enumeration does not
+/// list it (see [`list_input_devices`]).
+pub fn list_output_devices() -> Result<Vec<OutputDeviceInfo>, DeviceError> {
+    on_host_thread(list_output_devices_here)
+}
+
+fn list_output_devices_here() -> Result<Vec<OutputDeviceInfo>, DeviceError> {
+    let host = cpal::default_host();
+    let default = host.default_output_device();
+    let default_id = default.as_ref().map(uid_of);
+    let info = |d: &cpal::Device, id: String| {
+        let name = d.description().map(|x| x.name().to_string()).ok().filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
+        OutputDeviceInfo { is_default: default_id.as_deref() == Some(id.as_str()), transport: transport_of_device(d), id, name }
+    };
+    let mut out: Vec<OutputDeviceInfo> = Vec::new();
+    for d in host.output_devices().map_err(backend)? {
+        let id = uid_of(&d);
+        if id.is_empty() || out.iter().any(|x| x.id == id) {
+            continue;
+        }
+        out.push(info(&d, id));
+    }
+    if let Some(d) = &default {
+        let id = uid_of(d);
+        if !id.is_empty() && !out.iter().any(|x| x.id == id) {
+            out.insert(0, info(d, id));
+        }
+    }
+    Ok(out)
 }
 
 /// Runs `f` on one long-lived thread kept for host queries. On Windows the audio library sets up the platform's

@@ -1,4 +1,5 @@
 /** Services for the settings screen and its sections, plus the store hooks they share. */
+import type { OutputPicker } from '../../output-picker.tsx';
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 import type { KeyValue, StoreRepos } from '../../../core/platform.ts';
 import type { AppSettings, Configs, PlayerProfile } from '../../../core/types.ts';
@@ -34,6 +35,8 @@ export interface SettingsServices extends SettingsSoundServices, SettingsDiagnos
   onDataReplaced(): void | Promise<void>;
   /** The microphone picker (the same one the calibration screen shows). Omitted: the row shows the fallback text. */
   inputs?: InputPicker;
+  /** The output device picker (native). Omitted: no device row, the sound follows the system's default output. */
+  outputs?: OutputPicker;
   /** Bytes this origin uses, or null when the browser does not say. Omitted: the row is not shown. */
   storageUsed?(): Promise<number | null>;
   /** The player's kept try recordings (device-local). Omitted: the row is not shown. */

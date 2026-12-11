@@ -42,7 +42,7 @@ use sr_audio_core::sim::{SimConfig, SimDuplex};
 use sr_audio_core::Engine;
 
 use crate::{
-    current_platform, host_clock, DeviceError, DeviceEvent, DeviceIo, EngineFactory, InputDeviceInfo, InterruptionReason, OpenConfig, OpenInfo, RouteFacts,
+    current_platform, host_clock, DeviceError, DeviceEvent, DeviceIo, EngineFactory, InputDeviceInfo, OutputDeviceInfo, InterruptionReason, OpenConfig, OpenInfo, RouteFacts,
     StreamKind,
 };
 
@@ -55,6 +55,26 @@ pub fn input_devices(hooks: bool) -> Vec<InputDeviceInfo> {
         vec![mic("fake:input:a", "Fake microphone A", true), mic("fake:input:b", "Fake microphone B", false)]
     } else {
         vec![mic("fake:input", "Fake microphone", true)]
+    }
+}
+
+/// The fake device's outputs. One normally; with the end-to-end hooks on two, the second a Bluetooth one, so a test can
+/// choose between them. The first one is the default. The id is what the route facts carry as `output_uid`.
+pub fn output_devices(hooks: bool) -> Vec<OutputDeviceInfo> {
+    let out = |id: &str, name: &str, is_default: bool, transport: Transport| OutputDeviceInfo { id: id.to_string(), name: name.to_string(), is_default, transport };
+    let mut list = vec![out("fake:output", "Fake speakers", true, Transport::BuiltIn)];
+    if hooks {
+        list.push(out("fake:output:bt", "Fake earbuds", false, Transport::Bluetooth));
+    }
+    list
+}
+
+/// The output to open for a choice: `None` is the default; an id, then a name, otherwise not found.
+fn resolve_output(wanted: Option<&str>) -> Result<OutputDeviceInfo, DeviceError> {
+    let devices = output_devices(true);
+    match wanted {
+        None => Ok(devices[0].clone()),
+        Some(w) => devices.iter().find(|d| d.id == w || d.name == w).cloned().ok_or_else(|| DeviceError::DeviceNotFound(w.to_string())),
     }
 }
 
@@ -283,6 +303,8 @@ pub struct FakeIo {
     duplex: Option<DuplexState>,
     /// The chosen input (`None` = the default), kept across `close`/`open` like a real host's choice would be by the caller.
     input_choice: Option<String>,
+    /// The output the last `open` chose (the default one before any).
+    output: OutputDeviceInfo,
 }
 
 struct DuplexState {
@@ -303,7 +325,7 @@ impl FakeIo {
     pub fn new(config: FakeConfig) -> Self {
         let recorder = (config.record_frames > 0)
             .then(|| Recorder { inner: Arc::new(Mutex::new(RecordInner::default())), capacity: config.record_frames });
-        FakeIo { config, recorder, running: None, events: None, duplex: None, input_choice: None }
+        FakeIo { config, recorder, running: None, events: None, duplex: None, input_choice: None, output: output_devices(false).remove(0) }
     }
 
     /// The recorder, when `record_frames > 0`. Valid before and after `open`.
@@ -326,7 +348,7 @@ impl FakeIo {
         let input = self.input_open();
         let uid = resolve_input(&self.config.inputs, self.input_choice.as_deref()).map(|d| d.id).unwrap_or_else(|_| "fake:input".to_string());
         RouteFacts {
-            output_uid: "fake:output".into(),
+            output_uid: self.output.id.clone(),
             input_uid: input.then_some(uid),
             output_transport: Transport::Unknown,
             input_transport: input.then_some(Transport::Unknown),
@@ -481,7 +503,9 @@ impl DeviceIo for FakeIo {
         if self.running.is_some() {
             return Err(DeviceError::AlreadyOpen);
         }
-        // The fake runs at its own configured rate and buffer size; only the input device is read from the config.
+        // The fake runs at its own configured rate and buffer size; only the devices are read from the config.
+        let output = resolve_output(cfg.output_device.as_deref())?;
+        self.output = output;
         let choice = cfg.input_device.clone();
         resolve_input(&self.config.inputs, choice.as_deref())?;
         host_clock::init();

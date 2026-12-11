@@ -26,6 +26,28 @@ function errorText(e: unknown): string {
   return chordsCopy('chords.add.error.other');
 }
 
+function readBytes(file: File): Promise<ArrayBuffer> {
+  if (typeof file.arrayBuffer === 'function') return file.arrayBuffer();
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result as ArrayBuffer);
+    r.onerror = () => reject(r.error ?? new Error('The file could not be read.'));
+    r.readAsArrayBuffer(file);
+  });
+}
+
+/**
+ * The picked or dropped file as bytes this page owns. The read starts in the same turn as the event that handed the
+ * file over: a file from the system's picker or from a drop is only promised readable while the input still holds it
+ * and the event is being handled. The first page ever added also waits for the reader's code to load, and by then the
+ * input had been cleared and (in the desktop shell's web view) the file could no longer be read, so the first
+ * "Choose a file" failed and the second worked.
+ */
+export function ownedCopy(file: File): Promise<File> {
+  const bytes = readBytes(file);
+  return bytes.then((b) => new File([b], file.name, { type: file.type, lastModified: file.lastModified }));
+}
+
 /** Object URL of a blob for as long as the component shows it. */
 function useBlobUrl(blob: Blob | null): string | null {
   const [url, setUrl] = useState<string | null>(null);
@@ -98,11 +120,15 @@ export function AddPanel() {
     if (alive.current) await save(doc, page.image);
   };
 
-  const open = async (file: File): Promise<void> => {
+  const open = async (picked: Promise<File>): Promise<void> => {
     setError(null);
     setPhase({ kind: 'opening' });
     try {
-      reader.current ??= await svc.loadReader();
+      // The reader's code loads while the file is read; neither waits for the other.
+      const loading = reader.current ? Promise.resolve(reader.current) : svc.loadReader();
+      loading.catch(() => undefined);
+      const file = await picked;
+      reader.current ??= await loading;
       const pages = await reader.current.open(file);
       if (!alive.current) return;
       const first = pages[0];
@@ -130,7 +156,7 @@ export function AddPanel() {
     e.preventDefault();
     setDragging(false);
     const file = e.dataTransfer.files[0];
-    if (file && phase.kind === 'idle') void open(file);
+    if (file && phase.kind === 'idle') void open(ownedCopy(file));
   };
 
   if (phase.kind === 'reading') {
@@ -205,9 +231,16 @@ export function AddPanel() {
             aria-hidden="true"
             data-testid="chords-file"
             onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = '';
-              if (file) void open(file);
+              const el = e.target;
+              const file = el.files?.[0];
+              if (!file) return;
+              // The input is cleared (so the same file can be chosen again) only once its bytes are ours.
+              const copy = ownedCopy(file);
+              void copy.then(
+                () => (el.value = ''),
+                () => (el.value = ''),
+              );
+              void open(copy);
             }}
           />
           <Button label={chordsCopy('chords.add.choose')} variant="primary" loading={busy} onClick={() => input.current?.click()} />

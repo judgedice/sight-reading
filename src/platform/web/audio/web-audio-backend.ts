@@ -737,7 +737,8 @@ export class WebAudioBackend implements AudioBackend {
     if (!this.ctx || !this.route) return;
     const before = this.route.routeKey;
     this.route = this.computeRoute();
-    if (this.route.routeKey !== before) this.routeCbs.forEach((cb) => cb(this.route as AudioRouteInfo));
+    // The player declared it in the app: no device changed, and the calibration of the other mode is still right for it.
+    if (this.route.routeKey !== before) this.routeCbs.forEach((cb) => cb(this.route as AudioRouteInfo, 'chosen'));
   }
 
   async permissionState(): Promise<'granted' | 'denied' | 'prompt' | 'unknown'> {

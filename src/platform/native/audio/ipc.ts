@@ -133,6 +133,15 @@ export interface InputDevice {
   isDefault: boolean;
 }
 
+/** One entry of `audio_output_devices`. */
+export interface OutputDevice {
+  /** What `audio_open({ outputDevice })` takes; equals `route.outputUid` while the device is open. */
+  id: string;
+  name: string;
+  isDefault: boolean;
+  transport: Transport;
+}
+
 export type PermissionState = 'granted' | 'denied' | 'prompt' | 'unknown';
 
 /** Every engine command. Methods reject with an `Error` carrying the engine's message. */
@@ -141,7 +150,9 @@ export interface NativeIpc {
    * `inputDevice`: the input to open (an id of `inputDevices`); absent or null is the system default. A device that is
    * not there rejects with "audio input device not found" and nothing stays open.
    */
-  open(a: { input: boolean; outputMode: OutputMode; onEvent: (e: AudioEvent) => void; inputDevice?: string | null }): Promise<OpenInfo>;
+  open(a: { input: boolean; outputMode: OutputMode; onEvent: (e: AudioEvent) => void; inputDevice?: string | null; outputDevice?: string | null }): Promise<OpenInfo>;
+  /** The output devices the system lists, without opening any. `outputDevice` of `open` is one of their ids; absent or null follows the system default. A device that is not there rejects with "audio output device not found". */
+  outputDevices(): Promise<OutputDevice[]>;
   close(): Promise<void>;
   releaseInput(): Promise<void>;
   /** Closes or reopens the input stream; the output keeps playing and engine time continues. Refused while a capture or a loopback measurement runs. */
@@ -193,9 +204,13 @@ async function call<T>(cmd: string, args?: Parameters<typeof invoke>[1]): Promis
 
 /** The Tauri implementation. A channel is registered with the webview's callback table by its constructor and lives until the engine drops it. */
 export class TauriNativeIpc implements NativeIpc {
-  open(a: { input: boolean; outputMode: OutputMode; onEvent: (e: AudioEvent) => void; inputDevice?: string | null }): Promise<OpenInfo> {
+  open(a: { input: boolean; outputMode: OutputMode; onEvent: (e: AudioEvent) => void; inputDevice?: string | null; outputDevice?: string | null }): Promise<OpenInfo> {
     const events = new Channel<AudioEvent>(a.onEvent);
-    return call<OpenInfo>('audio_open', { input: a.input, outputMode: a.outputMode, events, inputDevice: a.inputDevice ?? null });
+    return call<OpenInfo>('audio_open', { input: a.input, outputMode: a.outputMode, events, inputDevice: a.inputDevice ?? null, outputDevice: a.outputDevice ?? null });
+  }
+
+  outputDevices(): Promise<OutputDevice[]> {
+    return call<OutputDevice[]>('audio_output_devices');
   }
 
   async close(): Promise<void> {

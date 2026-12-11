@@ -19,6 +19,7 @@
  * variables (every release build) none of this exists.
  */
 import { StrictMode, useSyncExternalStore } from 'react';
+import { installFileDropGuard } from './file-drop-guard.ts';
 import type { Root } from 'react-dom/client';
 import type { MessagePortLike, PlatformServices, WorkerLike, WorkerMessage } from '../core/platform.ts';
 import type { AppSettings, CorpusManifest } from '../core/types.ts';
@@ -42,6 +43,7 @@ import { acknowledgeStorageLoss, checkStorage } from '../store/storage-loss.ts';
 import { App } from './App.tsx';
 import { appearanceFromSettings } from './appearance.tsx';
 import { restoreInput } from './compose/input-picker.ts';
+import { restoreOutput } from './compose/output-picker.ts';
 import type { MetronomeServices } from './metronome/index.ts';
 import type { ProgressBubbleServices } from './progress-bubble/index.ts';
 import type { TunerServices } from './tuner/index.ts';
@@ -108,6 +110,7 @@ function bootError(root: Root, e: unknown): void {
 
 export async function boot(root: Root): Promise<void> {
   try {
+    installFileDropGuard(window);
     const native = '__TAURI_INTERNALS__' in window;
     const testClock = !native && testClockRequested(window.location.search, window.location.hash);
     let configs = appConfigs();
@@ -152,6 +155,7 @@ export async function boot(root: Root): Promise<void> {
     const audio: AppBackend = nat?.audio ?? (testClock ? new TestClockBackend(backendOpts) : new WebAudioBackend(backendOpts));
     // The microphone chosen earlier opens at the first unlock (nothing is open yet, so this only remembers it).
     await restoreInput(audio, kv);
+    await restoreOutput(audio, kv);
 
     const timers = {
       setTimeout: (fn: () => void, ms: number): unknown => setTimeout(fn, ms),
