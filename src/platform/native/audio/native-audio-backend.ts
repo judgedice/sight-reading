@@ -21,6 +21,7 @@
  *   with an error named `NotAllowedError`, which the session reads as `mic-denied`.
  */
 import type {
+  AudioOutputDevice,
   AudioBackend,
   AudioInputDevice,
   AudioRouteInfo,
@@ -57,6 +58,10 @@ const INPUT_POLL_MS = 4000;
 /** The engine's refusal of an input device it does not have (`DeviceError::InputNotFound`). */
 function isInputNotFound(e: unknown): boolean {
   return e instanceof Error && e.message.startsWith('audio input device not found');
+}
+
+function isOutputNotFound(e: unknown): boolean {
+  return e instanceof Error && e.message.includes('audio output device not found');
 }
 
 /** The engine's refusal of a change while a capture or loopback measurement runs. */
@@ -176,6 +181,10 @@ export class NativeAudioBackend implements AudioBackend {
   private inputId: string | null = null;
   /** The last open asked for `inputId`, the engine did not have it, and the default opened instead. */
   private inputFellBack = false;
+  /** The output the player chose (an id of `listOutputs`), or null to follow the system's default. */
+  private outputId: string | null = null;
+  /** The chosen output was not there at the last open: the default plays, and the choice is kept in case it returns. */
+  private outputFellBack = false;
   /** The engine's own loopback measurement is running (it holds the capture reader). */
   private measuring = false;
   /** A microphone change in flight: `unlock` and `startCapture` wait for it, and `inputBusy` is true until it settles. */
@@ -299,7 +308,21 @@ export class NativeAudioBackend implements AudioBackend {
    * (`inputFellBack`; the choice is kept in case it returns). Any other failure is the open's own.
    */
   private async openWithChosenInput(wantInput: boolean, session: number): Promise<OpenInfo> {
-    const open = (inputDevice: string | null): Promise<OpenInfo> => this.ipc.open({ input: wantInput, outputMode: this.outputMode, onEvent: (e) => this.onEvent(session, e), inputDevice });
+    const openOn = (inputDevice: string | null, outputDevice: string | null): Promise<OpenInfo> =>
+      this.ipc.open({ input: wantInput, outputMode: this.outputMode, onEvent: (e) => this.onEvent(session, e), inputDevice, outputDevice });
+    // A chosen output the system no longer has (earbuds back in their case) opens the default instead; the choice is kept.
+    let output = this.outputId;
+    this.outputFellBack = false;
+    const open = async (inputDevice: string | null): Promise<OpenInfo> => {
+      try {
+        return await openOn(inputDevice, output);
+      } catch (e) {
+        if (output === null || !isOutputNotFound(e)) throw e;
+        output = null;
+        this.outputFellBack = true;
+        return openOn(inputDevice, null);
+      }
+    };
     if (this.inputId === null) return open(null);
     try {
       const info = await open(this.inputId);
@@ -310,6 +333,32 @@ export class NativeAudioBackend implements AudioBackend {
       this.inputFellBack = true;
       return open(null);
     }
+  }
+
+  // ---- the output the player chose -------------------------------------------------------------------
+
+  async listOutputs(): Promise<AudioOutputDevice[]> {
+    const all = await this.ipc.outputDevices();
+    return all.map((d) => ({ id: d.id, label: d.name, isDefault: d.isDefault, bluetooth: d.transport === 'bluetooth' }));
+  }
+
+  /**
+   * The engine opens its output once, at `audio_open`, so an open engine is closed here and the next `unlock` opens the
+   * chosen device (engine time, voices and buffers start again, as after any close). The output device is part of the
+   * route key, so each output keeps its own calibration.
+   */
+  async chooseOutput(id: string | null): Promise<boolean> {
+    if (this.inputBusy()) throw new Error('NativeAudioBackend: the output cannot change while a take or a calibration run is capturing');
+    if (id === this.outputId && !this.outputFellBack) return false;
+    this.outputId = id;
+    this.outputFellBack = false;
+    if (!this.opened) return false;
+    await this.close();
+    return true;
+  }
+
+  outputChoice(): { id: string | null; fellBack: boolean } {
+    return { id: this.outputId, fellBack: this.outputFellBack };
   }
 
   /** The engine is open without its input: `audio_set_input` opens it. Voices, buffers and engine time are untouched. */

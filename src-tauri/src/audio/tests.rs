@@ -1084,3 +1084,28 @@ fn a_capture_start_and_an_input_change_cannot_both_win() {
         host.close();
     }
 }
+
+#[test]
+fn the_output_devices_are_listed_and_a_chosen_one_is_opened_or_refused_by_name() {
+    let _g = ENV.lock().unwrap();
+    std::env::set_var("SR_AUDIO_DEVICE", "fake");
+    std::env::set_var("SR_E2E_HOOKS", "1");
+    let outs = output_devices().unwrap();
+    assert_eq!(outs.iter().map(|d| (d.name.as_str(), d.transport.as_str(), d.is_default)).collect::<Vec<_>>(), [("Fake speakers", "built-in", true), ("Fake earbuds", "bluetooth", false)]);
+    // The chosen output is the one the route reports, so the route key tells the two apart.
+    let host = AudioHost::default();
+    let (sink, _rx) = collecting_sink();
+    let info = open_selected(&host, OpenConfig { output_device: Some(outs[1].id.clone()), ..OpenConfig::default() }, sink).unwrap();
+    assert_eq!(info.route.output_uid, outs[1].id);
+    host.close();
+    // A device that is gone is named in the error, and nothing stays open: the caller falls back to the default.
+    let (sink, _rx) = collecting_sink();
+    let err = open_selected(&host, OpenConfig { output_device: Some("unplugged".into()), ..OpenConfig::default() }, sink).unwrap_err();
+    assert!(err.contains("audio output device not found: unplugged"), "{err}");
+    let (sink, _rx) = collecting_sink();
+    let info = open_selected(&host, OpenConfig::default(), sink).unwrap();
+    assert_eq!(info.route.output_uid, outs[0].id);
+    host.close();
+    std::env::remove_var("SR_E2E_HOOKS");
+    std::env::remove_var("SR_AUDIO_DEVICE");
+}

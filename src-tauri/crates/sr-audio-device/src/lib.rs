@@ -19,7 +19,7 @@ use sr_audio_core::latency::{LatencyParts, LatencyReport, Platform, RouteTrustFa
 use sr_audio_core::Engine;
 
 pub mod cpal_io;
-pub use cpal_io::list_input_devices;
+pub use cpal_io::{list_input_devices, list_output_devices};
 pub mod host_clock;
 pub mod latency_linux;
 pub mod latency_macos;
@@ -61,6 +61,20 @@ pub struct InputDeviceInfo {
     pub name: String,
     /// The host's default input device.
     pub is_default: bool,
+}
+
+/// One audio output the host offers, as [`list_output_devices`] and the fake device list it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutputDeviceInfo {
+    /// Stable id of the device: what [`OpenConfig::output_device`] takes, and the same string the route facts carry
+    /// as `output_uid` while it is open.
+    pub id: String,
+    /// The name the OS shows, for people. Two devices may share one.
+    pub name: String,
+    /// The host's default output device: what an open without a chosen device plays through.
+    pub is_default: bool,
+    /// How the device is attached, as the OS reports it (`Unknown` when it does not say).
+    pub transport: Transport,
 }
 
 impl Default for OpenConfig {

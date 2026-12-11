@@ -4,6 +4,7 @@ const COMMANDS: &[&str] = &[
     "app_info",
     "audio_open",
     "audio_input_devices",
+    "audio_output_devices",
     "audio_set_input_device",
     "audio_close",
     "audio_release_input",

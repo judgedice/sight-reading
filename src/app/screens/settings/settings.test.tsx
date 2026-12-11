@@ -16,6 +16,7 @@ import { createRouteTable } from '../../routes.tsx';
 import { createStore } from 'zustand/vanilla';
 import { idleSoundView, type SoundView } from '../../../session/index.ts';
 import { fakePicker } from '../../input-picker-fake.ts';
+import type { OutputListing, OutputPicker } from '../../output-picker.tsx';
 import { createSettingsScreen, type SettingsServices } from './index.ts';
 import { text } from './text.ts';
 import { sizeParts, normalizeDisplayName, patchSection } from './model.ts';
@@ -727,6 +728,48 @@ describe('Settings round 2 additions', () => {
     await render(h);
     expect(document.body.textContent).not.toContain(copy('diagnostics.keepSound'));
     expect(document.body.textContent).toContain(copy('settings.data.exportDiagnostics'));
+  });
+});
+
+describe('Settings > Sound > Play sound through', () => {
+  const listing = (over: Partial<OutputListing> = {}): OutputListing => ({
+    options: [
+      { id: 'spk', label: 'MacBook Pro Speakers' },
+      { id: 'buds', label: 'Earbuds' },
+    ],
+    selectedId: null,
+    defaultLabel: 'Earbuds',
+    inUse: { label: 'Earbuds', bluetooth: true },
+    gone: false,
+    ...over,
+  });
+  const picker = (l: OutputListing, chosen: (string | null)[] = []): OutputPicker => ({
+    list: () => Promise.resolve(l),
+    choose: (id) => (chosen.push(id), Promise.resolve(listing({ selectedId: id, inUse: { label: 'MacBook Pro Speakers', bluetooth: false } }))),
+    canChange: () => true,
+  });
+  const outSelect = (): HTMLSelectElement | null => document.querySelector<HTMLSelectElement>(`select[aria-label="${copy('settings.audio.outputDevice')}"]`);
+
+  it('names the device sound is going to, and warns when it is Bluetooth while Output says speakers', async () => {
+    await render(harness({ outputs: picker(listing()) }));
+    expect(outSelect()!.options[0]!.textContent).toBe('System default (Earbuds)');
+    expect(q('[data-testid=set-output-inuse]')!.textContent).toBe('Sound is going to Earbuds.');
+    expect(q('[data-testid=set-output-mismatch]')!.textContent).toContain('Earbuds is a Bluetooth device');
+  });
+
+  it('choosing a device tells the picker, and the warning goes once the speakers play', async () => {
+    const chosen: (string | null)[] = [];
+    await render(harness({ outputs: picker(listing(), chosen) }));
+    setNativeValue(outSelect()!, 'spk', 'change');
+    await flush();
+    expect(chosen).toEqual(['spk']);
+    expect(q('[data-testid=set-output-inuse]')!.textContent).toBe('Sound is going to MacBook Pro Speakers.');
+    expect(document.querySelector('[data-testid=set-output-mismatch]')).toBeNull();
+  });
+
+  it('without a picker (the web) there is no device row', async () => {
+    await render(harness());
+    expect(outSelect()).toBeNull();
   });
 });
 

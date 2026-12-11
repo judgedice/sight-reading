@@ -3,6 +3,7 @@
  * preview each, the accent, the click volume, the click during the take, the calibration status, the devices and the
  * tuning pitch.
  */
+import { bluetoothMismatch, useOutputPicker } from '../../output-picker.tsx';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createStore } from 'zustand/vanilla';
 import type { ClickTimbre, MetronomeSound, OutputMode } from '../../../core/types.ts';
@@ -49,6 +50,7 @@ export function SoundSection() {
   const calStatus = useOptionalReadable(s.calibrationStatus);
   const [local, setLocal] = useState<MetronomeSound | null>(null);
   const mic = useInputPicker(s.inputs);
+  const out = useOutputPicker(s.outputs);
 
   // Leaving the screen stops a preview that is still sounding.
   useEffect(() => () => s.stopSounds?.(), [s]);
@@ -191,6 +193,39 @@ export function SoundSection() {
             onChange={(v) => s.settings.set(patchSection(settings, 'practice', { outputMode: v as OutputMode }))}
           />
         </Row>
+        {s.outputs && out.listing ? (
+          <Row
+            label={copy('settings.audio.outputDevice')}
+            below={
+              <>
+                {out.listing.inUse ? (
+                  <span id="set-output-inuse" className="set-hint" data-testid="set-output-inuse">
+                    {copy('settings.audio.outputDevice.inUse', { device: out.listing.inUse.label })}
+                  </span>
+                ) : null}
+                {out.listing.gone ? <span className="set-hint">{copy('settings.audio.outputDevice.gone')}</span> : null}
+                {bluetoothMismatch(practice.outputMode, out.listing.inUse) ? (
+                  <span className="set-hint" role="status" data-testid="set-output-mismatch">
+                    {copy('settings.audio.outputDevice.bluetooth', { device: out.listing.inUse?.label ?? '' })}
+                  </span>
+                ) : null}
+                {out.failed ? <span className="set-hint">{copy('settings.audio.outputDevice.failed')}</span> : null}
+              </>
+            }
+          >
+            <Select
+              ariaLabel={copy('settings.audio.outputDevice')}
+              options={[
+                { value: '', label: out.listing.defaultLabel ? copy('settings.audio.outputDevice.default', { device: out.listing.defaultLabel }) : copy('settings.audio.outputDevice.defaultUnnamed') },
+                ...out.listing.options.map((o) => ({ value: o.id, label: o.label })),
+              ]}
+              value={out.listing.selectedId ?? ''}
+              disabled={out.busy}
+              describedBy="set-output-inuse"
+              onChange={(v) => out.choose(v === '' ? null : v)}
+            />
+          </Row>
+        ) : null}
         <Row label={copy('settings.audio.a4')} hint={copy('settings.audio.a4.hint')} inline>
           <Stepper
             ariaLabel={copy('settings.audio.a4')}

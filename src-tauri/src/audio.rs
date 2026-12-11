@@ -26,7 +26,7 @@ use sr_audio_core::wire;
 use sr_audio_core::{engine, CaptureReader, ClockReader, EngineConfig, EngineHandle, Notification};
 use sr_audio_device::cpal_io::CpalIo;
 use sr_audio_device::fake_io::{FakeConfig, FakeIo, SignalControl};
-use sr_audio_device::{host_clock, DeviceError, DeviceEvent, DeviceIo, EngineFactory, InputDeviceInfo, InterruptionReason, OpenConfig, OpenInfo, RouteFacts, StreamKind};
+use sr_audio_device::{host_clock, DeviceError, DeviceEvent, DeviceIo, EngineFactory, InputDeviceInfo, OutputDeviceInfo, InterruptionReason, OpenConfig, OpenInfo, RouteFacts, StreamKind};
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request, Response};
 use tauri::State;
 
@@ -1191,6 +1191,7 @@ fn raw_body<'a>(request: &'a Request<'_>, what: &str) -> Result<&'a [u8], String
 pub const COMMANDS: &[&str] = &[
     "audio_open",
     "audio_input_devices",
+    "audio_output_devices",
     "audio_set_input_device",
     "audio_close",
     "audio_release_input",
@@ -1250,6 +1251,43 @@ pub async fn audio_input_devices() -> Result<Vec<InputDeviceJson>, String> {
     blocking(input_devices).await
 }
 
+/// One entry of `audio_output_devices`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutputDeviceJson {
+    /// The id to pass back as `outputDevice`; equals `route.outputUid` while the device is open.
+    pub id: String,
+    /// The name the system shows.
+    pub name: String,
+    /// The system's default output: what an open without `outputDevice` plays through.
+    pub is_default: bool,
+    /// `Transport` of the device (`"bluetooth"` for earbuds), `"unknown"` when the system does not say.
+    pub transport: String,
+}
+
+impl From<OutputDeviceInfo> for OutputDeviceJson {
+    fn from(d: OutputDeviceInfo) -> Self {
+        OutputDeviceJson { id: d.id, name: d.name, is_default: d.is_default, transport: d.transport.as_str().to_string() }
+    }
+}
+
+/// The output devices the host offers: the real ones, or on the fake device its fake outputs (two with the end-to-end
+/// hooks on, the second a Bluetooth one). Needs no open session and opens no stream.
+pub fn output_devices() -> Result<Vec<OutputDeviceJson>, String> {
+    let list = if std::env::var("SR_AUDIO_DEVICE").as_deref() == Ok("fake") {
+        sr_audio_device::fake_io::output_devices(debug_hooks_enabled())
+    } else {
+        sr_audio_device::list_output_devices().map_err(|e| e.to_string())?
+    };
+    Ok(list.into_iter().map(OutputDeviceJson::from).collect())
+}
+
+/// `audio_output_devices() -> [{ id, name, isDefault, transport }]`.
+#[tauri::command]
+pub async fn audio_output_devices() -> Result<Vec<OutputDeviceJson>, String> {
+    blocking(output_devices).await
+}
+
 /// `audio_set_input_device({ device }) -> OpenInfo`: `device` is an id from `audio_input_devices`, or `null` for the
 /// system default.
 #[tauri::command]
@@ -1258,17 +1296,19 @@ pub async fn audio_set_input_device(host: State<'_, AudioHost>, device: Option<S
     blocking(move || host.set_input_device(device)).await
 }
 
-/// `audio_open({ input, outputMode, events, inputDevice? })`: `inputDevice` is an id from `audio_input_devices`; absent
-/// or `null` is the system default. An input device that is not there makes the open fail with "audio input device not
-/// found" and no stream stays open.
+/// `audio_open({ input, outputMode, events, inputDevice?, outputDevice? })`: `inputDevice` is an id from
+/// `audio_input_devices` and `outputDevice` one from `audio_output_devices`; absent or `null` is the system default
+/// (on macOS an output opened as the default follows the system's default device when that changes; a chosen one
+/// stays where it is). A device that is not there makes the open fail with "audio input device not found" or "audio
+/// output device not found" and no stream stays open.
 #[tauri::command]
-pub async fn audio_open(host: State<'_, AudioHost>, input: bool, output_mode: OutputMode, events: Channel<AudioEvent>, input_device: Option<String>) -> Result<OpenInfoJson, String> {
+pub async fn audio_open(host: State<'_, AudioHost>, input: bool, output_mode: OutputMode, events: Channel<AudioEvent>, input_device: Option<String>, output_device: Option<String>) -> Result<OpenInfoJson, String> {
     let _ = output_mode; // validated by the type; routing by mode comes with the platform latency modules
     let sink: EventSink = Arc::new(move |e| {
         let _ = events.send(e);
     });
     let host = (*host).clone();
-    blocking(move || open_selected(&host, OpenConfig { input, input_device, ..OpenConfig::default() }, sink)).await
+    blocking(move || open_selected(&host, OpenConfig { input, input_device, output_device, ..OpenConfig::default() }, sink)).await
 }
 
 /// `audio_close()`.

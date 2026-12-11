@@ -43,6 +43,7 @@ import { adoptingLegacyCalibrations, createCalibrationServices, type Calibration
 import { calibrationStatus as computeCalStatus, KV_CAL_LAST_FAILURE, type CalFailure, type CalStatus } from './calibration-status.ts';
 import { createChangesBacking } from './changes-backing.ts';
 import { createInputPicker } from './input-picker.ts';
+import { createOutputPicker } from './output-picker.ts';
 import { countTries, reachedBarOne } from './tries.ts';
 import { readBeatLineOffset } from '../../store/settings-read.ts';
 import { createChartStore, memoryPages, type PageBlobs } from '../../store/charts.ts';
@@ -686,6 +687,20 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     input.noteClosed();
     await audio.close?.();
   };
+  // The output device the player chose (native). Open audio was closed by the backend for the change: everything that
+  // held it lets go, as when the page is hidden, and the next start opens the chosen device with its own route key.
+  const outputPicker = createOutputPicker({
+    audio: platform.audio,
+    kv,
+    afterChoose(closed) {
+      if (!closed) return;
+      session.audioClosed();
+      input.closeNow();
+      metronome.stop();
+      input.noteClosed();
+      currentRouteKey.set(null);
+    },
+  });
   const openMatch = (): void => rt.navigate?.('/match');
 
   // ---- home ----------------------------------------------------------------------------------------
@@ -1011,6 +1026,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
       await Promise.all([refreshToday(), refreshCalibrations()]);
     },
     inputs: micPicker,
+    ...(outputPicker ? { outputs: outputPicker } : {}),
     ...(rt.recordings ? { recordings: { count: async () => (await session.recordingCount()) ?? 0, clear: () => session.clearRecordings() } } : {}),
     ...(rt.storageUsed ? { storageUsed: rt.storageUsed } : {}),
     runPlacement() {

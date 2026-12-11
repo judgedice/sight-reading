@@ -10,6 +10,7 @@
     "allow-app-info",
     "allow-audio-open",
     "allow-audio-input-devices",
+    "allow-audio-output-devices",
     "allow-audio-set-input-device",
     "allow-audio-close",
     "allow-audio-release-input",

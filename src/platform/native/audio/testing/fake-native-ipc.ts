@@ -35,6 +35,7 @@ import type {
   RouteFacts,
   VoiceGroup,
   VoiceSpec,
+  OutputDevice,
 } from '../ipc.ts';
 import { encodeCapturePacket } from '../wire.ts';
 
@@ -79,6 +80,8 @@ export interface FakeNativeIpcOptions {
   loopback?: LoopbackEstimate;
   /** The input devices `inputDevices` lists (default: the one `route.inputUid` names). The first marked `isDefault` is the default. */
   inputs?: InputDevice[];
+  /** The output devices `outputDevices` lists (default: the one `route.outputUid` names, as the default). */
+  outputs?: OutputDevice[];
 }
 
 const DEFAULT_ROUTE: RouteFacts = {
@@ -126,6 +129,8 @@ export class FakeNativeIpc implements NativeIpc {
   /** The `inputDevice` of every `open` (null: the default), and the `device` of every `setInputDevice`. */
   readonly openInputDevices: (string | null)[] = [];
   readonly setInputDeviceCalls: (string | null)[] = [];
+  /** The `outputDevice` of every `open` call that reached the engine (null: the default), refused ones included. */
+  readonly openOutputDevices: (string | null)[] = [];
   /** The device the input opens on (null: the default). */
   chosenInput: string | null = null;
   readonly loopbackCalls: { clicks: number; timbre: string }[] = [];
@@ -322,10 +327,32 @@ export class FakeNativeIpc implements NativeIpc {
     });
   }
 
-  open(a: { input: boolean; outputMode: OutputMode; onEvent: (e: AudioEvent) => void; inputDevice?: string | null }): Promise<OpenInfo> {
+  outputDevices(): Promise<OutputDevice[]> {
+    return this.call('outputDevices', () => this.outputs().map((d) => ({ ...d })), false);
+  }
+
+  private outputs(): OutputDevice[] {
+    return this.listedOutputs ?? this.o.outputs ?? [{ id: DEFAULT_ROUTE.outputUid, name: 'Fake output', isDefault: true, transport: 'built-in' }];
+  }
+
+  private listedOutputs: OutputDevice[] | null = null;
+
+  /** Plug or unplug outputs: what `outputDevices` lists, and what `open` finds, from now on. */
+  setOutputs(list: OutputDevice[]): void {
+    this.listedOutputs = list;
+  }
+
+  open(a: { input: boolean; outputMode: OutputMode; onEvent: (e: AudioEvent) => void; inputDevice?: string | null; outputDevice?: string | null }): Promise<OpenInfo> {
     return this.call(
       'open',
       () => {
+        const out = a.outputDevice ?? null;
+        this.openOutputDevices.push(out);
+        if (out !== null && !this.outputs().some((d) => d.id === out)) throw new Error(`audio output device not found: ${out}`);
+        // The route names the device that plays: the chosen one, or the system's default.
+        const playing = out ?? this.outputs().find((d) => d.isDefault)?.id ?? this.route.outputUid;
+        const dev = this.outputs().find((d) => d.id === playing);
+        this.route = { ...this.route, outputUid: playing, ...(dev ? { outputTransport: dev.transport } : {}) };
         this.requireInput(a.inputDevice ?? null);
         this.openInputDevices.push(a.inputDevice ?? null);
         this.chosenInput = a.inputDevice ?? null;
