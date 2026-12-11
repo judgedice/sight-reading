@@ -110,6 +110,20 @@
   font-size: var(--type-caption-size);
 }
 
+/* Held short: solid for what was held, dashed outline for the written length that was not, a tall end mark. */
+.rv-short-held {
+  fill: var(--error);
+}
+
+.rv-short-missing {
+  stroke: var(--error);
+}
+
+.rv-short-end {
+  stroke: var(--error);
+  stroke-linecap: round;
+}
+
 /* Ghost duration tails: a 3 px bar at 35% (04 section 6.2). */
 .rv-tail {
   fill: var(--ghost);

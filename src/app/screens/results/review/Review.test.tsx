@@ -57,7 +57,7 @@ const flush = async (): Promise<void> => {
   });
 };
 
-async function render(opts: { showNumbers?: boolean; bus?: ReturnType<typeof createReviewBus>; keyboardShortcuts?: boolean; clean?: boolean; highlightBar?: number | null; onBarTap?: (i: number) => void; toolbarEnd?: React.ReactNode } = {}) {
+async function render(opts: { record?: ReturnType<typeof reviewFixture>['record']; showNumbers?: boolean; bus?: ReturnType<typeof createReviewBus>; keyboardShortcuts?: boolean; clean?: boolean; highlightBar?: number | null; onBarTap?: (i: number) => void; toolbarEnd?: React.ReactNode } = {}) {
   const fx = reviewFixture();
   const m = mount(
     <Review
@@ -193,6 +193,32 @@ describe('<Review> interactions', () => {
     expect(root.querySelector('[data-testid="review-filter"]')).toBeNull();
     act(() => bus.set('rejudged'));
     expect(inspectorLines()[0]).toBe('Bar 3, beat 2.5');
+  });
+
+  it('draws a held-short note as a length mark at the note: held bar, dashed rest of its length, end mark', async () => {
+    const base = reviewFixture().record;
+    const record = { ...base, judgments: base.judgments.map((j) => (j.expectedIdx === 0 ? { ...j, status: 'matched' as const, timing: 'on-time' as const, pitch: 'in-tune' as const, duration: 'short' as const, heldRatio: 0.5, rejudged: false } : j)) };
+    const { root } = await render({ record });
+    const marks = root.querySelectorAll('g.rv-short');
+    expect(marks).toHaveLength(1);
+    const mark = marks[0]!;
+    expect(mark.getAttribute('data-expected-idx')).toBe('0');
+    const held = mark.querySelector('.rv-short-held')!;
+    const missing = mark.querySelector('.rv-short-missing')!;
+    expect(mark.querySelector('.rv-short-end')).not.toBeNull();
+    // Half held: the held bar and the dashed remainder are about as long as each other, the remainder starts where the held bar ends.
+    const hw = Number(held.getAttribute('width'));
+    const mw = Number(missing.getAttribute('width'));
+    expect(hw).toBeGreaterThan(0);
+    expect(mw / hw).toBeGreaterThan(0.6);
+    expect(mw / hw).toBeLessThan(1.6);
+    expect(Number(missing.getAttribute('x'))).toBeCloseTo(Number(held.getAttribute('x')) + hw, 1);
+    // The note head is in the slip class too, so it is not mistaken for a right note.
+    expect(noteEl(root, 0).classList.contains('n-error')).toBe(true);
+    // No mark on a try without a held-short note, and none on the clean score.
+    expect((await render()).root.querySelectorAll('g.rv-short')).toHaveLength(0);
+    key(document, 'c');
+    expect(root.querySelectorAll('g.rv-short')).toHaveLength(0);
   });
 
   it('C and the toggle switch between My take and Clean score', async () => {

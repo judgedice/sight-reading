@@ -260,8 +260,20 @@ describe('a note held too short (duration "short", held 0.69 of its value)', () 
     expect(slipsFor(m, 'short').map((s) => (s.kind === 'note' ? s.idx : -1))).toEqual([0]);
     expect(slipsFor(m, 'all').some((s) => s.kind === 'note' && s.idx === 0)).toBe(true);
     expect(slipsFor(m, 'correct').some((s) => s.kind === 'note' && s.idx === 0)).toBe(false);
-    expect(n.inspector).toContain('Held too short');
-    expect(n.ariaLabel).toContain('held too short');
+    expect(n.inspector.some((l) => /^Held short/.test(l))).toBe(true);
+    expect(n.ariaLabel).toContain('held short');
+  });
+
+  it('has a length mark: written length against the held part, and the plain word in the details', () => {
+    const { m } = withShort();
+    expect(m.shorts).toHaveLength(1);
+    const s = m.shorts[0]!;
+    expect(s.idx).toBe(0);
+    expect(s.heldBeats / s.writtenBeats).toBeCloseTo(0.69, 5);
+    expect(note(m, 0).inspector).toContain('Held short: about 69% of the written length');
+    const plain = model({ showNumbers: false }, { judgments: reviewFixture().record.judgments.map((j) => (j.expectedIdx === 0 ? heldShort(j) : j)) }).m;
+    expect(note(plain, 0).inspector).toContain('Held short');
+    expect(model().m.shorts).toHaveLength(0);
   });
 });
 

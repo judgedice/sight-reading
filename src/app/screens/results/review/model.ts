@@ -87,12 +87,23 @@ export interface ReplayBracket {
   detectedIds: number[];
 }
 
+/** A note held for less than its written value: the bracket the review draws at the note (written length against held length). */
+export interface ShortMark {
+  idx: number;
+  beat: number;
+  /** The written length and how much of it was held, score beats. */
+  writtenBeats: number;
+  heldBeats: number;
+  pitch: SpelledPitch;
+}
+
 export interface ReviewModel {
   notes: ReviewNote[];
   extras: ReviewExtra[];
   ghosts: GhostNote[];
   tails: GhostTail[];
   bars: BarSpan[];
+  shorts: ShortMark[];
   brackets: ReplayBracket[];
 }
 
@@ -354,7 +365,9 @@ function verdictLines(c: Ctx, e: ExpectedNote, j: NoteJudgment): string[] {
     const higher = j.playedConcertMidi !== null && j.playedConcertMidi > e.concertMidi;
     out.push(rtext(higher ? 'review.voiceOctaveHigher' : 'results.inspector.voiceOctave'));
   }
-  if (j.duration === 'short') out.push(sentence(rtext('verdict.heldTooShort')));
+  if (j.duration === 'short') {
+    out.push(c.showNumbers && j.heldRatio !== null ? rtext('review.heldShortNumbers', { percent: Math.round(j.heldRatio * 100) }) : sentence(rtext('verdict.heldTooShort')));
+  }
   return out;
 }
 
@@ -390,6 +403,7 @@ export function buildReview(input: ReviewInput): ReviewModel {
 
   const judgmentByIdx = new Map(record.judgments.map((j) => [j.expectedIdx, j]));
   const notes: ReviewNote[] = [];
+  const shorts: ShortMark[] = [];
   for (const e of expected) {
     const j = judgmentByIdx.get(e.idx);
     if (!j) continue;
@@ -422,6 +436,9 @@ export function buildReview(input: ReviewInput): ReviewModel {
         const d = det.get(j.detectedId);
         if (d && d.offset !== null) tails.push({ detectedId: d.id, beat: scoreBeat, durBeats: beatsOfSec(d.offset - d.onset, bpm), pitch: ghost.writtenPitch, replay: false });
       }
+    }
+    if (j.status === 'matched' && j.duration === 'short' && j.heldRatio !== null && e.durBeats > 0) {
+      shorts.push({ idx: e.idx, beat: e.onsetBeat, writtenBeats: e.durBeats, heldBeats: e.durBeats * Math.min(1, Math.max(0, j.heldRatio)), pitch: { ...e.writtenPitch } });
     }
     const inspector: string[] = [location, rtext('results.inspector.written', { note: pitchText(e.writtenPitch, key, played), value })];
     let ariaLabel: string;
@@ -507,7 +524,7 @@ export function buildReview(input: ReviewInput): ReviewModel {
   }
 
   extras.sort((a, b) => a.beat - b.beat || a.detectedId - b.detectedId);
-  return { notes, extras, ghosts, tails, bars: table.bars.map((bar, i) => ({ bar, startBeat: table.start[i]!, endBeat: table.end[i]! })), brackets };
+  return { notes, extras, ghosts, tails, shorts, bars: table.bars.map((bar, i) => ({ bar, startBeat: table.start[i]!, endBeat: table.end[i]! })), brackets };
 }
 
 // ---- slips ---------------------------------------------------------------------------------------
