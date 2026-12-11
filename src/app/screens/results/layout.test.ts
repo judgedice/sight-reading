@@ -61,6 +61,13 @@ describe('results: Stop stays in view while Listen or Slower sounds (R-A)', () =
       const max = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
       expect(max).toBeGreaterThan(0);
       for (const y of [0, Math.round(max / 3), Math.round((2 * max) / 3), max]) {
+        // On a loaded machine the playback can run out before the last position is measured: start it again, so the
+        // test is about where Stop sits while something sounds, never about how long the excerpt lasts.
+        if (!(await page.$('[data-testid="results-stop"]'))) {
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.click('[data-testid="slower-button"]');
+          await page.waitForSelector('[data-testid="results-stop"]');
+        }
         await page.evaluate((v) => window.scrollTo(0, v), y);
         await page.waitForTimeout(100);
         const stop = (await rectOf(page, '[data-testid="results-stop"]'))!;
@@ -72,6 +79,13 @@ describe('results: Stop stays in view while Listen or Slower sounds (R-A)', () =
       }
       // At the end of the page the strip is in the flow after the content: it reserved its own room, so it covers neither the
       // score nor the key under it.
+      if (!(await page.$('[data-testid="results-stopbar"]'))) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.click('[data-testid="slower-button"]');
+        await page.waitForSelector('[data-testid="results-stopbar"]');
+        await page.evaluate((v) => window.scrollTo(0, v), max);
+        await page.waitForTimeout(100);
+      }
       const strip = (await rectOf(page, '[data-testid="results-stopbar"]'))!;
       for (const sel of ['[data-testid="res-score"] svg', '.rv-score', '.res-legend']) {
         const other = await rectOf(page, sel);
