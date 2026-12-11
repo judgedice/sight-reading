@@ -117,6 +117,26 @@ Sizes: S is days, M is two to four weeks, L is more than a month.
 - **Decisions 3 and 4 above:** built as the recommendation for decision 3 (practice only) and the stated four rules for decision 4, both still without a direct owner answer except D-044. The measures of "worked if" for both items cannot be read from the app; see `REVIEW-2026-12-09.md`.
 - **Not built:** item 2 (needs your time at the Mac), items 6 to 10, and Search.
 
+## Status on 2026-12-11
+
+- **The owner's hardware check of items 4 and 5 happened** (2026-12-10 and 2026-12-11, on the Mac). It found that chord playback in Reharmonize works: **Hear original** and **Hear new**, tempo kept in step between the two panels, and the **Tuner** while chords play (D-078). It also found bugs and gaps, all built the same day by four engineers (D-055 to D-076): **Stop** during **Play all** and a floating playback bar; the seventh of D flat 7 sus spelled C flat; no "Not set" on an empty first chord; add-a-page by drop and by **Choose a file**; "Not calibrated" right after calibrating; the real output device named and choosable (sound had gone to Bluetooth earbuds); a note held too short no longer drawn as correct; the results key matching what the score draws; and chord backing in **Play the changes**. The owner did not report on the marks themselves (arpeggios and guide tones from a real alto sax), so that part of the hardware check, and item 2, are still open.
+- **Item 4 changed.** **Play the changes** now has chord backing, a bar range slider (at most eight bars) in place of the part buttons, the chords of the chosen bars by name, a sentence saying what the player will do, and it opens at the chart's tempo marking. The default for the backing (on with headphones, off with speakers) is an engineer's, open for confirmation (D-079).
+- **Item 5 changed.** **Reharmonize** has the same range slider (no bar limit) and the chart's tempo, so two lines of the 2026-12-09 "leaves out" list are done: hearing at the chart's own tempo, and the bar range. The rest of that list stands.
+- **Item 7 has a first piece.** The backing sound (the chart's chords as block piano chords, in time with the click) exists and runs behind a drill, unmarked on speakers by default. Looped backing for free playing is not built.
+- **Setup and results were reworked** at the owner's request (D-065 to D-069): devices on the **Microphone** step, one timing pass, a one-check **Ready**, a tighter results screen with a plain key.
+- **Structure change not built.** The owner asked for three sections, **Learn**, **Read** and **Play**, a global instrument picker and one adaptive top-bar tool (D-057 to D-059). `NAVIGATION.md` section 10 is the design note and the build steps, with the open questions. This replaces the **Sight reading** and **Charts** plans of 2026-12-08 once built.
+- **Not built:** item 2 (the marks on a real sax), items 6 and 8 to 10, **Search**, and the structure change. Item 6 (**Today's practice**) now waits on the answer to which section "your current chart" opens.
+
+## Backlog
+
+Items the owner asked for that are not scheduled.
+
+**B1. Instrument tips per exercise, with small animations.** (D-077, 2026-12-11)
+- What: each exercise shows a few tips for the player's instrument, with a small animation where a picture says it better than words: a saxophone's embouchure and air for a long tone, a singer's breath for a scale, a guitarist's hand for a chord shape.
+- Does not: teach lessons or courses, use video, judge posture or embouchure from the camera, or add tips for every instrument at once. It starts with the three instruments that have a top-bar tool (guitar, saxophone, voice).
+- Builds on: the adaptive top-bar tool and its per-family content in `NAVIGATION.md` section 10.5; scale and drill exercises as they are.
+- Size: M to L, about 800 to 1,500 raw (thousands of tokens), mostly content and animation work. Depends on migration step 4 of `NAVIGATION.md` section 10.6, and on the owner reading the tips.
+
 ## What we will not build
 
 - **Accounts, sync, leaderboards, or teacher classrooms.** The product promise is that everything stays on your device, and none of this serves a single player practising.
