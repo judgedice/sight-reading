@@ -8,7 +8,7 @@ import type { GhostNote, LiveJudgment, NoteJudgment, NoteVisualState, OverlayMod
  * notation importing ui, so the subset is spelled here and visual-states.test.ts checks it against the sprite.
  */
 export type LaneGlyphId =
-  | 'dot' | 'check' | 'check-marginal' | 'early' | 'late' | 'sharp' | 'flat' | 'wrong' | 'missed' | 'octave' | 'extra' | 'replay';
+  | 'dot' | 'check' | 'check-marginal' | 'early' | 'late' | 'sharp' | 'flat' | 'wrong' | 'missed' | 'short' | 'octave' | 'extra' | 'replay';
 type GlyphId = LaneGlyphId;
 
 export type { OverlayMode };
@@ -16,7 +16,7 @@ export type { OverlayMode };
 export interface NoteVisual {
   noteClass: 'n-ink' | 'n-correct' | 'n-error' | 'n-error-hollow';
   ring: 'none' | 'active' | 'rejudged';
-  /** 0 to 2 verdict-lane glyphs, top first (timing above pitch). */
+  /** 0 to 3 verdict-lane glyphs, top first (timing above pitch above held short). */
   laneGlyphs: GlyphId[];
   /** Colour change duration, ms. Reduced motion zeroes it at the drawing layer. */
   fadeMs: number;
@@ -58,7 +58,7 @@ function pitchError(s: NoteVisualState): PitchError | null {
 export function isErrorState(s: NoteVisualState): boolean {
   if (s.phase === 'missed') return true;
   if (s.phase === 'pending') return false;
-  return timingError(s) !== null || pitchError(s) !== null;
+  return timingError(s) !== null || pitchError(s) !== null || s.short === true;
 }
 
 const PITCH_GLYPH: Record<PitchError, GlyphId> = { sharp: 'sharp', flat: 'flat', 'wrong-pitch': 'wrong', octave: 'octave' };
@@ -84,6 +84,7 @@ export function visualStateFromJudgment(j: LiveJudgment | NoteJudgment): NoteVis
   if ('provisional' in j && j.provisional) s.provisional = true;
   if (j.marginal) s.marginal = true;
   if ('rejudged' in j && j.rejudged) s.rejudged = true;
+  if ('duration' in j && j.duration === 'short') s.short = true;
   return s;
 }
 
@@ -106,7 +107,10 @@ export function noteVisual(s: NoteVisualState, mode: OverlayMode, braked: boolea
 
   const t = timingError(s);
   const p = pitchError(s);
-  if (t !== null || p !== null) {
+  // Held for less than its value: a final judgment only (the live view cannot know), so it is drawn in review. It is a
+  // slip like any other: no dot and no glow, the "held short" mark in the lane after the timing and pitch marks.
+  const short = review && s.short === true;
+  if (t !== null || p !== null || short) {
     const glyphs: GlyphId[] = [];
     if (braked && !review) {
       // One glyph per note, pitch before timing.
@@ -115,6 +119,7 @@ export function noteVisual(s: NoteVisualState, mode: OverlayMode, braked: boolea
       if (t !== null) glyphs.push(t);
       if (p !== null) glyphs.push(PITCH_GLYPH[p]);
     }
+    if (short) glyphs.push('short');
     return { noteClass: 'n-error', ring, laneGlyphs: glyphs, fadeMs };
   }
 

@@ -4,7 +4,8 @@
  * `results-states-*` and `tips-*` mockup state can be shown and screenshotted. Not shipped; literals are dev data.
  *
  * Query: state=ranked|practice|listened|uncal|void|incomplete|notlistening, playing=<bar>, tapped=<bar>, tips=open,
- * toast=1, setup=1, tries=<n tries stored at the piece>, support, dark, hc.
+ * toast=1, setup=1, tries=<n tries stored at the piece>, support, dark, hc, short=1 (three right notes held short),
+ * scale=1 (a scale try), rejudged=1 (every judgment flagged re-judged, no live view stored).
  */
 import { StrictMode, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -44,7 +45,7 @@ const BPM = 72;
 function excerpt(): PreparedExcerpt {
   const chunk = shardL03 as unknown as ExcerptChunk;
   const doc = chunk.excerpts.find((x: ExcerptDoc) => x.id === 'jaell-lc6157272-voice-m20-27')!;
-  const key = { fifths: 1, mode: 'major' as const };
+  const key = { fifths: 1, mode: 'major' as const, meter: '4/4', noteBeats: 1, minLastBeats: 2 };
   const base = preparedFromDoc({ ...doc, keyConcert: key }, 'bass');
   const selection = { settings: { instrumentId: 'voice-baritone', level: 2, writtenKey: key, meter: '4/4', bpm: BPM, bars: 8, randomized: [], seed: 1 } } as unknown as SelectionResult;
   return { ...base, instrumentId: 'voice-baritone', levelServed: 2, writtenKey: key, concertKey: key, selection };
@@ -109,10 +110,18 @@ function main(): void {
       timing = 'late';
     }
     const id = 100 + e.idx;
+    const held = q.has('short') && [pick(1, 0), pick(5, 1), pick(7, 2)].includes(e.idx);
+    if (held) {
+      dets.push(detected(id, T0 + e.onsetSec, e.durSec * 0.66, midi));
+      return {
+        expectedIdx: e.idx, status: 'matched', detectedId: id, timing, timingErrorMs: 0, pitch, playedConcertMidi: midi, centsError: cents,
+        octaveDisplaced: false, duration: 'short', heldRatio: 0.66, credit: { p: 1, n: 1, o: 1, d: 0.88 }, marginal: false, rejudged: q.has('rejudged'),
+      };
+    }
     dets.push(detected(id, T0 + e.onsetSec + errMs / 1000, e.durSec * 0.9, midi));
     return {
       expectedIdx: e.idx, status: 'matched', detectedId: id, timing, timingErrorMs: errMs, pitch, playedConcertMidi: midi, centsError: cents,
-      octaveDisplaced: false, duration: 'ok', heldRatio: 0.9, credit: { p: pitch === 'wrong-pitch' ? 0 : 1, n: 1, o: timing === 'late' ? 0.5 : 1, d: 1 }, marginal: false, rejudged: false,
+      octaveDisplaced: false, duration: 'ok', heldRatio: 0.9, credit: { p: pitch === 'wrong-pitch' ? 0 : 1, n: 1, o: timing === 'late' ? 0.5 : 1, d: 1 }, marginal: false, rejudged: q.has('rejudged'),
     };
   });
 
@@ -132,6 +141,7 @@ function main(): void {
   if (state === 'uncal') Object.assign(score, { ranked: false, rankedReasons: ['practice-mode', 'calibration'], xp: { total: 3, base: 12, factors: [{ id: 'practice', value: 0.25 }] } });
   if (state === 'incomplete') Object.assign(score, { status: 'incomplete', score: 41, grade: 'D', stars: 0, xp: { total: 0, base: 12, factors: [] } });
 
+  if (q.has('scale')) Object.assign(score, { ranked: false, rankedReasons: ['practice-mode'] });
   const voided = state === 'void';
   const notListening = state === 'notlistening';
   const record = makeAttempt(3, {
@@ -149,6 +159,7 @@ function main(): void {
     listening: !notListening,
     endReason: voided ? 'void' : 'complete',
     ...(voided ? { voidReason: 'no-signal' as const } : {}),
+    ...(q.has('scale') ? { kind: 'scale' as const, scale: { id: 'five-note-c', pattern: 'five-note', degrees: [1, 2, 3, 4, 5], tonic: { step: 'C', alter: 0, octave: 3 }, mode: 'major' as const, meter: '4/4', noteBeats: 1, minLastBeats: 2 } } : {}),
     credit: { composer: 'Melody in G major', work: 'composed for Sightread practice', sourceMeasures: [1, 8], corpus: 'openscore-lieder', license: 'CC0-1.0' },
   });
 

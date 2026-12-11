@@ -5,6 +5,7 @@ import type {
   Configs,
   ExcerptCreditSnapshot,
   Instrument,
+  NoteJudgment,
   PatternDef,
   PlayerProfile,
   ProgressEvent,
@@ -194,7 +195,7 @@ export function diagnosticLines(s: AttemptScore, showMs = false): string[] {
   return out;
 }
 
-export type CountKind = 'total' | 'correct' | 'timing' | 'pitch' | 'wrong' | 'missed' | 'extra';
+export type CountKind = 'total' | 'correct' | 'timing' | 'pitch' | 'short' | 'wrong' | 'missed' | 'extra';
 
 export interface CountPart {
   kind: CountKind;
@@ -203,14 +204,19 @@ export interface CountPart {
 }
 
 /** "42 notes · 35 right · 3 early or late · 2 out of tune · 1 wrong note · 1 missed · 1 extra", zeros omitted. */
-export function countParts(s: AttemptScore): CountPart[] {
+export function countParts(s: AttemptScore, judgments: readonly NoteJudgment[] = []): CountPart[] {
   const d = s.diagnostics;
   const c: VerdictCounts = d.counts;
+  // A note held for less than its value is not drawn as right, so it is not counted as right: it has its own count.
+  const shorts = judgments.filter((j) => j.status === 'matched' && j.duration === 'short');
+  const shortRight = shorts.filter((j) => j.timing === 'on-time' && (j.pitch === 'in-tune' || j.pitch === 'not-graded')).length;
+  const right = c.correct - shortRight;
   const parts: [CountKind, number, string][] = [
     ['total', d.n, text('results.counts.total', { n: d.n })],
-    ['correct', c.correct, text('results.counts.right', { n: c.correct })],
+    ['correct', right, text('results.counts.right', { n: right })],
     ['timing', c.early + c.late, text('results.counts.timing', { n: c.early + c.late })],
     ['pitch', c.sharp + c.flat, text('results.counts.pitch', { n: c.sharp + c.flat })],
+    ['short', shorts.length, text('results.counts.short', { n: shorts.length })],
     ['wrong', c.wrong + c.octave, text('results.counts.wrong', { n: c.wrong + c.octave })],
     ['missed', c.missed, text('results.counts.missed', { n: c.missed })],
     ['extra', c.extra, text('results.counts.extra', { n: c.extra })],

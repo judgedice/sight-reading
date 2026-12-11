@@ -221,3 +221,26 @@ describe('visualStateFromJudgment', () => {
     expect(visualStateFromJudgment({ ...base, status: 'missed', timing: null, pitch: null, provisional: false })).toEqual({ phase: 'missed' });
   });
 });
+
+describe('a note held for less than its value', () => {
+  const held: NoteVisualState = { phase: 'judged', timing: 'on-time', pitch: 'in-tune', short: true };
+
+  it('is drawn in review as a slip: the held-short mark, no dot, no glow, a slip head', () => {
+    const v = noteVisual(held, 'review', false);
+    expect(v.laneGlyphs).toEqual(['short']);
+    expect(v.laneGlyphs).not.toContain('dot');
+    expect(v.noteClass).toBe('n-error');
+    expect(isErrorState(held)).toBe(true);
+  });
+
+  it('keeps its place under the timing and pitch marks, and is never drawn live (the live view cannot know)', () => {
+    expect(noteVisual({ ...held, timing: 'late', pitch: 'flat' }, 'review', false).laneGlyphs).toEqual(['late', 'flat', 'short']);
+    expect(noteVisual(held, 'live', false).laneGlyphs).toEqual(['dot']);
+  });
+
+  it('comes from a final judgment whose duration is short', () => {
+    const j = { expectedIdx: 0, status: 'matched', detectedId: 1, timing: 'on-time', timingErrorMs: 0, pitch: 'in-tune', playedConcertMidi: 60, centsError: 0, octaveDisplaced: false, duration: 'short', heldRatio: 0.69, credit: { p: 1, n: 1, o: 1, d: 0.96 }, marginal: false, rejudged: false } as const;
+    expect(visualStateFromJudgment(j)).toMatchObject({ short: true });
+    expect(visualStateFromJudgment({ ...j, duration: 'ok' }).short).toBeUndefined();
+  });
+});

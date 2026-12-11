@@ -4,7 +4,7 @@
  * the difficulty offer and (phones) the actions at the page end, with a bar pinned to the bottom once the header has
  * scrolled away.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AttemptRecord, Configs, PlayerProfile, ProgressEvent, Tip } from '../../../core/types.ts';
 import { copy } from '../../../ui/copy/copy.ts';
 import { Button } from '../../../ui/components/form/index.ts';
@@ -34,6 +34,7 @@ import {
   type HeaderState,
   type LevelCard,
 } from './model.ts';
+import { visibleRejudges } from './rejudge.ts';
 import { TipsSection } from './TipsSection.tsx';
 import { text } from './text.ts';
 import './results.css';
@@ -136,7 +137,7 @@ function LevelCards({ cards, h, dismissed, dismiss }: { cards: LevelCard[]; h: R
 function Counts({ record, h }: { record: AttemptRecord; h: ResultsHandlers }) {
   const s = record.score;
   if (!s) return null;
-  const parts = countParts(s);
+  const parts = countParts(s, record.judgments);
   const rejudged = rejudgedCount(record);
   const select = h.onSelectVerdict;
   return (
@@ -180,16 +181,20 @@ function Sure({ record, configs, diagnostics }: { record: AttemptRecord; configs
   );
 }
 
-/** What the marks on the review's score mean: a glyph and a word each, then one line about the faint notes. */
+/**
+ * What the marks on the review's score mean: only marks the score draws, each as it is drawn there (a right note is the
+ * green dot under it, not a check), then a few words about the faint notes. One quiet line where it fits.
+ */
 const LEGEND = [
-  { id: 'check', label: 'review.legend.right', tone: 'ok' },
-  { id: 'early', label: 'review.legend.early', tone: 'slip' },
-  { id: 'late', label: 'review.legend.late', tone: 'slip' },
-  { id: 'sharp', label: 'review.legend.sharp', tone: 'slip' },
-  { id: 'flat', label: 'review.legend.flat', tone: 'slip' },
-  { id: 'wrong', label: 'review.legend.wrong', tone: 'slip' },
-  { id: 'missed', label: 'review.legend.missed', tone: 'slip' },
-  { id: 'extra', label: 'review.legend.extra', tone: 'slip' },
+  { id: 'dot', label: 'review.legend.right' },
+  { id: 'early', label: 'review.legend.early' },
+  { id: 'late', label: 'review.legend.late' },
+  { id: 'sharp', label: 'review.legend.sharp' },
+  { id: 'flat', label: 'review.legend.flat' },
+  { id: 'short', label: 'review.legend.short' },
+  { id: 'wrong', label: 'review.legend.wrong' },
+  { id: 'missed', label: 'review.legend.missed' },
+  { id: 'extra', label: 'review.legend.extra' },
 ] as const;
 
 function MarksLegend() {
@@ -197,8 +202,8 @@ function MarksLegend() {
     <div className="res-legend" data-testid="res-legend">
       <ul className="res-legend-list" aria-label={text('review.legend.label')}>
         {LEGEND.map((l) => (
-          <li key={l.id} className="res-legend-item" data-tone={l.tone}>
-            <Glyph id={l.id} size={16} />
+          <li key={l.id} className="res-legend-item" data-glyph={l.id}>
+            <Glyph id={l.id} size={14} />
             <span>{text(l.label)}</span>
           </li>
         ))}
@@ -327,7 +332,7 @@ function Actions({ state, record, h, where, barHasNext = false }: { state: Heade
       {h.onNext && !barHasNext ? <NextButton onClick={h.onNext} scale={scale} chart={isChanges(record)} /> : null}
       {h.onTryAgain && scale ? <Button label={text(isChanges(record) ? 'action.sameDrillAgain' : record.score?.ranked === true ? 'action.sameScaleAgainPractice' : 'action.sameScaleAgain')} onClick={h.onTryAgain} /> : null}
       {h.onTryAgain && !scale ? (
-        <span title={text('results.practice.tooltip')} className="res-try-again">
+        <span className="res-try-again">
           <Button label={text('action.tryAgainPractice')} onClick={h.onTryAgain} />
         </span>
       ) : null}
@@ -337,7 +342,8 @@ function Actions({ state, record, h, where, barHasNext = false }: { state: Heade
 }
 
 export function ResultsPanel(props: ResultsPanelProps) {
-  const { record, configs, profile, progress = [], tips = [], wide = true, showTips = true, showNumbers = false, recalibrate = false } = props;
+  const { configs, profile, progress = [], tips = [], wide = true, showTips = true, showNumbers = false, recalibrate = false } = props;
+  const record = useMemo(() => visibleRejudges(props.record), [props.record]);
   const [localDismissed, setLocalDismissed] = useState<ReadonlySet<string>>(new Set());
   const dismissed = props.dismissedCards ?? localDismissed;
   const dismiss = (c: LevelCard): void => {
@@ -354,7 +360,7 @@ export function ResultsPanel(props: ResultsPanelProps) {
   const isScale = record.kind === 'scale';
   const scale = isScale && record.score?.ranked !== true;
   const xp = xpView(record, configs, profile);
-  const xpText = scale ? text('results.scale.practice') : graded ? xp.headline : state.kind === 'void' ? text('xp.headline', { xp: 0 }) : null;
+  const xpText = scale ? text(isChanges(record) ? 'results.drill.practice' : 'results.scale.practice') : graded ? xp.headline : null;
   const rank = profile && !scale ? rankLine(configs, profile) : null;
   const best = graded ? personalBest(progress, record.instrumentId) : null;
   const cards = levelCards(progress, record.instrumentId, configs);
