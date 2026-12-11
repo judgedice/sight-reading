@@ -1263,11 +1263,11 @@ describe('a scale try on results (PLAN ruling 68)', () => {
     // Back goes to the chart, and so does the primary button; "Next scale" is not offered.
     expect([...document.querySelectorAll('button')].some((b) => b.textContent === copy('action.nextScale'))).toBe(false);
     click($('.res-home'));
-    expect(f.hash.value).toBe('#/charts/chart%201');
+    expect(f.hash.value).toBe('#/play/chart%201');
     f.hash.value = '#/practice/results';
     act(() => f.loc.navigate('/practice/results', false));
     click(button(copy('action.backToChart')));
-    expect(f.hash.value).toBe('#/charts/chart%201');
+    expect(f.hash.value).toBe('#/play/chart%201');
     expect(done).toEqual([]);
     f.hash.value = '#/practice/results';
     act(() => f.loc.navigate('/practice/results', false));
