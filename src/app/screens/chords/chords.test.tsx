@@ -159,6 +159,64 @@ describe('add a page', () => {
     await flush();
   };
 
+  it('the first file chosen opens: its bytes are read before the reader has loaded and before the input is cleared', async () => {
+    // The desktop shell's web view stops serving a picked file once the input that held it is cleared. The first page
+    // ever added also waits for the reader's code, which is when the read used to start.
+    let cleared = false;
+    class PickedFile extends File {
+      override arrayBuffer(): Promise<ArrayBuffer> {
+        return cleared ? Promise.reject(new DOMException('gone', 'NotReadableError')) : Promise.resolve(new TextEncoder().encode('jpeg').buffer as ArrayBuffer);
+      }
+    }
+    const seen: string[] = [];
+    const reader: ReaderPort = {
+      open: async (f) => {
+        // Read as the real reader does; a file that is gone rejects here.
+        const bytes = await (f instanceof PickedFile
+          ? f.arrayBuffer()
+          : new Promise<ArrayBuffer>((resolve, reject) => {
+              const r = new FileReader();
+              r.onload = () => resolve(r.result as ArrayBuffer);
+              r.onerror = () => reject(r.error);
+              r.readAsArrayBuffer(f);
+            }));
+        seen.push(new TextDecoder().decode(bytes));
+        return [page];
+      },
+      read: () => Promise.resolve({ systems: [], chords: [] }),
+      dispose: vi.fn(),
+    };
+    const { svc, charts } = setup(reader);
+    // The reader's code arrives a moment later, as a lazy chunk does the first time.
+    svc.loadReader = () => new Promise((r) => setTimeout(() => r(reader), 5));
+    await render(svc, <ListScreen />);
+    const input = q<HTMLInputElement>('[data-testid=chords-file]');
+    Object.defineProperty(input, 'files', { value: [new PickedFile(['x'], 'First.jpg', { type: 'image/jpeg' })], configurable: true });
+    Object.defineProperty(input, 'value', { set: () => void (cleared = true), get: () => '', configurable: true });
+    act(() => void input.dispatchEvent(new Event('change', { bubbles: true })));
+    // What the web view does whatever the page does: the picked file is gone a moment after the event.
+    await act(async () => void (await new Promise((r) => setTimeout(r, 1))));
+    cleared = true;
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    await flush();
+    expect(document.querySelector('[role=alert]')).toBeNull();
+    expect(seen).toEqual(['jpeg']);
+    expect(await charts.list()).toHaveLength(1);
+  });
+
+  it('a dropped file opens the same way', async () => {
+    const reader: ReaderPort = { open: () => Promise.resolve([page]), read: () => Promise.resolve({ systems: [], chords: [] }), dispose: vi.fn() };
+    const { svc, charts } = setup(reader);
+    await render(svc, <ListScreen />);
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', { value: { files: [new File(['x'], 'Dropped.png', { type: 'image/png' })] } });
+    act(() => void q('[data-testid=chords-drop]').dispatchEvent(drop));
+    await flush();
+    await flush();
+    expect(drop.defaultPrevented).toBe(true);
+    expect((await charts.list()).map((c) => c.title)).toEqual(['Dropped']);
+  });
+
   it('reads the page, saves the chart with its picture and opens it', async () => {
     const reader: ReaderPort = {
       open: () => Promise.resolve([page]),

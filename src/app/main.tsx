@@ -19,6 +19,7 @@
  * variables (every release build) none of this exists.
  */
 import { StrictMode, useSyncExternalStore } from 'react';
+import { installFileDropGuard } from './file-drop-guard.ts';
 import type { Root } from 'react-dom/client';
 import type { MessagePortLike, PlatformServices, WorkerLike, WorkerMessage } from '../core/platform.ts';
 import type { AppSettings, CorpusManifest } from '../core/types.ts';
@@ -108,6 +109,7 @@ function bootError(root: Root, e: unknown): void {
 
 export async function boot(root: Root): Promise<void> {
   try {
+    installFileDropGuard(window);
     const native = '__TAURI_INTERNALS__' in window;
     const testClock = !native && testClockRequested(window.location.search, window.location.hash);
     let configs = appConfigs();
