@@ -161,11 +161,15 @@ describe('model over fixtures/grade', () => {
   it('badges: ranked, practice with the first reason, incomplete, timing offset, beta', () => {
     const ranked = attemptFrom('case01-perfect-flute-l4');
     expect(badgesFor(ranked, cfg).map((b) => b.kind)).toEqual(['ranked']);
-    const practice = { ...ranked, beta: true, score: { ...ranked.score!, ranked: false, rankedReasons: ['calibration', 'familiar'] as const } } as unknown as AttemptRecord;
+    // A device never calibrated (no measured method) keeps "Calibrate timing to keep your score ...".
+    const practice = { ...ranked, beta: true, calibration: { ...ranked.calibration, method: 'reported' as const }, score: { ...ranked.score!, ranked: false, rankedReasons: ['calibration', 'familiar'] as const } } as unknown as AttemptRecord;
     const b = badgesFor(practice, cfg);
-    expect(b.map((x) => x.kind)).toEqual(['practice', 'beta']);
+    expect(b.map((x) => x.kind)).toEqual(['practice', 'timing-offset', 'beta']);
     expect(b[0]!.detail).toBe(copy('ranked.reason.calibration'));
     expect(b[0]!.tooltip).toBe(copy('ranked.reason.familiar'));
+    // A measured calibration that was marked out of date reads "out of date" in the badge, never "Calibrate timing".
+    const stale = { ...practice, calibration: { ...ranked.calibration, method: 'loopback' as const } } as unknown as AttemptRecord;
+    expect(badgesFor(stale, cfg)[0]!.detail).toBe(copy('results.reason.calibrationStale'));
     const clock = { ...ranked, score: { ...ranked.score!, ranked: false, rankedReasons: ['clock-rate'] as const } } as unknown as AttemptRecord;
     expect(badgesFor(clock, cfg)[0]!.detail).toBe(copy('ranked.reason.clockRate'));
     const incomplete = attemptFrom('case10-incomplete');
@@ -476,7 +480,10 @@ describe('ResultsPanel', () => {
     expect($('[data-testid="res-reason"]').textContent).toContain(copy('results.reason.calibrationStale'));
     expect($('[data-testid="res-score"]').textContent).toContain(copy('badge.timingStale'));
     expect($('[data-testid="results-panel"]').textContent).not.toContain('Not calibrated');
-    expect(button(copy('action.calibrate'))).toBeTruthy();
+    // The action is "Calibrate again" (it read "Calibrate timing" before: that is for a device never calibrated).
+    expect(button(copy('action.recalibrate'))).toBeTruthy();
+    expect(q('.res-reason')?.textContent ?? $('[data-testid="res-score"]').textContent).not.toContain(copy('ranked.reason.calibration'));
+    expect(document.body.textContent).not.toContain(copy('action.calibrate'));
   });
 
   it('personal best ribbon and the XP line', () => {

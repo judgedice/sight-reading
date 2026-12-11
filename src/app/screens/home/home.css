@@ -638,6 +638,19 @@
   cursor: pointer;
 }
 
+.home-timing-warn[data-state='stale'] {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  padding-block: var(--space-1);
+  text-align: start;
+}
+
+.home-timing-action {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 .home-timing-warn:hover {
   background: color-mix(in srgb, var(--caution) 18%, var(--surface));
 }

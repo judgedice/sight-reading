@@ -36,6 +36,16 @@ export function TimingStatus({ status, onCalibrate, onSettings }: TimingStatusPr
   if (status.state === 'delay') {
     return <CalStatusPill status={status} variant="header" onCalibrate={onCalibrate} onSettings={onSettings} />;
   }
+  // A measured calibration that went out of date says so and offers "Calibrate again"; only a device never calibrated says "Calibrate timing".
+  if (status.state === 'stale') {
+    return (
+      <button type="button" className="home-timing home-timing-warn" data-testid="timing-calibrate" data-state="stale" onClick={onCalibrate}>
+        <Glyph id="caution" size={20} />
+        <span>{copy('home.timing.stale')}</span>
+        <span className="home-timing-action">{copy('action.recalibrate')}</span>
+      </button>
+    );
+  }
   return (
     <button type="button" className="home-timing home-timing-warn" data-testid="timing-calibrate" onClick={onCalibrate}>
       <Glyph id="caution" size={20} />
@@ -53,9 +63,11 @@ export interface KeepScoreProps {
   onTurnOnMic: () => void;
   /** The timing status, drawn at the end of the line. */
   timing?: React.ReactNode;
+  /** The calibration reason is an out-of-date measured calibration, not a device never calibrated. */
+  stale?: boolean;
 }
 
-export function KeepScore({ checked, block, onChange, onTurnOnMic, timing }: KeepScoreProps) {
+export function KeepScore({ checked, block, onChange, onTurnOnMic, timing, stale = false }: KeepScoreProps) {
   const id = useId();
   const hintId = `${id}-hint`;
   const blocked = block !== null;
@@ -65,7 +77,7 @@ export function KeepScore({ checked, block, onChange, onTurnOnMic, timing }: Kee
         {copy('home.keep.blocked.mic')}
       </button>
     ) : block === 'calibration' ? (
-      copy('home.keep.blocked.calibration')
+      copy(stale ? 'home.keep.blocked.stale' : 'home.keep.blocked.calibration')
     ) : block === 'delay' ? (
       copy('home.keep.blocked.delay')
     ) : null;

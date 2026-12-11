@@ -60,7 +60,7 @@ export function calibrationOutOfDate(record: AttemptRecord): boolean {
   return measured && (record.score?.rankedReasons.includes('calibration') ?? false);
 }
 
-const reasonText = (r: RankedReason): string => text(r === 'clock-rate' ? 'ranked.reason.clockRate' : `ranked.reason.${r}`);
+const reasonText = (r: RankedReason, stale = false): string => text(r === 'calibration' && stale ? 'results.reason.calibrationStale' : r === 'clock-rate' ? 'ranked.reason.clockRate' : `ranked.reason.${r}`);
 
 export function badgesFor(record: AttemptRecord, cfg: Configs): Badge[] {
   const s = record.score;
@@ -71,8 +71,9 @@ export function badgesFor(record: AttemptRecord, cfg: Configs): Badge[] {
   } else {
     const [first, ...rest] = s.rankedReasons;
     const b: Badge = { kind: 'practice', label: text('badge.practice') };
-    if (first) b.detail = reasonText(first);
-    if (rest.length) b.tooltip = rest.map(reasonText).join(' ');
+    const stale = calibrationOutOfDate(record);
+    if (first) b.detail = reasonText(first, stale);
+    if (rest.length) b.tooltip = rest.map((r) => reasonText(r, stale)).join(' ');
     out.push(b);
   }
   if (s.status === 'incomplete') {
@@ -467,7 +468,7 @@ export function headerState(record: AttemptRecord, cfg: Configs): HeaderState {
   return {
     kind: calibration ? 'not-calibrated' : 'practice-reason',
     badge: 'practice',
-    reason: ordered.map((r) => (r === 'calibration' && calibrationOutOfDate(record) ? text('results.reason.calibrationStale') : reasonText(r))).join(' '),
+    reason: ordered.map((r) => reasonText(r, calibrationOutOfDate(record))).join(' '),
     calibrateNow: calibration,
     clean: false,
   };

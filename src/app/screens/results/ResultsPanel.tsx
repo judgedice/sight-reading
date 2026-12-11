@@ -419,7 +419,7 @@ export function ResultsPanel(props: ResultsPanelProps) {
   const reasonLine = state.reason && (!scale || state.kind === 'void') ? (
     <p className="res-reason" data-testid={state.kind === 'void' && record.voidReason ? `void-${record.voidReason}` : 'res-reason'}>
       <span>{state.reason}</span>
-      {state.calibrateNow && calibrateNow ? <Button label={text('action.calibrate')} variant="quiet" size="compact" onClick={calibrateNow} /> : null}
+      {state.calibrateNow && calibrateNow ? <Button label={text(calibrationOutOfDate(record) ? 'action.recalibrate' : 'action.calibrate')} variant="quiet" size="compact" onClick={calibrateNow} /> : null}
     </p>
   ) : null;
 

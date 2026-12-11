@@ -142,6 +142,8 @@ function SourceDetails({ prepared, onClose, mode }: { prepared: Prepared; onClos
 interface ToolbarProps {
   prepared: Prepared | null;
   reason: PracticeReason | null;
+  /** A measured calibration is stored but out of date: the calibration reason reads that, never "not measured". */
+  calStale: boolean;
   /** The overflow menu has items (a scale's read-through on desktop has none). */
   menu: boolean;
   mode: 'ranked' | 'practice';
@@ -154,13 +156,16 @@ interface ToolbarProps {
   setOverflowAnchor: (el: HTMLElement | null) => void;
 }
 
+/** The copy key of a practice reason; a stale measured calibration says so (out of date), not "timing not measured". */
+const reasonKey = (reason: PracticeReason, calStale: boolean): CopyKey => (reason === 'calibration' && calStale ? 'mode.reason.calibrationStale' : (`mode.reason.${reason}` as CopyKey));
+
 /**
  * The mode pill on the cover and the read-through bar (round 3, R79): "Ranked · 0:24 to read" with the countdown ring
  * while reading; "Practice · no time limit", or the reason a ranked request is practice ("Practice · seen before").
  */
-function ModeChip({ mode, reason, scanning, remainingSec, totalSec }: { mode: 'ranked' | 'practice'; reason: PracticeReason | null; scanning: boolean; remainingSec: number; totalSec: number }) {
+function ModeChip({ mode, reason, calStale, scanning, remainingSec, totalSec }: { mode: 'ranked' | 'practice'; reason: PracticeReason | null; calStale: boolean; scanning: boolean; remainingSec: number; totalSec: number }) {
   if (mode === 'practice') {
-    return <ModePill mode="practice" detail={copy(reason ? (`mode.reason.${reason}` as CopyKey) : 'mode.pill.free')} testId="mode-chip" />;
+    return <ModePill mode="practice" detail={copy(reason ? reasonKey(reason, calStale) : 'mode.pill.free')} testId="mode-chip" />;
   }
   if (!scanning) return <ModePill mode="ranked" testId="mode-chip" />;
   const time = formatClock(remainingSec);
@@ -175,7 +180,7 @@ function ModeChip({ mode, reason, scanning, remainingSec, totalSec }: { mode: 'r
   );
 }
 
-function Toolbar({ prepared, reason, menu, mode, scanning, remainingSec, totalSec, onHome, overflowOpen, setOverflowOpen, setOverflowAnchor }: ToolbarProps) {
+function Toolbar({ prepared, reason, calStale, menu, mode, scanning, remainingSec, totalSec, onHome, overflowOpen, setOverflowOpen, setOverflowAnchor }: ToolbarProps) {
   return (
     <header className="scan-toolbar">
       <Button label={copy(prepared?.scale?.changes ? 'action.backToChart' : 'nav.home')} variant="quiet" size="compact" icon="chevron-left" onClick={onHome} className="scan-home" />
@@ -186,7 +191,7 @@ function Toolbar({ prepared, reason, menu, mode, scanning, remainingSec, totalSe
       ) : (
         <span className="scan-toolbar-gap" />
       )}
-      {prepared ? <ModeChip mode={mode} reason={reason} scanning={scanning} remainingSec={remainingSec} totalSec={totalSec} /> : null}
+      {prepared ? <ModeChip mode={mode} reason={reason} calStale={calStale} scanning={scanning} remainingSec={remainingSec} totalSec={totalSec} /> : null}
       {scanning && prepared && menu ? (
         <button type="button" className="scan-overflow" aria-label={OVERFLOW_LABEL} aria-haspopup="menu" aria-expanded={overflowOpen} ref={setOverflowAnchor} onClick={() => setOverflowOpen((o) => !o)}>
           <Glyph id="more" />
@@ -339,13 +344,15 @@ export function ScanScreen(_props: ScreenProps) {
 
   const announce = useCallback((text: string) => setSaid((s) => ({ text, n: s.n + 1 })), []);
   const sounds = useReadSounds({ svc, prepared, mode, active: scanning, announce });
+  const calStatus = useReadable(svc.calibrationStatus ?? NO_CAL);
+  const calStale = calStatus?.state === 'stale';
   // A ranked try that becomes practice says so at that moment (R79); Listen first announces its own line.
   const lastReason = useRef<PracticeReason | null>(practiceReason);
   useEffect(() => {
     const was = lastReason.current;
     lastReason.current = practiceReason;
-    if (practiceReason && practiceReason !== was && practiceReason !== 'listened-first' && prepared) announce(copy('mode.nowPractice', { reason: copy(`mode.reason.${practiceReason}` as CopyKey) }));
-  }, [practiceReason, prepared, announce]);
+    if (practiceReason && practiceReason !== was && practiceReason !== 'listened-first' && prepared) announce(copy('mode.nowPractice', { reason: copy(reasonKey(practiceReason, calStale)) }));
+  }, [practiceReason, prepared, announce, calStale]);
 
   // The session decides when the take starts; the screens follow its state.
   useEffect(() => {
@@ -469,7 +476,6 @@ export function ScanScreen(_props: ScreenProps) {
     };
   }, []);
 
-  const calStatus = useReadable(svc.calibrationStatus ?? NO_CAL);
   const calibrate = useCallback(() => navigate('/calibrate'), [navigate]);
 
   const routeAttrs = { 'data-testid': 'screen-practice.scan', 'data-route-id': 'practice.scan' } as const;
@@ -523,6 +529,7 @@ export function ScanScreen(_props: ScreenProps) {
       <Toolbar
         prepared={prepared}
         reason={practiceReason}
+        calStale={calStale}
         menu={!isScale || (docked && calStatus !== null)}
         mode={mode}
         scanning={scanning}
