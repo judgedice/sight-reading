@@ -1220,6 +1220,9 @@
 }
 
 .ch-tone-degree {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  hyphens: auto;
   color: var(--text-muted);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
@@ -1460,6 +1463,12 @@
 .ch-tones-item {
   scroll-margin-block-start: 5rem;
   scroll-margin-block-end: calc(var(--ch-bottom-reserve) + 6rem);
+}
+
+/* The Stop strip floats over the foot of the window while something sounds. The screen keeps room for it below its last
+   chord, so scrolling to the end always brings every tile clear above it. */
+.ch:has(.ch-playbar) {
+  padding-block-end: calc(var(--space-6) + 5rem);
 }
 
 .ch-playbar {

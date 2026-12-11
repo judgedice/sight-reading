@@ -2,11 +2,11 @@
  * The "Chord backing" switch of Play the changes (`ChangesBacking`, src/app/screens/chords/services.ts): the player's
  * choice kept in the `kv` store under `KV_CHART_BACKING`, and the default while there is none.
  *
- * The default follows the declared output. With headphones the chords cannot reach the microphone: on. On speakers the
+ * The output decides. With headphones the chords cannot reach the microphone: on, until the player turns it off. On speakers the
  * microphone hears them, and they cannot be told from the player: the drill's notes are the chord's own tones, so the
  * rule that drops the app's own sounds (`FollowConfig.ownPlayback`, a note starting inside a tone at its pitch class)
- * would drop the player's right notes, and without it a chord tone can be taken for a played note. So: off, with the
- * reason shown, until the player turns it on knowing that.
+ * would drop the player's right notes, and without it a chord tone can be taken for a played note. So on speakers it is
+ * off and cannot be turned on (owner, 2026-12-11); the player's choice is kept for the next time there are headphones.
  */
 import type { KeyValue } from '../../core/platform.ts';
 import type { OutputMode } from '../../core/types.ts';
@@ -25,7 +25,7 @@ export function createChangesBacking(d: ChangesBackingDeps): ChangesBacking {
   const listeners = new Set<() => void>();
   const compute = (): BackingChoice => {
     const speakers = d.outputMode.get() === 'speakers';
-    return { on: chosen ?? !speakers, speakers };
+    return { on: speakers ? false : (chosen ?? true), speakers };
   };
   const refresh = (): void => {
     const next = compute();

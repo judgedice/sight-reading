@@ -826,7 +826,7 @@ describe('Play the changes', () => {
   const written = (ref: { changes?: { notes: { written: { step: string; alter: number } }[] } }): string[] =>
     (ref.changes?.notes ?? []).map((x) => `${x.written.step}${x.written.alter === 0 ? '' : x.written.alter > 0 ? '#' : 'b'}`);
 
-  it('"Chord backing": on, the drill carries the chart\'s chords as block chords at their beats; off, it carries none; on speakers the panel says why', async () => {
+  it('"Chord backing": on, the drill carries the chart\'s chords as block chords at their beats; off, it carries none; on speakers it is off and disabled with its reason', async () => {
     const { svc, charts, start } = withDrill();
     let choice = { on: true, speakers: false };
     const listeners = new Set<() => void>();
@@ -860,16 +860,29 @@ describe('Play the changes', () => {
     await flush();
     expect(start.mock.calls[1]![0].changes.backing).toBeUndefined();
 
+    // Speakers: the switch is off and disabled, with a visible line (touch has no hover) and a hover hint; no override.
     act(() => {
       choice = { on: false, speakers: true };
       listeners.forEach((l) => l());
     });
-    expect(q('[data-testid=changes-backing-note]').textContent).toContain('Off on speakers');
+    const onSpeakers = q<HTMLInputElement>('[data-testid=changes-backing] input[role=switch]');
+    expect(onSpeakers.checked).toBe(false);
+    expect(onSpeakers.disabled).toBe(true);
+    expect(q('[data-testid=changes-backing-note]').textContent).toBe('Chord backing needs headphones.');
+    expect(onSpeakers.getAttribute('aria-describedby')).toBe('ch-changes-backing-note');
+    expect(q('[data-testid=changes-backing]').getAttribute('title')).toContain('the microphone would hear the chords');
+    click(onSpeakers);
+    await flush();
+    expect(choice.on).toBe(false);
+    expect(document.body.textContent).not.toContain('some marks may be wrong');
+    // With headphones it works as before and the speakers hint is gone.
     act(() => {
-      choice = { on: true, speakers: true };
+      choice = { on: true, speakers: false };
       listeners.forEach((l) => l());
     });
-    expect(q('[data-testid=changes-backing-note]').textContent).toContain('the microphone hears the chords too');
+    expect(q<HTMLInputElement>('[data-testid=changes-backing] input[role=switch]').disabled).toBe(false);
+    expect(q('[data-testid=changes-backing]').getAttribute('title')).toBeNull();
+    expect(q('[data-testid=changes-backing-note]').textContent).toContain('play quietly behind you');
   });
 
   it('starts the chosen drill for the chart, written for the player instrument, and opens the try screen', async () => {
