@@ -131,3 +131,30 @@ describe('the floating Tuner and Metronome icons never sit on content at any scr
     }, 60_000);
   }
 });
+
+describe('results: the held-short mark keeps clear of the hairpin, the slur and the verdict marks (R-B)', () => {
+  for (const size of SIZES) {
+    it(`${size.name} ${size.width}x${size.height}: bass-clef piece with a crescendo in bar 1`, async () => {
+      const page = await open(size, '/src/app/screens/results/story/index.html?state=practice&short=1', '.rv-short');
+      const found = await page.evaluate(() => {
+        const box = (e: Element) => {
+          const r = e.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+        };
+        return {
+          shorts: [...document.querySelectorAll('.rv-short')].map((e) => ({ held: box(e.querySelector('.rv-short-held')!), end: box(e.querySelector('.rv-short-end')!) })),
+          hairpins: [...document.querySelectorAll('.sr-hairpin, .sr-slur')].map(box),
+          marks: [...document.querySelectorAll('.sr-note-marks > *')].map(box).filter((r) => r.right > r.left),
+        };
+      });
+      expect(found.shorts.length).toBeGreaterThan(0);
+      expect(found.hairpins.length).toBeGreaterThan(0);
+      for (const s of found.shorts) {
+        const mark = { top: Math.min(s.held.top, s.end.top), bottom: Math.max(s.held.bottom, s.end.bottom), left: s.held.left, right: s.end.right };
+        for (const h of found.hairpins) expect(meets(mark, h), 'hairpin or slur').toBe(false);
+        for (const v of found.marks) expect(meets(mark, v), 'verdict mark').toBe(false);
+      }
+      await page.context().close();
+    }, 90_000);
+  }
+});

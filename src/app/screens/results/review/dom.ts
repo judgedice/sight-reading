@@ -17,8 +17,52 @@ const SHORT_H_SP = 0.55;
 const SHORT_STROKE_SP = 0.14;
 /** The mark sits this far below its note head, clear of the stem and the head itself. */
 const SHORT_DROP_SP = 1.15;
+/** Half the height of the end mark, in staff spaces: the mark's reach above and below its centre line. */
+const SHORT_REACH_SP = 0.8;
+/**
+ * What shares the space under the staff with the verdict lane: slurs, hairpins, dynamics and lyrics (drawn by the notation
+ * under these classes). A held-short mark keeps clear of them and of the lane itself.
+ */
+const UNDER_STAFF_OBJECTS = '.sr-hairpin, .sr-slur, .sr-dynamic, .sr-lyric, .vf-annotation, .vf-lyric';
+/** The verdict lane under the bottom staff line: where its glyphs can stand (round 4), and where a dynamic's letter does. */
+const LANE_TOP_SP = 1.55;
+const LANE_BOTTOM_SP = 5.4;
+const DYNAMIC_TOP_SP = 1.2;
+const DYNAMIC_BOTTOM_SP = 3.4;
 
 type Attrs = Record<string, string | number>;
+
+interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+const hits = (a: Box, b: Box): boolean => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.01 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0.01;
+
+/** The box of a drawn element in its system SVG's own units (its transform and every transform above it applied). */
+function boxIn(svg: SVGSVGElement, e: SVGGraphicsElement): Box | null {
+  if (typeof e.getBBox !== 'function') return null;
+  let bb: DOMRect | SVGRect;
+  try {
+    bb = e.getBBox();
+  } catch {
+    return null;
+  }
+  let box: Box = { x0: bb.x, y0: bb.y, x1: bb.x + bb.width, y1: bb.y + bb.height };
+  for (let a: Element | null = e; a && a !== svg; a = a.parentElement) {
+    const t = a.getAttribute('transform') ?? '';
+    const sc = /scale\(\s*([-\d.]+)(?:[\s,]+([-\d.]+))?\s*\)/.exec(t);
+    const tr = /translate\(\s*([-\d.]+)(?:[\s,]+([-\d.]+))?\s*\)/.exec(t);
+    const sx = sc ? Number(sc[1]) : 1;
+    const sy = sc ? Number(sc[2] ?? sc[1]) : 1;
+    const dx = tr ? Number(tr[1]) : 0;
+    const dy = tr ? Number(tr[2] ?? 0) : 0;
+    box = { x0: box.x0 * sx + dx, y0: box.y0 * sy + dy, x1: box.x1 * sx + dx, y1: box.y1 * sy + dy };
+  }
+  return box;
+}
 const num = (n: number): string => String(Math.round(n * 100) / 100);
 
 function el<K extends keyof SVGElementTagNameMap>(doc: Document, tag: K, attrs: Attrs = {}): SVGElementTagNameMap[K] {
@@ -56,6 +100,50 @@ function spanOn(layout: ScoreLayout, system: number, a: number, b: number, sysSt
   const x0 = pa.system === system ? pa.x : sysStartX;
   const x1 = pb.system === system ? pb.x : svgW;
   return x1 > x0 ? [x0, x1] : null;
+}
+
+/** What a held-short mark must keep clear of in a system, measured once per system. */
+interface Obstacles {
+  /** Slurs, hairpins, dynamics, lyrics, and the verdict lane under the staff. */
+  under: Box[];
+  /** The heads and stems of the notes (with the expected index of the note they belong to). */
+  notes: { box: Box; idx: string | null }[];
+}
+
+function obstaclesOf(svg: SVGSVGElement, sys: { staffTopY: number }, sp: number): Obstacles {
+  const bottom = sys.staffTopY + 4 * sp;
+  const under: Box[] = [{ x0: -1e6, x1: 1e6, y0: bottom + LANE_TOP_SP * sp, y1: bottom + LANE_BOTTOM_SP * sp }];
+  for (const e of svg.querySelectorAll<SVGGraphicsElement>(UNDER_STAFF_OBJECTS)) {
+    const b = boxIn(svg, e);
+    if (!b) continue;
+    // A dynamic's letter box is taller than its ink: only the part under the staff counts.
+    under.push(e.matches('.sr-dynamic') ? { x0: b.x0, x1: b.x1, y0: bottom + DYNAMIC_TOP_SP * sp, y1: bottom + DYNAMIC_BOTTOM_SP * sp } : b);
+  }
+  const notes: Obstacles['notes'] = [];
+  for (const e of svg.querySelectorAll<SVGGraphicsElement>('.vf-notehead, .vf-stem')) {
+    const b = boxIn(svg, e);
+    if (b) notes.push({ box: b, idx: e.closest('.sr-note')?.getAttribute('data-expected-idx') ?? null });
+  }
+  return { under, notes };
+}
+
+/**
+ * The y of a held-short mark's centre line. Just under the note head, as always, unless that runs into a slur, a hairpin,
+ * a dynamic, a lyric or the verdict lane (a low note's mark lands right in them): then above the head, to the right of its
+ * stem and clear of the other notes; and when no such place is free, under everything that stands there.
+ */
+function shortMarkY(a: { x0: number; x1: number; headY: number; sp: number; idx: number; obstacles: Obstacles }): number {
+  const { x0, x1, headY, sp, obstacles } = a;
+  const reach = SHORT_REACH_SP * sp;
+  const clear = (xStart: number, y: number, withNotes: boolean): boolean => {
+    const r: Box = { x0: xStart, x1: x1 + 0.1 * sp, y0: y - reach, y1: y + reach };
+    if (obstacles.under.some((o) => hits(r, o))) return false;
+    return !withNotes || !obstacles.notes.some((n) => n.idx !== String(a.idx) && hits(r, n.box));
+  };
+  if (clear(x0, headY + SHORT_DROP_SP * sp, false)) return headY + SHORT_DROP_SP * sp;
+  const xAfterHead = x0 + (HEAD_W_SP + 0.25) * sp;
+  for (const rise of [SHORT_DROP_SP, 2 * SHORT_DROP_SP]) if (clear(xAfterHead, headY - rise * sp, true)) return headY - rise * sp;
+  return Math.max(...obstacles.under.map((o) => o.y1)) + reach;
 }
 
 export interface DrawArgs {
@@ -99,8 +187,9 @@ export function drawExtras({ host, layout, model, clef }: DrawArgs): void {
       g.appendChild(grp);
     }
 
-    // Held short: just under the note head, a solid bar for the part that was held, a dashed outline for the part of
+    // Held short: just under the note head (or, where that would run into what stands under the staff, above it), a solid bar for the part that was held, a dashed outline for the part of
     // its written length that was not, and a tall end mark where the note should have ended. Reads as "cut short".
+    let obstacles: Obstacles | null = null;
     for (const m of model.shorts) {
       const pt = layout.beatToPoint(m.beat);
       if (pt.system !== sys.index) continue;
@@ -109,8 +198,10 @@ export function drawExtras({ host, layout, model, clef }: DrawArgs): void {
       const xEnd = end.system === sys.index ? end.x : w;
       const xHeld = x0 + (xEnd - x0) * (m.heldBeats / m.writtenBeats);
       if (xEnd - x0 < 0.6 * sp) continue;
-      const y = layout.staffY(sys.index, m.pitch, clef) + SHORT_DROP_SP * sp;
+      const headY = layout.staffY(sys.index, m.pitch, clef);
       const h = SHORT_H_SP * sp;
+      obstacles ??= obstaclesOf(svg, sys, sp);
+      const y = shortMarkY({ x0, x1: xEnd, headY, sp, idx: m.idx, obstacles });
       const grp = el(doc, 'g', { class: 'rv-short', 'data-expected-idx': m.idx });
       const heldTo = Math.max(x0 + 0.3 * sp, xHeld);
       grp.appendChild(el(doc, 'rect', { class: 'rv-short-held', x: x0, y: y - h / 2, width: Math.max(0, heldTo - x0), height: h, rx: h / 2 }));

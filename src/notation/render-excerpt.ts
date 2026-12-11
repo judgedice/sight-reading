@@ -384,9 +384,17 @@ export function renderExcerpt(p: PreparedExcerpt, o: RenderOptions): RenderedExc
   return { systems, notes, anchors, spPx: o.spPx, heightPx, widthPx: o.widthPx, fits };
 }
 
+/** Draws `draw` inside a group with an unprefixed class, so the objects that share the space under the staff can be found (the review keeps its marks clear of them). */
+function inGroup(ctx: SVGContext, cls: string, draw: () => void): void {
+  const g = ctx.openGroup(cls);
+  g.setAttribute('class', cls);
+  draw();
+  ctx.closeGroup();
+}
+
 function slur(ctx: SVGContext, from: StaveNote, to: StaveNote): void {
   if (from === to) return;
-  new Curve(from, to, {}).setContext(ctx).draw();
+  inGroup(ctx, 'sr-slur', () => void new Curve(from, to, {}).setContext(ctx).draw());
 }
 
 function hairpin(ctx: SVGContext, start: StaveNote, to: StaveNote, type: number): void {
@@ -394,11 +402,13 @@ function hairpin(ctx: SVGContext, start: StaveNote, to: StaveNote, type: number)
   // VexFlow draws hairpins at stave height + 20; pull them up to sit 2.2 spaces under the bottom line.
   const staveBottom = start.checkStave().getY() + start.checkStave().getHeight();
   const yShift = STAFF_BOTTOM_VF + 2.2 * VF_SP - (staveBottom + 20);
-  new StaveHairpin({ firstNote: start, lastNote: to }, type)
-    .setContext(ctx)
-    .setRenderOptions({ height: 0.8 * VF_SP, yShift, leftShiftPx: 0, rightShiftPx: 0, leftShiftTicks: 0, rightShiftTicks: 0 })
-    .setPosition(Modifier.Position.BELOW)
-    .draw();
+  inGroup(ctx, 'sr-hairpin', () =>
+    new StaveHairpin({ firstNote: start, lastNote: to }, type)
+      .setContext(ctx)
+      .setRenderOptions({ height: 0.8 * VF_SP, yShift, leftShiftPx: 0, rightShiftPx: 0, leftShiftTicks: 0, rightShiftTicks: 0 })
+      .setPosition(Modifier.Position.BELOW)
+      .draw(),
+  );
 }
 
 function drawText(ctx: SVGContext, cls: string, text: string, x: number, y: number): void {
