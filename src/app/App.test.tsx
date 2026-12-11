@@ -41,13 +41,15 @@ afterEach(() => {
 const text = (sel: string): string => document.querySelector(sel)?.textContent ?? '';
 
 describe('App shell', () => {
-  it('renders Learn with the app bar, two tabs and a settings link', () => {
+  it('renders Learn with the app bar, three tabs (Learn, Charts, Play) and a settings link', () => {
     mounted = mount(<App location={fakeLocation('')} dev={false} />);
     expect(document.querySelector('[data-testid=screen-home]')).not.toBeNull();
     const tabs = Array.from(document.querySelectorAll('.app-tab'));
-    expect(tabs.map((t) => t.textContent)).toEqual(['Learn', copy('nav.charts')]);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Learn', 'Charts', 'Play']);
+    expect(tabs.map((t) => t.getAttribute('href'))).toEqual(['#/', '#/charts', '#/play']);
     expect(tabs[0]?.getAttribute('aria-current')).toBe('page');
     expect(tabs[1]?.hasAttribute('aria-current')).toBe(false);
+    expect(tabs[2]?.hasAttribute('aria-current')).toBe(false);
     expect(document.querySelector('.app-gear')?.getAttribute('aria-label')).toBe(copy('nav.settings'));
     expect(document.querySelector('.app-gear use')?.getAttribute('href')).toBe('#settings');
     expect(document.title).toBe(`${copy('nav.home')} | ${copy('app.name')}`);
@@ -66,6 +68,20 @@ describe('App shell', () => {
     act(() => loc.navigate('/charts', false));
     expect(document.querySelector('.app-bubble')?.hasAttribute('aria-current')).toBe(false);
     expect(document.querySelector('.app-tab[aria-current=page]')?.textContent).toBe(copy('nav.charts'));
+  });
+
+  it('Charts and Play are their own tabs: a chart in either keeps its own tab current', () => {
+    const loc = fakeLocation('#/charts/c1');
+    mounted = mount(<App location={loc} dev={false} />);
+    expect(document.querySelector('.app-tab[aria-current=page]')?.textContent).toBe('Charts');
+    for (const [path, id] of [['/play', 'play'], ['/play/c1', 'play.chart'], ['/charts', 'charts']] as const) {
+      act(() => loc.navigate(path, false));
+      expect(document.querySelector(`[data-route-id="${id}"]`), path).not.toBeNull();
+      expect(document.querySelector('.app-tab[aria-current=page]')?.textContent, path).toBe(id.startsWith('play') ? 'Play' : 'Charts');
+    }
+    expect(document.title).toBe(`${copy('nav.charts')} | ${copy('app.name')}`);
+    act(() => loc.navigate('/play/c1', false));
+    expect(document.title).toBe(`${copy('nav.play')} | ${copy('app.name')}`);
   });
 
   it('the old History addresses land inside Progress, filters and try ids kept', () => {
@@ -109,8 +125,8 @@ describe('App shell', () => {
         gear: document.querySelector('.app-gear') !== null,
       };
     };
-    for (const hash of ['', '#/progress', '#/progress/history', '#/charts', '#/charts/c1', '#/chords', '#/chords/c1', '#/settings', '#/credits', '#/calibrate']) {
-      expect(chromeAt(hash), hash).toEqual({ chrome: 'full', header: true, tabs: 2, gear: true });
+    for (const hash of ['', '#/progress', '#/progress/history', '#/charts', '#/charts/c1', '#/play', '#/play/c1', '#/chords', '#/chords/c1', '#/settings', '#/credits', '#/calibrate']) {
+      expect(chromeAt(hash), hash).toEqual({ chrome: 'full', header: true, tabs: 3, gear: true });
     }
     // Onboarding: the brand and nothing else (Back belongs to the screen's steps).
     expect(chromeAt('#/welcome')).toEqual({ chrome: 'onboarding', header: true, tabs: 0, gear: false });
@@ -126,7 +142,7 @@ describe('App shell', () => {
   it('the brand links to Practice on full chrome and the tabs carry an icon for the phone bar', () => {
     mounted = mount(<App location={fakeLocation('#/progress')} dev={false} />);
     expect(document.querySelector('a.app-brand')?.getAttribute('href')).toBe('#/');
-    expect(document.querySelectorAll('.app-tab svg')).toHaveLength(2);
+    expect(document.querySelectorAll('.app-tab svg')).toHaveLength(3);
   });
 
   it('wraps each screen in the change-motion container, keyed by route', () => {

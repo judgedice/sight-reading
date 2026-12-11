@@ -35,6 +35,8 @@ describe('route table (04 section 3.1)', () => {
     expect(ids('/history/att_1')).toBe('history.legacy.attempt');
     expect(ids('/charts')).toBe('charts');
     expect(ids('/charts/c_1')).toBe('charts.chart');
+    expect(ids('/play')).toBe('play');
+    expect(ids('/play/c_1')).toBe('play.chart');
     expect(ids('/settings')).toBe('settings');
     expect(ids('/calibrate')).toBe('calibrate');
     expect(ids('/credits')).toBe('credits');

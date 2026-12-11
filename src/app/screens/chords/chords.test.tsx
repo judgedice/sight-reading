@@ -11,6 +11,7 @@ import { RouterProvider, type LocationSource } from '../../router.tsx';
 import { routeTable } from '../../routes.tsx';
 import { ChartScreen } from './ChartScreen.tsx';
 import { ListScreen } from './ListScreen.tsx';
+import { PlayListScreen } from './PlayListScreen.tsx';
 import { ReaderError, ReadStopped, type PickedPage, type ReaderPort } from './reader.ts';
 import { ChordsServicesContext, type ChartInstrument, type ChordsServices, type ProgressionSound, type ProgressionState } from './services.ts';
 
@@ -109,6 +110,29 @@ async function seedChart(charts: ReturnType<typeof setup>['charts'], text = 'Em7
   await charts.save(doc);
   return doc;
 }
+
+describe('Play list (owner, 2026-12-11)', () => {
+  it('with no chart says so and sends the player to Charts to add one', async () => {
+    const { svc } = setup();
+    await render(svc, <PlayListScreen />);
+    expect(q('h1').textContent).toBe('Play');
+    expect(q('[data-testid=play-empty]').textContent).toContain('No charts to play over yet');
+    const link = q<HTMLAnchorElement>('[data-testid=play-empty] a');
+    expect(link.textContent).toBe('Add a chart in Charts');
+    expect(link.getAttribute('href')).toBe('#/charts');
+    expect(document.querySelector('[data-testid=play-charts]')).toBeNull();
+  });
+
+  it('lists the saved charts, each opening Play on that chart', async () => {
+    const { svc, charts } = setup();
+    await seedChart(charts);
+    await render(svc, <PlayListScreen />);
+    expect(document.querySelector('[data-testid=play-empty]')).toBeNull();
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-testid=play-charts] a')];
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Seed', '#/play/c1']]);
+    expect(document.body.textContent).toContain('4 chords');
+  });
+});
 
 describe('list', () => {
   it('offers typing and shows no charts yet, with no line about uploads', async () => {

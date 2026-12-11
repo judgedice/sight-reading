@@ -41,6 +41,9 @@ const specs: readonly Spec[] = [
   // Charts (R87, renamed from Guitar chords): its own section, loaded as its own lazy chunk by the composition root.
   { id: 'charts', pattern: '/charts', titleKey: 'nav.charts', tab: 'charts', chrome: 'full', devOnly: false },
   { id: 'charts.chart', pattern: '/charts/:id', titleKey: 'nav.charts', tab: 'charts', chrome: 'full', devOnly: false },
+  // Play (owner, 2026-12-11): play over a chart. The list of the player's charts, and one chart with its Play panels.
+  { id: 'play', pattern: '/play', titleKey: 'nav.play', tab: 'play', chrome: 'full', devOnly: false },
+  { id: 'play.chart', pattern: '/play/:id', titleKey: 'nav.play', tab: 'play', chrome: 'full', devOnly: false },
   // The old address of Charts: any link or bookmark to /chords, with or without a chart id, lands on /charts.
   { id: 'chords.legacy', pattern: '/chords', titleKey: 'nav.charts', tab: 'charts', chrome: 'full', devOnly: false, redirect: () => '/charts' },
   {
@@ -100,10 +103,11 @@ export function createRouteTable(overrides: ScreenOverrides = {}): readonly Rout
 export const routeTable: readonly RouteDef[] = createRouteTable();
 
 /**
- * Routes that appear in the app bar tabs, in order: Learn (the old Home) and Charts. Progress is the bubble at the
+ * Routes that appear in the app bar tabs, in order: Learn (the old Home), Charts (add and read a chart) and Play (play over a chart). Progress is the bubble at the
  * right of the bar, and History is its second section.
  */
 export const TABS: readonly { id: TabId; path: string; labelKey: CopyKey; glyph: GlyphId }[] = [
   { id: 'practice', path: '/', labelKey: 'nav.home', glyph: 'practice' },
   { id: 'charts', path: '/charts', labelKey: 'nav.charts', glyph: 'chords' },
+  { id: 'play', path: '/play', labelKey: 'nav.play', glyph: 'play' },
 ];
