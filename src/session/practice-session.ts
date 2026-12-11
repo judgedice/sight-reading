@@ -2217,8 +2217,9 @@ export class PracticeSession implements PracticeSessionInstance {
       if (c.scale) tips = tips.filter((x) => x.patternId !== cfg.tips.selection.cleanReadPatternId);
       score = { ...score, tipsShown: tips.map((x) => x.id), ...(c.practiceReason ? { rankedReasons: demotedReasons(score.rankedReasons, c.practiceReason) } : {}) };
       // PLAN ruling 68: a scale try is scored and graded like any try, but earns nothing; R90: unless it was a kept
-      // score at difficulty 1 and is still ranked (it was not demoted), when its XP stands.
-      if (c.scale && c.mode !== 'ranked') score = { ...score, xp: { total: 0, base: 0, factors: [] } };
+      // score at difficulty 1 and is still ranked, when its XP stands. A kept scale that the grader then refused (the
+      // count-in recheck could not be measured, say) is practice too: it stores no XP, as the screen says (round 4).
+      if (c.scale && (c.mode !== 'ranked' || !score.ranked)) score = { ...score, xp: { total: 0, base: 0, factors: [] } };
     }
 
     const interruption = isVoid && (reason.voidReason === 'interrupted' || reason.voidReason === 'device-change');
@@ -2272,8 +2273,9 @@ export class PracticeSession implements PracticeSessionInstance {
 
     // ---- progression (02 §5) and persistence (01 §11) -----------------------------------------------
     // A scale try leaves the profile as it was: no XP, rank, streak, level window or difficulty change (PLAN ruling 68),
-    // except a kept score at difficulty 1 that is still ranked (R90): that is folded in like any ranked try.
-    const folds = !c.scale || c.mode === 'ranked';
+    // except a kept score at difficulty 1 that is still ranked (R90): that is folded in like any ranked try. One the
+    // grader refused after the take is practice, and leaves the profile alone like any other scale.
+    const folds = !c.scale || (c.mode === 'ranked' && (score === null || score.ranked));
     let events: ProgressEvent[] = [];
     if (folds) {
       const applied = applyAttemptOnDay(profile, record, cfg, today, c.prepared.meter);

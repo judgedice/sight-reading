@@ -153,6 +153,23 @@
   font-weight: var(--type-h3-weight);
 }
 
+/* The note's details as a panel under the toolbar on a narrow screen (round 4): in flow, so it covers nothing. */
+.rv-inspector-panel {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.rv-inspector-close {
+  flex: none;
+}
+
 /* "Show what we heard" (04-design section 9): the switch, its key line and the reserved caption line. */
 .rv-show-heard {
   display: inline-flex;

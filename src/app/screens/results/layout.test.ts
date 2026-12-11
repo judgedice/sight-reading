@@ -1,0 +1,133 @@
+// Round 4 layout rules, measured in a real browser (the rules are about where things land, which jsdom cannot tell):
+// R-A, a control you need never scrolls away while something sounds; R-B, controls and content never overlap.
+// It serves the app's own CSS and the results story page from an in-process Vite server, and drives Chromium at the
+// three sizes the owner checks: 1280x800, 390x844 and 320x640.
+import { chromium, type Browser, type Page } from '@playwright/test';
+import { createServer, type ViteDevServer } from 'vite';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+const SIZES = [
+  { name: 'desktop', width: 1280, height: 800 },
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'small', width: 320, height: 640 },
+] as const;
+
+let server: ViteDevServer;
+let browser: Browser;
+let base = '';
+
+beforeAll(async () => {
+  server = await createServer({ configFile: new URL('../../../../vite.config.ts', import.meta.url).pathname, logLevel: 'silent', server: { port: 0, hmr: false, host: '127.0.0.1' }, clearScreen: false });
+  await server.listen();
+  const addr = server.httpServer!.address();
+  base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+  browser = await chromium.launch({ executablePath: process.env['PW_CHROMIUM_PATH'] ?? '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
+}, 120_000);
+
+afterAll(async () => {
+  await browser?.close();
+  await server?.close();
+});
+
+type Rect = { top: number; bottom: number; left: number; right: number };
+const meets = (a: Rect, b: Rect): boolean => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+
+async function open(size: (typeof SIZES)[number], url: string, ready: string): Promise<Page> {
+  const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height } });
+  const page = await ctx.newPage();
+  await page.goto(`${base}${url}`);
+  await page.waitForSelector(ready, { timeout: 60_000 });
+  await page.waitForTimeout(800);
+  return page;
+}
+
+const rectOf = (page: Page, sel: string): Promise<Rect | null> =>
+  page.evaluate((s) => {
+    const e = document.querySelector(s);
+    if (!e) return null;
+    const r = e.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+  }, sel);
+
+describe('results: Stop stays in view while Listen or Slower sounds (R-A)', () => {
+  for (const size of SIZES) {
+    it(`${size.name} ${size.width}x${size.height}: at every scroll position, covering neither the score nor the pinned bar`, async () => {
+      const page = await open(size, '/src/app/screens/results/story/index.html?state=practice', '[data-testid="listen-button"]');
+      await page.click('[data-testid="slower-button"]');
+      await page.waitForSelector('[data-testid="results-stop"]');
+      const max = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+      expect(max).toBeGreaterThan(0);
+      for (const y of [0, Math.round(max / 3), Math.round((2 * max) / 3), max]) {
+        await page.evaluate((v) => window.scrollTo(0, v), y);
+        await page.waitForTimeout(100);
+        const stop = (await rectOf(page, '[data-testid="results-stop"]'))!;
+        expect(stop.top, `y=${y}`).toBeGreaterThanOrEqual(0);
+        expect(stop.bottom, `y=${y}`).toBeLessThanOrEqual(size.height);
+        // Above the pinned action bar where there is one.
+        const pinned = await rectOf(page, '[data-testid="res-pinned"]');
+        if (pinned) expect(meets(stop, pinned), `pinned bar at y=${y}`).toBe(false);
+      }
+      // At the end of the page the strip is in the flow after the content: it reserved its own room, so it covers neither the
+      // score nor the key under it.
+      const strip = (await rectOf(page, '[data-testid="results-stopbar"]'))!;
+      for (const sel of ['[data-testid="res-score"] svg', '.rv-score', '.res-legend']) {
+        const other = await rectOf(page, sel);
+        if (other) expect(meets(strip, other), sel).toBe(false);
+      }
+      await page.context().close();
+    }, 90_000);
+  }
+});
+
+describe('results: the note details cover no control (R-B)', () => {
+  for (const size of SIZES) {
+    it(`${size.name} ${size.width}x${size.height}: Next mistake opens details clear of the toolbar buttons`, async () => {
+      const page = await open(size, '/src/app/screens/results/story/index.html?state=practice&short=1', '[data-testid="next-slip"]');
+      await page.click('[data-testid="next-slip"]');
+      await page.waitForSelector('[data-testid="note-inspector"]');
+      await page.waitForTimeout(300);
+      const box = (await rectOf(page, '[data-testid="note-inspector"]'))!;
+      const controls = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('.rv-toolbar button, .rv-toolbar label, .rv-toolbar [role="switch"], .rv-toolbar [role="radio"]')].map((e) => {
+          const r = e.getBoundingClientRect();
+          return { name: (e.textContent ?? e.getAttribute('aria-label') ?? '').trim(), top: r.top, bottom: r.bottom, left: r.left, right: r.right, w: r.width };
+        }),
+      );
+      expect(controls.length).toBeGreaterThan(3);
+      for (const c of controls.filter((x) => x.w > 0)) expect(meets(box, c), `details over "${c.name}"`).toBe(false);
+      await page.context().close();
+    }, 90_000);
+  }
+});
+
+// A loop screen's shell as the app draws it: the toolbar row with the floating Tuner and Metronome cluster, then a long page.
+const FIXTURE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/src/ui/tokens.css"><link rel="stylesheet" href="/src/app/app.css"><link rel="stylesheet" href="/src/app/tools.css"></head>
+<body><div class="app-shell" data-chrome="loop"><div class="app-tools app-tools-float" data-testid="app-tools"><button class="app-tool" aria-label="Tuner">T</button><button class="app-tool" aria-label="Metronome">M</button></div>
+<main class="app-main"><section class="res-screen"><header class="res-toolbar" style="display:grid;grid-template-columns:1fr auto 1fr;min-block-size:3rem;padding:0 1.25rem"><button>Home</button><p></p><span></span></header>
+<div id="body">${Array.from({ length: 40 }, (_, i) => `<p style="margin:0 0 1rem;padding:0 1.25rem;line-height:1.5">Line ${i}: the score, the text and the last barline of whatever the page holds scrolls under the top of the window.</p>`).join('')}</div></section></main></div></body></html>`;
+
+describe('the floating Tuner and Metronome icons never sit on content at any scroll position (R-B)', () => {
+  for (const size of SIZES) {
+    it(`${size.name} ${size.width}x${size.height}: loop screens`, async () => {
+      const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height } });
+      const page = await ctx.newPage();
+      await page.route('**/__fixture.html', (r) => r.fulfill({ contentType: 'text/html', body: FIXTURE }));
+      await page.goto(`${base}/__fixture.html`);
+      await page.waitForTimeout(600);
+      const max = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+      expect(max).toBeGreaterThan(400);
+      for (const y of [0, 20, 60, 300, 1000, max]) {
+        await page.evaluate((v) => window.scrollTo(0, v), y);
+        await page.waitForTimeout(50);
+        const tools = (await rectOf(page, '[data-testid="app-tools"]'))!;
+        const lines = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#body p, .res-toolbar button')].map((e) => {
+          const r = e.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+        }));
+        for (const l of lines) expect(meets(tools, l), `tools over content at y=${y}`).toBe(false);
+      }
+      await ctx.close();
+    }, 60_000);
+  }
+});

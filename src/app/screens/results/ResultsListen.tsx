@@ -8,6 +8,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { idleSoundView, type SoundView } from '../../../session/index.ts';
 import { LiveCaption } from '../../../ui/components/sounds/index.ts';
+import { Button } from '../../../ui/components/form/index.ts';
 import { Glyph } from '../../../ui/primitives/index.ts';
 import { text } from './text.ts';
 
@@ -77,6 +78,25 @@ export function ResultsListen({ sound, fromBar, onListen, onStop }: ResultsListe
         <Glyph id={playingNormal ? 'stop' : 'listen'} size={16} />
         <span>{playingNormal ? text('action.stop') : text('action.listen')}</span>
       </button>
+    </div>
+  );
+}
+
+/**
+ * The Stop that stays in view while Listen, Slower or "Hear bar" sounds (round 4, R-A): the toolbar's Stop scrolls away
+ * with the score, so this strip sticks to the foot of the window (above the pinned action bar on a phone) for as long as
+ * something sounds. It sits after the page's content, so it never covers the score at the end; the toolbar's own Stop
+ * stays where the player pressed Listen.
+ */
+export function ResultsStopBar({ sound, fromBar, onStop }: { sound: SoundView; fromBar: number | null; onStop: () => void }) {
+  if (!isListening(sound)) return null;
+  const caption = resultsListenCaption(sound, fromBar);
+  return (
+    <div className="res-stopbar" role="group" aria-label={text('listen.stopbar.label')} data-testid="results-stopbar">
+      <span className="res-stopbar-text" aria-hidden="true">
+        {caption?.live ? caption.text : text('listen.stopbar.playing')}
+      </span>
+      <Button label={text('action.stop')} variant="primary" size="compact" icon="stop" data-testid="results-stop" onClick={onStop} />
     </div>
   );
 }

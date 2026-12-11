@@ -21,6 +21,20 @@ import './review.css';
 
 export type ShowMode = 'take' | 'clean';
 
+/** Below this width the toolbar wraps into several rows and a floating popover would land on it (round 4, R-B). */
+export const REVIEW_NARROW_QUERY = '(max-width: 43.6875rem)';
+
+function useNarrow(): boolean {
+  const subscribe = useCallback((l: () => void) => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => undefined;
+    const mq = window.matchMedia(REVIEW_NARROW_QUERY);
+    mq.addEventListener('change', l);
+    return () => mq.removeEventListener('change', l);
+  }, []);
+  const get = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(REVIEW_NARROW_QUERY).matches;
+  return useSyncExternalStore(subscribe, get, () => false);
+}
+
 export interface ReviewProps {
   record: AttemptRecord;
   prepared: PreparedExcerpt;
@@ -106,6 +120,17 @@ export function Review(props: ReviewProps) {
   const [show, setShow] = useState<ShowMode>('take');
   const [selected, setSelected] = useState<SlipTarget | null>(null);
   const [inspecting, setInspecting] = useState(false);
+  const narrow = useNarrow();
+  // The panel has no overlay behind it, so Escape closes it here, as it closes the popover on a wide screen.
+  useEffect(() => {
+    if (!narrow || !inspecting) return undefined;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.defaultPrevented || openOverlayCount() > 0) return;
+      setInspecting(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [narrow, inspecting]);
   const [filter, setFilter] = useFilter(bus);
   const [showHeard, setShowHeard] = useState(props.showHeardDefault === true);
   /** undefined while loading, null when the try has no stored trace. */
@@ -343,6 +368,27 @@ export function Review(props: ReviewProps) {
         {rtext(noTrackKey)}
       </span>
     ) : null);
+  // The details of the note, drawn once: in a popover on the note on a wide screen; on a narrow one, in a panel under the
+  // toolbar, so it never lands on the buttons that opened it (round 4, R-B).
+  const inspectorBody = (
+    <div className="rv-inspector" data-testid="note-inspector">
+      {lines.map((l, i) => (
+        <p key={i} className={i === 0 ? 'rv-inspector-head' : 'rv-inspector-line'}>
+          {l}
+        </p>
+      ))}
+    </div>
+  );
+  const panelOpen = narrow && inspecting && lines.length > 0;
+  const inspectorPanel =
+    panelOpen ? (
+      <div className="rv-inspector-panel" role="group" aria-label={rtext('review.inspector.label')} data-testid="note-inspector-panel">
+        {inspectorBody}
+        <button type="button" className="ui-button ui-button-quiet ui-button-compact rv-inspector-close" onClick={() => goTo(selected, false)}>
+          {rtext('common.close')}
+        </button>
+      </div>
+    ) : null;
   const captionLine =
     lineContent !== null || props.reserveCaption ? (
       <div className="rv-caption-line" data-testid="review-caption-line" data-reserved={props.reserveCaption ? 'true' : undefined}>
@@ -421,6 +467,7 @@ export function Review(props: ReviewProps) {
         </div>
       </div>
       {captionLine}
+      {inspectorPanel}
       {/* Clicks and keys on the notes bubble here (the notes are SVG groups drawn by notation). */}
       <div ref={wrapRef} className="rv-score" onClick={onClick} onKeyDown={onKeyDown}>
         <ScoreFrame
@@ -442,15 +489,11 @@ export function Review(props: ReviewProps) {
           onLayout={onLayout}
         />
       </div>
-      <Popover open={inspecting && lines.length > 0 && anchor !== null} anchor={anchor as unknown as HTMLElement | null} label={rtext('review.inspector.label')} onClose={() => goTo(selected, false)}>
-        <div className="rv-inspector" data-testid="note-inspector">
-          {lines.map((l, i) => (
-            <p key={i} className={i === 0 ? 'rv-inspector-head' : 'rv-inspector-line'}>
-              {l}
-            </p>
-          ))}
-        </div>
-      </Popover>
+      {narrow ? null : (
+        <Popover open={inspecting && lines.length > 0 && anchor !== null} anchor={anchor as unknown as HTMLElement | null} label={rtext('review.inspector.label')} onClose={() => goTo(selected, false)}>
+          {inspectorBody}
+        </Popover>
+      )}
     </div>
   );
 }

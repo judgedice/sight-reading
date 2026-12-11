@@ -347,6 +347,10 @@
 
 .res-clean-line,
 .res-timing-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
   margin: 0;
   color: var(--text-muted);
   font-size: var(--type-small-size);
@@ -842,4 +846,37 @@
 /* The mode pill under the score (round 3, R79). */
 .res-mode {
   margin-top: var(--space-2);
+}
+
+/* ---- round 4: the Stop that stays in view while Listen, Slower or "Hear bar" sounds (R-A) ----------------------------
+   After the page's content (so it never covers the score at the end), and stuck to the foot of the window while it is
+   below it. On a phone the pinned action bar is fixed there, so the strip stays above it by that bar's height. */
+.res-stopbar {
+  position: sticky;
+  inset-block-end: var(--space-3);
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  box-shadow: var(--e2);
+}
+
+.res-stopbar-text {
+  min-inline-size: 0;
+  color: var(--text);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  font-weight: var(--type-label-weight);
+}
+
+@media (max-width: 43.6875rem) {
+  .res-page[data-layout='narrow'] .res-stopbar {
+    inset-block-end: calc(var(--res-pinned-h, 7.5rem) + var(--space-2));
+  }
 }

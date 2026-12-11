@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { noteVisual } from '../../../notation/visual-states.ts';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { AppSettings, AttemptRecord, PlayerProfile, ProgressEvent, Tip } from '../../../core/types.ts';
+import type { AppSettings, AttemptRecord, PlayerProfile, ProgressEvent, RankedReason, Tip } from '../../../core/types.ts';
+import type { CopyKey } from '../../../ui/copy/copy.ts';
 import { idleSoundView, type ListenOptions, type SoundView } from '../../../session/index.ts';
 import { defaultAppSettings } from '../../../store/defaults.ts';
 import { copy } from '../../../ui/copy/copy.ts';
@@ -1014,6 +1015,32 @@ describe('Listen on results (05 section 9.3, section 16 item 12)', () => {
     expect(f.listen).toHaveBeenLastCalledWith({ slower: false });
   });
 
+  it('while Listen, Slower or Hear bar sounds, a Stop strip stays at the foot of the page; it is gone when nothing sounds (round 4, R-A)', () => {
+    const f = listenFixture();
+    renderScreen(f);
+    expect(q('[data-testid="results-stopbar"]')).toBeNull();
+    for (const playing of ['listen', 'bar'] as const) {
+      act(() => f.sounds.setState({ ...idleSoundView(), playing, slower: playing === 'listen', caption: { kind: 'bar', bar: 3, of: 8 }, bar: 3 }));
+      const bar = $('[data-testid="results-stopbar"]');
+      // It is the last thing in the page's own flow (after the content, so it never covers the score), and it names what plays.
+      expect(bar.closest('.res-page')).not.toBeNull();
+      expect(bar.parentElement!.lastElementChild === bar || bar.nextElementSibling?.getAttribute('data-testid') === 'res-pinned').toBe(true);
+      expect(bar.textContent).toContain('Playing bar 3 of 8');
+      f.stop.mockClear();
+      click($('[data-testid="results-stop"]'));
+      expect(f.stop).toHaveBeenCalledTimes(1);
+      expect(q('[data-testid="results-stopbar"]')).toBeNull();
+    }
+  });
+
+  it('the Stop strip is sticky at the foot of the window, above the pinned action bar on a phone (round 4, R-A)', () => {
+    const css = readFileSync(join(__dirname, 'results.css'), 'utf8');
+    const rule = (sel: string): string => css.slice(css.indexOf(sel)).match(/\{[^}]*\}/)![0];
+    expect(rule('.res-stopbar {')).toMatch(/position: sticky;/);
+    expect(rule('.res-stopbar {')).toMatch(/inset-block-end: var\(--space-3\)/);
+    expect(rule(".res-page[data-layout='narrow'] .res-stopbar {")).toMatch(/inset-block-end: calc\(var\(--res-pinned-h, 7\.5rem\) \+ var\(--space-2\)\)/);
+  });
+
   it('while Slower plays it reads Stop and Listen stays ready; Hear bar then keeps the last speed', () => {
     const f = listenFixture();
     const tip: Tip = { id: 'T1', patternId: cfg.tips.patterns[0]!.id, text: 'Tip.', evidence: 'Seen in bars 2 and 6.', bars: [2], primary: true };
@@ -1209,6 +1236,73 @@ describe('a scale try on results (PLAN ruling 68)', () => {
     act(() => f.loc.navigate('/practice/results', false));
     click(button(copy('action.sameScaleAgain')));
     expect(done).toEqual(['nextScale', 'again']);
+  });
+
+  // Round 4: a try the player started as "Score kept" that did not stay kept always says why, in the player's terms,
+  // with the action that fixes it, and what the record stores about XP is what the screen says (none, for a scale).
+  describe('a scale started with Score kept that did not stay kept (round 4)', () => {
+    const lapsed = (reason: RankedReason, method: 'loopback' | 'none' = 'loopback'): AttemptRecord => {
+      const r = scaleRecord();
+      return { ...r, calibration: { ...r.calibration, method }, score: { ...r.score!, ranked: false, rankedReasons: [reason], xp: { total: 0, base: 0, factors: [] } } };
+    };
+    const reasonText = (r: RankedReason): string => copy(r === 'clock-rate' ? 'ranked.reason.clockRate' : r === 'calibration' ? 'results.reason.calibrationStale' : (`ranked.reason.${r}` as CopyKey));
+    const REASONS: RankedReason[] = ['seen-before', 'scan-extended', 'tempo-below-90pct', 'visual-metronome', 'calibration', 'measurement', 'familiar', 'skip-limit', 'listened-first', 'clock-rate'];
+    const fix = (r: RankedReason): string | null => (r === 'calibration' ? copy('action.recalibrate') : r === 'measurement' ? copy('action.checkMicrophone') : null);
+
+    for (const reason of REASONS) {
+      it(`'${reason}': says it was not kept, why, and what fixes it; the XP line and the record agree (none)`, () => {
+        const f = fixture({ record: lapsed(reason) });
+        f.services.actions.recalibrate = vi.fn();
+        renderScreen(f);
+        const line = $('[data-testid="res-reason"]');
+        expect(line.textContent).toContain(copy('results.scale.notKept'));
+        expect(line.textContent).toContain(reasonText(reason));
+        const buttons = [...line.querySelectorAll('button')].map((b) => b.textContent);
+        expect(buttons).toEqual(fix(reason) ? [fix(reason)] : []);
+        if (fix(reason)) {
+          click(line.querySelector('button')!);
+          expect(f.services.actions.recalibrate).toHaveBeenCalledTimes(1);
+        }
+        // The XP line says none, and the record stores none: the two agree.
+        expect($('[data-testid="res-scale-practice"]').textContent).toBe(copy('results.scale.practice'));
+        expect(document.body.textContent).not.toMatch(/\+\d+ XP/);
+        expect(f.store.getState().record!.score!.xp).toEqual({ total: 0, base: 0, factors: [] });
+        // The reason names the mode the player chose, and the pill reads Practice.
+        expect($('[data-testid="results-mode"]').getAttribute('data-mode')).toBe('practice');
+      });
+    }
+
+    it('a calibration that was never measured offers "Calibrate timing" in the same line', () => {
+      const f = fixture({ record: lapsed('calibration', 'none') });
+      f.services.actions.recalibrate = vi.fn();
+      renderScreen(f);
+      const line = $('[data-testid="res-reason"]');
+      expect(line.textContent).toContain(copy('ranked.reason.calibration'));
+      expect([...line.querySelectorAll('button')].map((b) => b.textContent)).toEqual([copy('action.calibrate')]);
+    });
+
+    it('a scale started as Practice never promised a score: it stays quiet about reasons', () => {
+      const r = scaleRecord();
+      const f = fixture({ record: { ...r, score: { ...r.score!, rankedReasons: ['practice-mode', 'tempo-below-90pct'] } } });
+      renderScreen(f);
+      expect(q('[data-testid="res-reason"]')).toBeNull();
+      expect($('[data-testid="res-scale-practice"]').textContent).toBe(copy('results.scale.practice'));
+    });
+  });
+
+  it('"Calibration out of date" under the score of a scale try offers Calibrate again, and a piece keeps its single action (round 4)', () => {
+    const stale = (r: AttemptRecord): AttemptRecord => ({ ...r, calibration: { ...r.calibration, method: 'loopback' }, score: { ...r.score!, ranked: false, rankedReasons: ['practice-mode', 'calibration'] } });
+    const again = vi.fn();
+    m = mount(<ResultsPanel configs={cfg} record={stale(scaleRecord())} review={<p>score</p>} onRecalibrate={again} />);
+    const note = $('.res-timing-note');
+    expect(note.textContent).toContain(copy('badge.timingStale'));
+    expect([...note.querySelectorAll('button')].map((b) => b.textContent)).toEqual([copy('action.recalibrate')]);
+    click(note.querySelector('button')!);
+    expect(again).toHaveBeenCalledTimes(1);
+    m.unmount();
+    // A piece already offers it in the header's reason line: not twice.
+    m = mount(<ResultsPanel configs={cfg} record={stale(attemptFrom('case01-perfect-flute-l4'))} review={<p>score</p>} onRecalibrate={again} />);
+    expect([...document.querySelectorAll('button')].filter((b) => b.textContent === copy('action.recalibrate'))).toHaveLength(1);
   });
 
   it('a scale kept at difficulty 1 (ranked) reads like any ranked try: the pill says Score kept, XP and the rank line show, and Same scale again is practice (R90)', () => {

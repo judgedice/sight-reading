@@ -59,6 +59,7 @@ export const RESULTS_MESSAGES: readonly ResultsMessage[] = [
   { key: 'badge.practice', group: 'headline', when: () => 'The mode label of a graded try that does not count toward rank and level (the reason, if any, is the note beside it).' },
   { key: 'badge.incomplete', group: 'headline', when: (c) => `The label of a try where fewer than ${pct(c.grading.gates.incompleteBelowMatchedFrac)} of the written notes were matched.` },
   { key: 'results.scale.practice', group: 'headline', when: () => 'In place of the XP and rank line after a scale try that is not a kept score: scales are practice.' },
+  { key: 'results.scale.notKept', group: 'note', when: () => 'Before the reasons, after a scale the player started with Score kept that did not stay kept: it says so, then why, with the way to fix it.' },
   { key: 'results.drill.practice', group: 'headline', when: () => 'In place of the XP and rank line after a drill from a chart: drills are practice and never move the difficulty.' },
   { key: 'xp.headline', group: 'headline', when: () => 'After a ranked try that earned XP and is not in the level window.', vars: { xp: 42 } },
   { key: 'results.xp.ranked.window', group: 'headline', when: (c) => `After a ranked try that went into the level window: the count of tries at ${c.progression.levelWindow.offer.score} or more, out of the ${c.progression.levelWindow.offer.minCount} needed to be offered the next difficulty.`, vars: { xp: 42, n: 2, need: 3 } },

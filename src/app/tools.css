@@ -26,6 +26,14 @@
   margin: 0;
 }
 
+/* Round 4 (R-B): the loop screens (read-through, results, Match a note) have their own toolbar row at the top of the page,
+   which keeps clear of the icons (the padding rules below). That row scrolls away with the page, so the icons are placed
+   in it rather than fixed to the window: fixed, they sat on top of the score, the text and the last barline of whatever
+   scrolled under them. The take (chrome `none`) is one screen tall and keeps them fixed in its own band. */
+.app-shell[data-chrome='loop'] .app-tools-float {
+  position: absolute;
+}
+
 /* The loop toolbars use a 12 px side margin on a phone. */
 @media (max-width: 40rem) {
   .app-shell:not([data-chrome='full']) {

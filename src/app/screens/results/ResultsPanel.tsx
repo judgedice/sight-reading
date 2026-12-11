@@ -416,11 +416,22 @@ export function ResultsPanel(props: ResultsPanelProps) {
 
   // A scale try's reasons (practice, not calibrated) are about XP and ranking, which a scale never has: its one line
   // says so instead, and the score card keeps the timing note (PLAN ruling 68).
-  const reasonLine = state.reason && (!scale || state.kind === 'void') ? (
+  // Except a scale the player started with "Score kept" that did not stay kept: that one always says why, in the same
+  // words as a piece, with what fixes it (round 4). A scale started as practice never promised a score, so it stays quiet.
+  const keptThatLapsed = scale && s !== null && !s.rankedReasons.includes('practice-mode');
+  const checkMicrophone = state.kind === 'practice-reason' && s !== null && s.rankedReasons.includes('measurement') ? props.onCheckMicrophone : undefined;
+  const reasonLine = state.reason && (!scale || state.kind === 'void' || keptThatLapsed) ? (
     <p className="res-reason" data-testid={state.kind === 'void' && record.voidReason ? `void-${record.voidReason}` : 'res-reason'}>
-      <span>{state.reason}</span>
+      <span>{keptThatLapsed ? `${text('results.scale.notKept')} ${state.reason}` : state.reason}</span>
       {state.calibrateNow && calibrateNow ? <Button label={text(calibrationOutOfDate(record) ? 'action.recalibrate' : 'action.calibrate')} variant="quiet" size="compact" onClick={calibrateNow} /> : null}
+      {checkMicrophone ? <Button label={text('action.checkMicrophone')} variant="quiet" size="compact" onClick={checkMicrophone} /> : null}
     </p>
+  ) : null;
+  // "Calibration out of date" under the score names its fix, unless the header already offers it (a scale try never
+  // shows the header's line unless it lapsed from a kept score) (round 4).
+  const headerOffersCalibration = reasonLine !== null && state.calibrateNow && Boolean(calibrateNow);
+  const timingAction = timingNote && graded && calibrationOutOfDate(record) && !headerOffersCalibration && calibrateNow ? (
+    <Button label={text('action.recalibrate')} variant="quiet" size="compact" onClick={calibrateNow} />
   ) : null;
 
   // The mode pill under the score (round 3, R79): the same look as Home, the cover and the try strip.
@@ -495,7 +506,12 @@ export function ResultsPanel(props: ResultsPanelProps) {
           )}
           {props.review ?? <p className="res-clean-line">{text('results.void.cleanScore')}</p>}
           {!state.clean && props.review ? <MarksLegend record={record} /> : null}
-          {timingNote && graded ? <p className="res-timing-note">{text(calibrationOutOfDate(record) ? 'badge.timingStale' : 'badge.timingOffset')}</p> : null}
+          {timingNote && graded ? (
+            <p className="res-timing-note">
+              <span>{text(calibrationOutOfDate(record) ? 'badge.timingStale' : 'badge.timingOffset')}</span>
+              {timingAction}
+            </p>
+          ) : null}
         </section>
       ) : null}
 

@@ -66,11 +66,11 @@ class NodeWorker implements WorkerLike {
   }
 }
 
-async function harness(options: PracticeSessionOptions = {}, configsOverride: Configs = cfg, seed?: PlayerProfile) {
-  const be = new TestBackend({ sampleRate: RATE, route: { routeKey: ROUTE, outputMode: 'wired', reportedLatencySec: 0.02 } });
+async function harness(options: PracticeSessionOptions = {}, configsOverride: Configs = cfg, seed?: PlayerProfile, outputMode: 'wired' | 'speakers' = 'wired') {
+  const be = new TestBackend({ sampleRate: RATE, route: { routeKey: ROUTE, outputMode, reportedLatencySec: 0.02 } });
   const kv = new MemoryKv();
   const repos = memoryRepos(kv);
-  await repos.calibrations.put({ ...makeCalibration(ROUTE), method: 'play-along', outputMode: 'wired', roundTripMs: 40, spreadMs: 4, clicksDetected: 8, templates: {} });
+  await repos.calibrations.put({ ...makeCalibration(ROUTE), method: 'play-along', outputMode, roundTripMs: 40, spreadMs: 4, clicksDetected: 8, templates: {} });
   if (seed) await repos.profile.put(seed);
   let ids = 0;
   let wall = Date.parse(`${DAY}T09:00:00.000Z`);
@@ -174,6 +174,29 @@ describe('a kept scale try at difficulty 1 (R90, amending R68)', () => {
     await h.session.nextScale();
     expect(h.session.pending?.mode).toBe('ranked');
     expect(h.session.scale).toMatchObject({ scaleId: 'five-note-d', kept: true });
+  }, 90_000);
+
+  it('a kept scale the grader refuses after the take (the count-in recheck cannot be measured) stores no XP and leaves the profile alone, as its results say (round 4)', async () => {
+    // Speakers with a measured calibration: the take starts as a kept score, and no click reaches the microphone.
+    const h = await harness({}, cfg, undefined, 'speakers');
+    await h.session.prepareScale('five-note-c', settings({ level: 1, outputMode: 'speakers' }), 68, { keep: true });
+    for (let i = 0; i < 10; i++) await flush();
+    expect(h.session.pending?.mode).toBe('ranked');
+    await h.session.ensureAudio();
+    await h.session.startTake();
+    for (let i = 0; i < 20 && h.be.log.scheduledTakes.length === 0; i++) await flush();
+    sing(h, 0.04);
+    await drive(h, 60, () => h.session.state === 'results');
+    const rec = lastRecord(h);
+    expect(rec.settingsResolved.mode).toBe('ranked');
+    expect(rec.score!.ranked).toBe(false);
+    expect(rec.score!.rankedReasons.length).toBeGreaterThan(0);
+    expect(rec.score!.rankedReasons).not.toContain('practice-mode');
+    // The record stores what the screen says: a scale that is not kept earns nothing.
+    expect(rec.score!.xp).toEqual({ total: 0, base: 0, factors: [] });
+    const after = (await h.repos.profile.get())!;
+    expect(after.xp ?? 0).toBe(0);
+    expect(after.instruments['voice-baritone']?.window ?? []).toEqual([]);
   }, 90_000);
 
   it('becomes practice with its reason when the shared check refuses (no timing measured for the output)', async () => {

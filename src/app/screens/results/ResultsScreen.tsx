@@ -18,7 +18,7 @@ import { SessionSummary } from '../sheets/SessionSummary.tsx';
 import { summarizeSession, summaryDue } from '../sheets/summary.ts';
 import { creditLine, rankUpEvent, recordSummary, reviewSubtitle, type HearSpan } from './model.ts';
 import { chartPathOf, tryTitle } from '../scales/index.ts';
-import { ResultsListen, isListening, useResultsSound } from './ResultsListen.tsx';
+import { ResultsListen, ResultsStopBar, isListening, useResultsSound } from './ResultsListen.tsx';
 import { ResultsPanel } from './ResultsPanel.tsx';
 import type { ResultsServices } from './services.ts';
 import { text } from './text.ts';
@@ -398,7 +398,9 @@ export function ResultsScreen(_props: ScreenProps) {
         onCheckMicrophone={recalibrate}
         {...(services.hearBar ? { onHearBars: hear } : {})}
         onShowTipsChange={setShowTips}
-      />
+      >
+        {canListen ? <ResultsStopBar sound={sound} fromBar={startBar} onStop={stop} /> : null}
+      </ResultsPanel>
       <p className="ui-visually-hidden" role="status" aria-live="polite">
         {announce}
       </p>

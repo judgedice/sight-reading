@@ -14,7 +14,7 @@ import { act, key, mount, type Mounted } from '../../../../ui/primitives/test-re
 import { bindNotation, type FrameNotation } from '../../../../ui/score-frame/index.ts';
 import { createReviewBus } from './bus.ts';
 import { buildReview } from './model.ts';
-import { Review } from './Review.tsx';
+import { Review, REVIEW_NARROW_QUERY } from './Review.tsx';
 import { createReviewRenderer } from './SessionReview.tsx';
 import { cfg, DISPLACED_IDS, EXTRA_ID, LATE, MISSED, reviewFixture, SHARP, spell, WRONG } from './test-fixture.ts';
 
@@ -127,6 +127,32 @@ describe('<Review> interactions', () => {
     expect(root.querySelector('rect.rv-select-ring')).not.toBeNull();
     key(document, 'Escape');
     expect(inspector()).toBeNull();
+  });
+
+  it('on a narrow screen the note details are a panel under the toolbar, never a popover over its buttons (round 4)', async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query === REVIEW_NARROW_QUERY, media: query, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false, onchange: null })) as typeof window.matchMedia;
+    try {
+      const { root } = await render();
+      click(noteEl(root, LATE));
+      const panel = root.querySelector<HTMLElement>('[data-testid="note-inspector-panel"]')!;
+      expect(panel).not.toBeNull();
+      expect(inspectorLines()).toEqual(['Bar 1, beat 2', 'Written C5 (eighth)', 'Played C5, 120 ms late (about a sixteenth)', 'Late by a little']);
+      // In the review's own flow, after the toolbar and before the score; not the floating dialog.
+      expect(document.body.querySelector('.ui-popover')).toBeNull();
+      const toolbar = root.querySelector('.rv-toolbar')!;
+      const score = root.querySelector('.rv-score')!;
+      expect(toolbar.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(panel.compareDocumentPosition(score) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      click(panel.querySelector('button')!);
+      expect(root.querySelector('[data-testid="note-inspector-panel"]')).toBeNull();
+      // Escape closes it too.
+      click(noteEl(root, LATE));
+      key(document, 'Escape');
+      expect(root.querySelector('[data-testid="note-inspector-panel"]')).toBeNull();
+    } finally {
+      window.matchMedia = real;
+    }
   });
 
   it('a click on an extra ghost inspects the extra', async () => {
