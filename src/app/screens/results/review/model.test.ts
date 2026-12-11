@@ -97,18 +97,12 @@ describe('review states and ghosts', () => {
   });
 });
 
-describe('heat strip', () => {
-  it('one cell per bar with the error share, level and label (04 §6.5)', () => {
+describe('bar extents', () => {
+  it('one span per bar for the replay brackets; no heat strip is modelled any more', () => {
     const { m } = model();
-    expect(m.heat.map((h) => h.bar)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    const b1 = m.heat[0]!;
-    expect(b1).toMatchObject({ total: 5, off: 2, level: 2, label: 'Bar 1: 2 of 5 notes off (1 late, 1 sharp)' });
-    expect(m.heat[1]).toMatchObject({ off: 0, level: 0, label: null });
-    expect(m.heat[2]).toMatchObject({ off: 1, total: 5, level: 1, label: 'Bar 3: 1 of 5 notes off (1 missed)' });
-    expect(m.heat[3]).toMatchObject({ off: 1, total: 2, level: 2, label: 'Bar 4: 1 of 2 notes off (1 wrong note)' });
-    expect(m.heat[5]).toMatchObject({ off: 5, total: 5, level: 3 });
-    expect(m.heat[0]!.startBeat).toBe(0);
-    expect(m.heat[0]!.endBeat).toBe(4);
+    expect(m.bars.map((h) => h.bar)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(m.bars[0]).toMatchObject({ startBeat: 0, endBeat: 4 });
+    expect('heat' in m).toBe(false);
   });
 });
 
@@ -257,7 +251,7 @@ describe('a note held too short (duration "short", held 0.69 of its value)', () 
     return model({}, { judgments: base.map((j) => (j.expectedIdx === 0 ? heldShort(j) : j)) });
   };
 
-  it('is a slip, not a right note: state, filter, step-through, heat strip and inspector agree', () => {
+  it('is a slip, not a right note: state, filter, step-through and inspector agree', () => {
     const { m } = withShort();
     const n = note(m, 0);
     expect(n.state).toMatchObject({ phase: 'judged', short: true });
@@ -268,7 +262,6 @@ describe('a note held too short (duration "short", held 0.69 of its value)', () 
     expect(slipsFor(m, 'correct').some((s) => s.kind === 'note' && s.idx === 0)).toBe(false);
     expect(n.inspector).toContain('Held too short');
     expect(n.ariaLabel).toContain('held too short');
-    expect(m.heat.find((h) => h.bar === n.bar)!.label).toContain('1 held too short');
   });
 });
 
@@ -281,7 +274,6 @@ describe('no internal reasoning in the note details', () => {
       for (const line of [...n.inspector, n.ariaLabel]) expect(line, line).not.toMatch(INTERNAL);
     }
     for (const x of m.extras) for (const line of [...x.inspector, x.ariaLabel]) expect(line, line).not.toMatch(INTERNAL);
-    for (const h of m.heat) if (h.label) expect(h.label, h.label).not.toMatch(INTERNAL);
   });
 
   it('with numbers on, only the cents and milliseconds appear, never the grader\'s words', () => {

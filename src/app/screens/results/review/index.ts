@@ -16,7 +16,7 @@ export {
   type GhostSpeller,
   type GhostTail,
   type HeardTraceSource,
-  type HeatCell,
+  type BarSpan,
   type ReplayBracket,
   type ReviewExtra,
   type ReviewInput,

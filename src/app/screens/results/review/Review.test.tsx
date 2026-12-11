@@ -86,7 +86,7 @@ const inspector = () => document.body.querySelector<HTMLElement>('[data-testid="
 const inspectorLines = () => [...(inspector()?.querySelectorAll('p') ?? [])].map((p) => p.textContent);
 
 describe('<Review> rendering', () => {
-  it('draws the final alignment in review mode: note states, every ghost, heat strip, bracket and tails', async () => {
+  it('draws the final alignment in review mode: note states, every ghost, bracket and tails', async () => {
     const { root, model } = await render();
     expect(noteEl(root, MISSED).getAttribute('data-phase')).toBe('missed');
     expect(noteEl(root, LATE).getAttribute('data-timing')).toBe('late');
@@ -97,18 +97,8 @@ describe('<Review> rendering', () => {
     expect(ghostIds).toContain(EXTRA_ID);
     for (const id of DISPLACED_IDS) expect(ghostIds).toContain(id);
 
-    const cells = [...root.querySelectorAll('g.rv-heat-cell')];
-    expect(cells.map((c) => Number(c.getAttribute('data-bar')))).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    const bar1 = cells[0]!;
-    expect(bar1.getAttribute('data-level')).toBe('2');
-    expect(bar1.getAttribute('aria-label')).toBe('Bar 1: 2 of 5 notes off (1 late, 1 sharp)');
-    expect(bar1.getAttribute('tabindex')).toBe('0');
-    expect(bar1.querySelector('.rv-heat-hatch')?.getAttribute('fill')).toMatch(/^url\(#rv[a-zA-Z0-9]*-hatch-2-\d+\)$/);
-    expect(cells[1]!.getAttribute('aria-hidden')).toBe('true');
-    expect(cells[5]!.querySelector('.rv-heat-solid')).not.toBeNull();
-    // Each heat cell sits above its own bar: increasing x within a system.
-    const xs = cells.slice(0, 2).map((c) => Number(c.querySelector('.rv-heat-track')!.getAttribute('x')));
-    expect(xs[1]).toBeGreaterThan(xs[0]!);
+    // The owner removed the strip of bars above each staff line: nothing heat-like is drawn at all.
+    expect(root.querySelectorAll('g.rv-heat, g.rv-heat-cell, .rv-heat-track, .rv-heat-hatch, .rv-heat-solid, pattern').length).toBe(0);
 
     const brackets = root.querySelectorAll('g.rv-bracket');
     expect(brackets.length).toBeGreaterThanOrEqual(1);
@@ -211,7 +201,6 @@ describe('<Review> interactions', () => {
     key(document, 'c');
     expect(root.getAttribute('data-show')).toBe('clean');
     expect(root.querySelectorAll('.sr-ghost').length).toBe(0);
-    expect(root.querySelectorAll('g.rv-heat-cell').length).toBe(0);
     expect(noteEl(root, MISSED).getAttribute('data-phase')).toBeNull();
     // Notes stay navigable on the clean score.
     expect(root.querySelectorAll('[role="button"][data-rv-idx]').length).toBe(model.notes.length);

@@ -573,11 +573,6 @@
   background: var(--accent);
 }
 
-/* The weakest bar carries a diagonal hatch, so it is marked by shape and not colour alone (06 section 6.15). */
-.res-comp[data-weakest='true'] .res-comp-fill {
-  background-image: repeating-linear-gradient(135deg, transparent 0 0.1875rem, color-mix(in srgb, var(--surface) 60%, transparent) 0.1875rem 0.3125rem);
-}
-
 .res-comp-value {
   text-align: end;
   font-size: var(--type-small-size);

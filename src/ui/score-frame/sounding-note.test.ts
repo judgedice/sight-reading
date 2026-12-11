@@ -200,7 +200,7 @@ describe('SoundingNoteLayer in a laid-out frame', () => {
     let discs = host.querySelectorAll('.sf-sounding');
     expect(discs).toHaveLength(1);
     expect(discs[0]!.closest('svg.sr-system')?.getAttribute('data-system')).toBe('0');
-    expect(discs[0]!.getAttribute('fill')).toBe('var(--brass-wash)');
+    expect(discs[0]!.getAttribute('fill')).toBe('none');
     expect(discs[0]!.getAttribute('stroke')).toBe('var(--brass)');
     // Reduced motion: no animation class.
     expect(discs[0]!.classList.contains('sf-sounding-in')).toBe(false);

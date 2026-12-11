@@ -1,5 +1,5 @@
 /**
- * Review model (04 sections 6.1, 6.5, 6.6, 8.3): final note states, review ghosts, heat strip, replay brackets, the slip
+ * Review model (04 sections 6.1, 6.5, 6.6, 8.3): final note states, review ghosts, replay brackets, the slip
  * list and the note inspector text, all from the AttemptRecord's final alignment. Pure; no DOM, no React.
  */
 import { TPQ } from '../../../../core/types.ts';
@@ -19,7 +19,6 @@ import type {
 } from '../../../../core/types.ts';
 import type { PitchTrace } from '../../../../notation/overlay-seam.ts';
 import { heardOnItsLetter } from '../../../../notation/heard-spelling.ts';
-import { heatLevel, type HeatLevel } from '../../../../ui/components/domain/HeatStrip.tsx';
 import { rtext, sentence, type ReviewTextKey } from './text.ts';
 
 /** Written spelling of a played concert pitch (02 §4.8). The composition root passes follow's `ghostPitch`. */
@@ -70,17 +69,11 @@ export interface GhostTail {
   replay: boolean;
 }
 
-export interface HeatCell {
+/** A bar's extent in score beats (the review draws its brackets against it). */
+export interface BarSpan {
   bar: number;
-  /** Measure start and end, score beats. */
   startBeat: number;
   endBeat: number;
-  total: number;
-  off: number;
-  share: number;
-  level: HeatLevel;
-  /** "Bar 6: 2 of 5 notes off (1 late, 1 flat)"; null when nothing is off. */
-  label: string | null;
 }
 
 export interface ReplayBracket {
@@ -99,7 +92,7 @@ export interface ReviewModel {
   extras: ReviewExtra[];
   ghosts: GhostNote[];
   tails: GhostTail[];
-  heat: HeatCell[];
+  bars: BarSpan[];
   brackets: ReplayBracket[];
 }
 
@@ -514,48 +507,7 @@ export function buildReview(input: ReviewInput): ReviewModel {
   }
 
   extras.sort((a, b) => a.beat - b.beat || a.detectedId - b.detectedId);
-  return { notes, extras, ghosts, tails, heat: heatCells(table, notes, judgmentByIdx), brackets };
-}
-
-const HEAT_DETAIL: [string, ReviewTextKey][] = [
-  ['late', 'verdict.late'],
-  ['early', 'verdict.early'],
-  ['sharp', 'verdict.sharp'],
-  ['flat', 'verdict.flat'],
-  ['wrong-pitch', 'verdict.wrongNote'],
-  ['octave', 'verdict.wrongOctave'],
-  ['short', 'verdict.heldTooShort'],
-  ['missed', 'verdict.missed'],
-];
-
-function heatCells(t: BarTable, notes: readonly ReviewNote[], judgments: Map<number, NoteJudgment>): HeatCell[] {
-  return t.bars.map((bar, i) => {
-    const inBar = notes.filter((n) => n.bar === bar);
-    const off = inBar.filter((n) => n.error);
-    const tally = new Map<string, number>();
-    for (const n of off) {
-      const j = judgments.get(n.idx)!;
-      const ks: string[] = j.status === 'missed' ? ['missed'] : [];
-      if (j.timing === 'early' || j.timing === 'late') ks.push(j.timing);
-      if (j.pitch !== null && PITCH_ERRORS.has(j.pitch)) ks.push(j.pitch);
-      if (j.duration === 'short') ks.push('short');
-      for (const k of ks) tally.set(k, (tally.get(k) ?? 0) + 1);
-    }
-    const detail = HEAT_DETAIL.filter(([k]) => tally.has(k))
-      .map(([k, word]) => `${tally.get(k)} ${rtext(word)}`)
-      .join(', ');
-    const share = inBar.length ? off.length / inBar.length : 0;
-    return {
-      bar,
-      startBeat: t.start[i]!,
-      endBeat: t.end[i]!,
-      total: inBar.length,
-      off: off.length,
-      share,
-      level: heatLevel(share),
-      label: off.length ? rtext('results.heat', { bar, off: off.length, total: inBar.length, detail }) : null,
-    };
-  });
+  return { notes, extras, ghosts, tails, bars: table.bars.map((bar, i) => ({ bar, startBeat: table.start[i]!, endBeat: table.end[i]! })), brackets };
 }
 
 // ---- slips ---------------------------------------------------------------------------------------

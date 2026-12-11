@@ -267,7 +267,6 @@
   "results.inspector.cents": "{cents} cents {direction}",
   "results.inspector.voiceOctave": "Sung an octave lower",
   "results.inspector.pattern": "Pattern: {pattern}",
-  "results.heat": "Bar {bar}: {off} of {total} notes off ({detail})",
   "results.myTake": "My marks",
   "results.cleanScore": "Clean score",
   "results.allSlips": "All mistakes",

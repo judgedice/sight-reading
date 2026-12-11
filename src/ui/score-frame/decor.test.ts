@@ -92,7 +92,7 @@ describe('staff space and margins from tokens', () => {
 });
 
 describe('highlights', () => {
-  it('washes one bar by index behind the ink, and moves or clears it', () => {
+  it('marks one bar by index with a bracket under the staff, not a box, and moves or clears it', () => {
     const p = barsExcerpt(doc, 8);
     const { host, c } = frame();
     const info = c.layout(p, { ...DESKTOP, purpose: 'take' }, notation.tickablesPerBar(p));
@@ -101,9 +101,14 @@ describe('highlights', () => {
     expect(bars).toHaveLength(1);
     expect(bars[0]!.closest('.sr-underlay')).not.toBeNull();
     expect(bars[0]!.getAttribute('data-bar-index')).toBe('2');
-    expect(bars[0]!.getAttribute('fill')).toBe('var(--playhead-bar)');
+    // A bracket beneath the staff: a stroked path with no fill and no rect (the owner removed the dark box).
+    expect(bars[0]!.tagName.toLowerCase()).toBe('path');
+    expect(bars[0]!.getAttribute('fill')).toBe('none');
+    expect(bars[0]!.getAttribute('stroke')).toBe('var(--brass)');
     const sp = info.plan.spPx;
-    expect(Number(bars[0]!.getAttribute('rx'))).toBeCloseTo(0.5 * sp, 1);
+    const sys0 = info.layout.systems.find((s) => s.index === Number(bars[0]!.closest('svg')!.getAttribute('data-system')))!;
+    expect(sys0.lineSpacing).toBeCloseTo(sp, 0);
+    expect(host.querySelectorAll('.sr-underlay rect[fill]:not([fill="none"]), .sf-hl[fill]:not([fill="none"])')).toHaveLength(0);
     c.highlightBar(5);
     bars = host.querySelectorAll('.sf-hl-bar');
     expect(bars).toHaveLength(1);
@@ -123,13 +128,13 @@ describe('highlights', () => {
     expect(host.querySelector('.sf-hl-name')!.textContent).toBe('G3');
   });
 
-  it('first note: a brass disc, the head in brass-ink and its name above; clearing restores the ink', () => {
+  it('first note: a brass ring, the head in brass-ink and its name above; clearing restores the ink', () => {
     const p = barsExcerpt(doc, 8);
     const { host, c } = frame();
     c.layout(p, { ...DESKTOP, purpose: 'read' }, notation.tickablesPerBar(p));
     const first = p.measures.flatMap((m) => m.events).find((e) => e.kind === 'note')!;
     c.highlightFirstNote('F4');
-    expect(host.querySelector('.sf-hl-disc')!.getAttribute('fill')).toBe('var(--brass-wash)');
+    expect(host.querySelector('.sf-hl-disc')!.getAttribute('fill')).toBe('none');
     const name = host.querySelector('.sf-hl-name')!;
     expect(name.textContent).toBe('F4');
     const g = host.querySelector<SVGElement>(`[data-event-id="${first.id}"]`)!;

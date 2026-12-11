@@ -98,29 +98,6 @@
   visibility: hidden;
 }
 
-/* Heat strip: track, hatches (8 / 4 apart) and solid error at 60% (04 section 6.5). */
-.rv-heat-track {
-  fill: var(--track);
-}
-
-.rv-hatch-line {
-  stroke: var(--error);
-}
-
-.rv-heat-solid {
-  fill: var(--error);
-  fill-opacity: 0.6;
-}
-
-.rv-heat-cell:focus {
-  outline: none;
-}
-
-.rv-heat-cell:focus-visible .rv-heat-track {
-  stroke: var(--focus-ring);
-  stroke-width: 0.125rem;
-}
-
 /* Replay bracket "bars 5–6 replayed" over the replayed ghosts. */
 .rv-bracket-line {
   stroke: var(--ghost-replay);

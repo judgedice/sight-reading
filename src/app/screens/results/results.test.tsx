@@ -278,7 +278,7 @@ describe('ResultsPanel', () => {
     expect(q('[data-testid="res-reason"]')).toBeNull();
   });
 
-  it('shows three component bars with numbers; the weakest is hatched and named in a sentence', () => {
+  it('shows three component bars with numbers; the weakest is named in a sentence and is not hatched', () => {
     const base = attemptFrom('case07-voice-30c-flat');
     // The sentence needs a component below 90 (round 2), so one is lowered here.
     const rec = { ...base, score: { ...base.score!, components: { ...base.score!.components, I: 70 } } };
@@ -293,6 +293,8 @@ describe('ResultsPanel', () => {
     expect(id).toBe(focusComponent(rec.score!));
     const label = weakest[0]!.querySelector('.res-comp-label')!.textContent!;
     expect($('.res-how-focus').textContent).toBe(copy('component.focus', { component: label }));
+    // The owner removed the hatched bar treatment: no stylesheet of the results or review screens draws one.
+    for (const f of ['results.css', 'review/review.css']) expect(readFileSync(new URL(f, import.meta.url), 'utf8'), f).not.toMatch(/repeating-linear-gradient|hatch/i);
     for (const r of rows) expect(r.querySelector('[role="meter"]')!.getAttribute('aria-valuenow')).toBe(r.querySelector('.res-comp-value')!.textContent);
   });
 
