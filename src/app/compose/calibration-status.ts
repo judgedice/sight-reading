@@ -22,7 +22,8 @@ export interface CalFailure {
 }
 
 /** `delay`: measured, but above the ranked ceiling (round 3, R80): "Timing: long delay". */
-export type CalState = 'ok' | 'none' | 'changed' | 'failed' | 'delay';
+/** `stale`: a measured calibration is stored for this setup, but something marked it out of date (never shown as "not calibrated"). */
+export type CalState = 'ok' | 'none' | 'changed' | 'failed' | 'delay' | 'stale';
 
 export interface CalStatus {
   state: CalState;
@@ -30,7 +31,7 @@ export interface CalStatus {
   output: OutputMode | null;
   /** `changed`: the output the earlier calibration was for. */
   oldOutput: OutputMode | null;
-  /** `ok`: when the calibration was measured. */
+  /** `ok` and `stale`: when the calibration was measured. */
   when: 'today' | 'yesterday' | { date: string } | null;
   /** `ok` and `delay`: the round-trip delay the setup adds, whole ms. */
   ms: number | null;
@@ -88,6 +89,11 @@ export function calibrationStatus(f: CalStatusFacts): CalStatus {
     return { ...blank, state: 'ok', output: c.outputMode, when: whenOf(c.measuredAt, f), ms: Math.round(c.roundTripMs) };
   }
   if (f.lastFailure) return { ...blank, state: 'failed', reason: f.lastFailure.reason, reasonVars: f.lastFailure.vars ?? null };
+  // A measured calibration of this very setup that was marked out of date is not "not calibrated", and no output changed.
+  const stale = [...f.calibrations]
+    .filter((c) => c.stale && c.method !== 'reported' && (f.routeKey !== null ? c.routeKey === f.routeKey : c.outputMode === f.outputMode))
+    .sort((a, b) => b.measuredAt.localeCompare(a.measuredAt))[0];
+  if (stale) return { ...blank, state: 'stale', output: stale.outputMode, when: whenOf(stale.measuredAt, f), ms: Math.round(stale.roundTripMs) };
   const earlier = [...f.calibrations].filter((c) => c.method !== 'reported').sort((a, b) => b.measuredAt.localeCompare(a.measuredAt))[0];
   if (earlier) return { ...blank, state: 'changed', output: f.outputMode, oldOutput: earlier.outputMode };
   return blank;

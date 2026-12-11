@@ -5,7 +5,7 @@
 import type { OutputMode } from '../../../core/types.ts';
 
 /** `delay`: measured, above the ranked ceiling (round 3, R80). */
-export type CalStateView = 'ok' | 'none' | 'changed' | 'failed' | 'delay';
+export type CalStateView = 'ok' | 'none' | 'changed' | 'failed' | 'delay' | 'stale';
 
 export interface CalStatusView {
   state: CalStateView;

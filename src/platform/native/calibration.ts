@@ -14,7 +14,6 @@
  */
 import type { AudioBackend, KeyValue, StoreRepos } from '../../core/platform.ts';
 import type { AudioRouteInfo, Calibration, JsonValue } from '../../core/types.ts';
-import { isMeasuredFor } from '../../calibration/index.ts';
 import type { LatencyReport, LoopbackEstimate } from './audio/ipc.ts';
 
 /** Where the latency record of a route is kept (kv). */
@@ -53,6 +52,8 @@ export interface NativeLatencyRecord {
   profile: NativeCalProfile;
   /** Only when the engine's own loopback measurement differed from `measuredMs` by more than `CROSS_CHECK_MS`: engine minus calibration, ms. */
   crossCheckMs?: number;
+  /** Only while the stale guard itself marked this record's calibration stale: the guard lifts the mark when the report returns. */
+  guardStale?: boolean;
 }
 
 /** A reported latency that moves more than this marks the stored calibration stale, ms (PLAN R86). */
@@ -173,17 +174,37 @@ export class NativeCalibration {
 
   /**
    * Rule 2: marks the route's stored calibration stale when the reported `predictedMs` moved more than 2 ms from the one
-   * stored with it. Does nothing without a stored measured (non-stale) calibration, a stored non-null `predictedMs`, or
-   * a current non-null one (trust C). Returns whether it marked one. Never throws.
+   * stored with it. Does nothing without a stored measured calibration, a stored non-null `predictedMs`, or a current
+   * non-null one (trust C).
+   *
+   * The record must be the one written for the stored calibration (`at` is its `measuredAt`). A record left by an earlier
+   * calibration of the same route describes another measurement: comparing against it marked a calibration made minutes
+   * ago stale (the report had moved since the older run, or the guard ran between the calibration and its record being
+   * stored). The mark is also not a latch: when the report is back within 2 ms of the stored one, a mark this guard
+   * made is lifted, so a report that moved only while a stream was reopening costs nothing.
+   *
+   * Returns whether it changed the calibration. Never throws.
    */
   async guard(routeKey: string): Promise<boolean> {
     try {
       const rec = (await this.d.kv.get(nativeLatencyKey(routeKey))) as unknown as NativeLatencyRecord | undefined;
-      if (!rec || !predictedMoved(rec.predictedMs ?? null, predictedMsOf(this.d.audio.latencyReport()))) return false;
+      if (!rec) return false;
       const c = await this.d.repos.calibrations.get(routeKey);
-      if (!c || !isMeasuredFor(c, routeKey)) return false;
-      await this.d.repos.calibrations.put({ ...c, stale: true });
-      return true;
+      if (!c || c.routeKey !== routeKey || (c.method !== 'loopback' && c.method !== 'play-along') || rec.at !== c.measuredAt) return false;
+      const now = predictedMsOf(this.d.audio.latencyReport());
+      if (predictedMoved(rec.predictedMs ?? null, now)) {
+        if (c.stale) return false;
+        await this.d.repos.calibrations.put({ ...c, stale: true });
+        await this.d.kv.set(nativeLatencyKey(routeKey), { ...rec, guardStale: true } as unknown as JsonValue);
+        return true;
+      }
+      if (c.stale && rec.guardStale === true && now !== null && (rec.predictedMs ?? null) !== null) {
+        await this.d.repos.calibrations.put({ ...c, stale: false });
+        const { guardStale: _lifted, ...rest } = rec;
+        await this.d.kv.set(nativeLatencyKey(routeKey), rest as unknown as JsonValue);
+        return true;
+      }
+      return false;
     } catch {
       return false;
     }

@@ -33,9 +33,9 @@ describe('the four states (01-ux §4)', () => {
     expect(calibrationStatus(facts({ calibrations: [cal({ method: 'reported' })] })).state).toBe('none');
   });
 
-  it('changed: a measured one exists for another route or output, or is stale', () => {
+  it('changed: a measured one exists for another route or output; one of this setup marked stale reads stale, not changed', () => {
     expect(calibrationStatus(facts({ calibrations: [cal({ routeKey: 'r-old', outputMode: 'wired' })] }))).toMatchObject({ state: 'changed', output: 'speakers', oldOutput: 'wired' });
-    expect(calibrationStatus(facts({ calibrations: [cal({ stale: true })] })).state).toBe('changed');
+    expect(calibrationStatus(facts({ calibrations: [cal({ stale: true })] })).state).toBe('stale');
   });
 
   it('changed names the newest earlier calibration', () => {
@@ -57,6 +57,20 @@ describe('the four states (01-ux §4)', () => {
   it('with the route unknown, any measured calibration for the chosen output counts', () => {
     expect(calibrationStatus(facts({ routeKey: null, calibrations: [cal({ routeKey: 'r-z' })] })).state).toBe('ok');
     expect(calibrationStatus(facts({ routeKey: null, outputMode: 'wired', calibrations: [cal({ routeKey: 'r-z' })] })).state).toBe('changed');
+  });
+});
+
+describe('a calibration marked out of date is never "not calibrated"', () => {
+  it('same setup, measured, marked stale: the state is stale, with when it was measured', () => {
+    const s = calibrationStatus(facts({ calibrations: [cal({ stale: true, outputMode: 'speakers', roundTripMs: 30.2 })] }));
+    expect(s).toMatchObject({ state: 'stale', output: 'speakers', when: 'today', ms: 30 });
+    // Before the route is known, the declared output decides.
+    expect(calibrationStatus(facts({ routeKey: null, calibrations: [cal({ stale: true, outputMode: 'speakers' })] })).state).toBe('stale');
+  });
+
+  it('a stale calibration of another setup is still "changed", and a newer valid one wins', () => {
+    expect(calibrationStatus(facts({ calibrations: [cal({ routeKey: 'r-b', stale: true })] })).state).toBe('changed');
+    expect(calibrationStatus(facts({ calibrations: [cal({ stale: false })] })).state).toBe('ok');
   });
 });
 
@@ -123,9 +137,9 @@ describe('cause 3: the banner and Ranked used different tests', () => {
     expect(rankedAvailability({ routeKey: 'r-a', outputMode: 'speakers', calibrations, listening: true, permission: 'granted' }).block).toBe('calibration');
   });
 
-  it('fix: the status is not ok in those cases, and says why (changed)', () => {
+  it('fix: the status is not ok in those cases, and says why (changed, or stale for this very setup)', () => {
     expect(calibrationStatus(facts({ calibrations: [cal({ routeKey: 'r-old', outputMode: 'wired' })] })).state).toBe('changed');
-    expect(calibrationStatus(facts({ calibrations: [cal({ stale: true })] })).state).toBe('changed');
+    expect(calibrationStatus(facts({ calibrations: [cal({ stale: true })] })).state).toBe('stale');
   });
 });
 

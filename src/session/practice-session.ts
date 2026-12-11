@@ -121,6 +121,7 @@ import {
   applyRecheckToCalibration,
   decideRecheck,
   reportedCalibration,
+  isMeasuredFor,
   staleOnRouteChange,
   withRecheckSpec,
   type WorkerRecheckSpec,
@@ -334,6 +335,8 @@ interface Take {
   follow: FollowConfig | null;
   recheck: CountInRecheck | null;
   recheckResult: RecheckResult | null;
+  /** The stored calibration was marked stale and this take's recheck measured it in place: the mark is lifted when the try is stored. */
+  confirmedStored?: boolean;
   /** What the recheck found and which latency timed the try, for the trace (speakers only). */
   countInRecheck?: TraceInput['countInRecheck'];
   tuning: { used: boolean; offsetCents: number } | null;
@@ -1959,7 +1962,9 @@ export class PracticeSession implements PracticeSessionInstance {
       // 05 W7: a device change marks the old route's calibration stale and voids a running take. A microphone the
       // player chose in the app is not a surprise: the old route's calibration is still right for that microphone
       // (switching back finds it), and the picker is refused while a take captures, so there is no take to void.
-      if (cause !== 'chosen') {
+      // Nor is the old key's calibration wrong when the key names the devices by their OS ids (`identified`, native): the
+      // earbuds that took over the output and left again must not cost the speakers their calibration.
+      if (cause === undefined) {
         void this.platform.repos.calibrations
           .get(old.routeKey)
           .then((c) => {
@@ -2059,6 +2064,15 @@ export class PracticeSession implements PracticeSessionInstance {
       }
     }
     if (!t.listening) latencyMs = 0;
+    // A calibration marked stale that this take's own count-in measured again and found in place (within the same
+    // `staleAboveMs` that keeps a calibration valid) is valid: the measurement of this route, now, outranks whatever
+    // inferred that the setup might have changed (a device change, a moved latency report). The try is judged with it
+    // and the mark is lifted. Headphones have no recheck, so a stale calibration there stays stale.
+    if (recheck && recheck.status === 'measured' && !recheck.promptRecalibrate && t.stored && t.stored.stale && isMeasuredFor({ ...t.stored, stale: false }, t.route.routeKey)) {
+      t.stored = { ...t.stored, stale: false };
+      if (t.used.routeKey === t.stored.routeKey && t.used.measuredAt === t.stored.measuredAt) t.used = t.stored;
+      t.confirmedStored = true;
+    }
 
     // ---- gate and audio environment (05 §4, W5) ----------------------------------------------------
     const info = audio.audioInfo();
@@ -2220,6 +2234,8 @@ export class PracticeSession implements PracticeSessionInstance {
     if (folds) await this.platform.repos.profile.put(this.requireProfile());
     if (markStale && t.stored) {
       await this.platform.repos.calibrations.put(applyRecheckToCalibration(t.stored, { recheck: recheck as AttemptRecheck, latencyMs, markStale }));
+    } else if (t.confirmedStored && t.stored) {
+      await this.platform.repos.calibrations.put(t.stored);
     }
     this.emit({ type: 'record', record });
     if (!isVoid && score) {

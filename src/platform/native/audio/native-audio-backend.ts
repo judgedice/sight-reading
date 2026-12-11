@@ -468,7 +468,8 @@ export class NativeAudioBackend implements AudioBackend {
     if (!this.info || !this.route) return;
     const before = this.route.routeKey;
     const next = this.currentRoute();
-    if (next.routeKey !== before) this.routeCbs.forEach((cb) => cb(next));
+    // The player declared it in the app: no device changed, and the calibration of the other mode is still right for it.
+    if (next.routeKey !== before) this.routeCbs.forEach((cb) => cb(next, 'chosen'));
   }
 
   async permissionState(): Promise<'granted' | 'denied' | 'prompt' | 'unknown'> {
@@ -540,7 +541,8 @@ export class NativeAudioBackend implements AudioBackend {
         this.capabilities.outputLatencyReported = e.latency.trust !== 'C';
         const before = this.route?.routeKey;
         const next = this.currentRoute();
-        if (next.routeKey !== before) this.routeCbs.forEach((cb) => cb(next));
+        // The key holds the OS device ids: the key left behind still names its own devices (`identified`).
+        if (next.routeKey !== before) this.routeCbs.forEach((cb) => cb(next, 'identified'));
         // Every route event, whether or not the key moved: the latency report may have (the stale guard, AUDIO-DESIGN section 5).
         this.latencyCbs.forEach((cb) => cb(next));
         // W7: a device change while capturing voids the take, whatever the new key.

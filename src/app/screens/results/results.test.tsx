@@ -450,7 +450,7 @@ describe('ResultsPanel', () => {
 
   it('not calibrated: Practice with the calibration reason, Calibrate timing, and the timing note on the score', () => {
     const rec = attemptFrom('case01-perfect-flute-l4');
-    const uncal: AttemptRecord = { ...rec, score: { ...rec.score!, ranked: false, rankedReasons: ['practice-mode', 'calibration'] } };
+    const uncal: AttemptRecord = { ...rec, calibration: { ...rec.calibration, method: 'reported' }, score: { ...rec.score!, ranked: false, rankedReasons: ['practice-mode', 'calibration'] } };
     const onCalibrateNow = vi.fn();
     render({ record: uncal, onCalibrateNow, review: <div data-testid="fake-review" /> });
     expect($('[data-testid="results-panel"]').getAttribute('data-header')).toBe('not-calibrated');
@@ -459,6 +459,16 @@ describe('ResultsPanel', () => {
     click(button(copy('action.calibrate')));
     expect(onCalibrateNow).toHaveBeenCalledTimes(1);
     expect($('[data-testid="res-score"]').textContent).toContain(copy('badge.timingOffset'));
+  });
+
+  it('a measured calibration marked out of date never reads "Not calibrated"', () => {
+    const rec = attemptFrom('case01-perfect-flute-l4');
+    const stale: AttemptRecord = { ...rec, calibration: { ...rec.calibration, method: 'loopback' }, score: { ...rec.score!, ranked: false, rankedReasons: ['calibration'] } };
+    render({ record: stale, onCalibrateNow: vi.fn(), review: <div data-testid="fake-review" /> });
+    expect($('[data-testid="res-reason"]').textContent).toContain(copy('results.reason.calibrationStale'));
+    expect($('[data-testid="res-score"]').textContent).toContain(copy('badge.timingStale'));
+    expect($('[data-testid="results-panel"]').textContent).not.toContain('Not calibrated');
+    expect(button(copy('action.calibrate'))).toBeTruthy();
   });
 
   it('personal best ribbon and the XP line', () => {
@@ -847,7 +857,7 @@ describe('header state model (05 section 8.11)', () => {
     ['ranked', withScore({ ranked: true, rankedReasons: [] }), 'ranked', null, false],
     ['practice', withScore({ ranked: false, rankedReasons: ['practice-mode'] }), 'practice', null, false],
     ['practice-reason', withScore({ ranked: false, rankedReasons: ['practice-mode', 'listened-first'] }), 'practice', copy('ranked.reason.listened-first'), false],
-    ['not-calibrated', withScore({ ranked: false, rankedReasons: ['familiar', 'calibration'] }), 'practice', `${copy('ranked.reason.calibration')} ${copy('ranked.reason.familiar')}`, true],
+    ['not-calibrated', { ...withScore({ ranked: false, rankedReasons: ['familiar', 'calibration'] }), calibration: { ...base.calibration, method: 'reported' } } as AttemptRecord, 'practice', `${copy('ranked.reason.calibration')} ${copy('ranked.reason.familiar')}`, true],
     ['incomplete', attemptFrom('case10-incomplete'), 'incomplete', copy('badge.incomplete.tooltip', { cap: 50 }), false],
     ['void', { ...base, score: null, endReason: 'void', voidReason: 'interrupted' } as AttemptRecord, 'not-graded', copy('void.interrupted'), false],
     ['not-listening', { ...base, score: null, listening: false } as AttemptRecord, null, null, false],

@@ -364,8 +364,12 @@ export interface AudioInputDevice {
   isDefault: boolean;
 }
 
-/** Why a route changed: `chosen` is the player picking another microphone in the app; absent is anything else (a plug, the OS). */
-export type RouteChangeCause = 'chosen';
+/** Why a route changed: `chosen` is the player picking another microphone or declaring another output (speakers, headphones) in the app; absent is anything else (a plug, the OS). */
+/**
+ * `identified`: the system changed a device, and this backend's route key is made of the devices' own OS ids (native), so
+ * the key that was left still names exactly the devices its calibration was measured on: coming back to them finds it valid.
+ */
+export type RouteChangeCause = 'chosen' | 'identified';
 
 export interface AudioBackend {
   readonly capabilities: PlatformCapabilities;

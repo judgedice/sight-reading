@@ -50,6 +50,15 @@ export interface Badge {
   tooltip?: string;
 }
 
+/**
+ * The try had a measured calibration, yet the calibration held it back: it was marked out of date (the audio setup
+ * changed since). Such a try never reads "not calibrated".
+ */
+export function calibrationOutOfDate(record: AttemptRecord): boolean {
+  const measured = record.calibration.method === 'loopback' || record.calibration.method === 'play-along';
+  return measured && (record.score?.rankedReasons.includes('calibration') ?? false);
+}
+
 const reasonText = (r: RankedReason): string => text(r === 'clock-rate' ? 'ranked.reason.clockRate' : `ranked.reason.${r}`);
 
 export function badgesFor(record: AttemptRecord, cfg: Configs): Badge[] {
@@ -452,7 +461,7 @@ export function headerState(record: AttemptRecord, cfg: Configs): HeaderState {
   return {
     kind: calibration ? 'not-calibrated' : 'practice-reason',
     badge: 'practice',
-    reason: ordered.map(reasonText).join(' '),
+    reason: ordered.map((r) => (r === 'calibration' && calibrationOutOfDate(record) ? text('results.reason.calibrationStale') : reasonText(r))).join(' '),
     calibrateNow: calibration,
     clean: false,
   };

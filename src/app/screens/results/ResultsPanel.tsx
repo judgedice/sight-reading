@@ -4,6 +4,7 @@
  * the difficulty offer and (phones) the actions at the page end, with a bar pinned to the bottom once the header has
  * scrolled away.
  */
+import { calibrationOutOfDate } from './model.ts';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AttemptRecord, Configs, PlayerProfile, ProgressEvent, Tip } from '../../../core/types.ts';
 import { copy } from '../../../ui/copy/copy.ts';
@@ -475,7 +476,7 @@ export function ResultsPanel(props: ResultsPanelProps) {
           )}
           {props.review ?? <p className="res-clean-line">{text('results.void.cleanScore')}</p>}
           {!state.clean && props.review ? <MarksLegend /> : null}
-          {timingNote && graded ? <p className="res-timing-note">{text('badge.timingOffset')}</p> : null}
+          {timingNote && graded ? <p className="res-timing-note">{text(calibrationOutOfDate(record) ? 'badge.timingStale' : 'badge.timingOffset')}</p> : null}
         </section>
       ) : null}
 
