@@ -6,6 +6,8 @@ import { act, mount, type Mounted } from '../../../ui/primitives/test-render.ts'
 import { RouterProvider, type LocationSource } from '../../router.tsx';
 import { createRouteTable } from '../../routes.tsx';
 import { fakePicker } from '../../input-picker-fake.ts';
+import type { OutputListing, OutputPicker } from '../../output-picker.tsx';
+import { setNativeValue } from '../../../ui/components/form/test-helpers.ts';
 import { fakeServices, playAlongOk } from '../calibration/test-services.ts';
 import {
   initialOnboarding,
@@ -530,6 +532,62 @@ describe('the Microphone step chooses the devices (owner request 2026-12-11)', (
     // Nothing has played or been measured yet.
     expect(cal.calls).not.toContain('loopback');
     expect(cal.calls).not.toContain('unlock');
+  });
+
+  describe('on the native app: the real output device', () => {
+    const listing = (over: Partial<OutputListing> = {}): OutputListing => ({
+      options: [
+        { id: 'spk', label: 'MacBook Pro Speakers' },
+        { id: 'buds', label: 'Earbuds' },
+      ],
+      selectedId: null,
+      defaultLabel: 'Earbuds',
+      inUse: { label: 'Earbuds', bluetooth: true },
+      gone: false,
+      ...over,
+    });
+    const picker = (chosen: (string | null)[] = []): OutputPicker => ({
+      list: () => Promise.resolve(listing()),
+      choose: (id) => (chosen.push(id), Promise.resolve(listing({ selectedId: id, inUse: { label: 'MacBook Pro Speakers', bluetooth: false } }))),
+      canChange: () => true,
+    });
+    const flush = async (): Promise<void> => {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+    };
+
+    it('names the system default, lists the devices, keeps the kind beside it and warns when Bluetooth is in use while the kind says speakers', async () => {
+      const { svc } = services({ caps: { output: 'speakers', inputs: fakePicker({ devices: [{ id: 'mic1', label: 'Built-in mic' }] }) } });
+      const chosen: (string | null)[] = [];
+      await toMic({ ...svc, outputs: picker(chosen) });
+      await flush();
+      const rows = [...document.querySelectorAll('[data-testid="ob-mic"] [data-testid="ob-devices"] dt')].map((n) => n.textContent);
+      expect(rows).toEqual(['Play sound through', 'Kind of output', 'Sound comes in from']);
+      const dev = $('[data-testid="ob-mic"] select[aria-label="Play sound through"]') as HTMLSelectElement;
+      expect([...dev.options].map((o) => o.textContent)).toEqual(['System default (Earbuds)', 'MacBook Pro Speakers', 'Earbuds']);
+      expect($('[data-testid="ob-output-inuse"]').textContent).toBe('Sound is going to Earbuds.');
+      expect(($('select[aria-label="Kind of output"]') as HTMLSelectElement).value).toBe('speakers');
+      expect($('[data-testid="ob-output-mismatch"]').textContent).toContain('Earbuds is a Bluetooth device');
+      // Choosing the speakers tells the picker, and the warning goes.
+      setNativeValue(dev, 'spk', 'change');
+      await flush();
+      expect(chosen).toEqual(['spk']);
+      expect($('[data-testid="ob-output-inuse"]').textContent).toBe('Sound is going to MacBook Pro Speakers.');
+      expect(document.querySelector('[data-testid="ob-output-mismatch"]')).toBeNull();
+    });
+
+    it('no warning when the kind is Bluetooth headphones, and in a browser (no picker) only the kind choice shows', async () => {
+      const { svc } = services({ caps: { output: 'bluetooth', inputs: fakePicker({ devices: [{ id: 'mic1', label: 'Built-in mic' }] }) } });
+      await toMic({ ...svc, outputs: picker() });
+      await flush();
+      expect(document.querySelector('[data-testid="ob-output-mismatch"]')).toBeNull();
+      current?.unmount();
+      const web = services({ caps: { output: 'speakers', inputs: fakePicker({ devices: [{ id: 'mic1', label: 'Built-in mic' }] }) } });
+      await toMic(web.svc);
+      expect(document.querySelector('[data-testid="ob-output-device"]')).toBeNull();
+      expect([...document.querySelectorAll('[data-testid="ob-devices"] dt')].map((n) => n.textContent)).toEqual(['Sound comes out of', 'Sound comes in from']);
+    });
   });
 
   it('choosing the output saves the existing output setting; the next stages do not ask again', async () => {

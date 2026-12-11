@@ -6,6 +6,7 @@ import { createContext, useContext } from 'react';
 import type { PlatformCapabilities } from '../../../core/platform.ts';
 import type { Configs, Instrument } from '../../../core/types.ts';
 import type { CalibrationServices } from '../calibration/services.ts';
+import type { OutputPicker } from '../../output-picker.tsx';
 import type { MicBrowser, MicProblem } from '../states/mic.ts';
 import type { CalibrationResult } from '../calibration/CalibrationCard.tsx';
 import type { MatchNoteService } from '../../../session/index.ts';
@@ -54,6 +55,8 @@ export interface OnboardingServices {
   /** Runs unlock and `getUserMedia`. Call synchronously from the click (01 section 7.1). */
   requestMic(): Promise<MicOutcome>;
   calibration: CalibrationServices;
+  /** The output device picker (native only; a browser cannot name its output). Omitted: the Microphone step keeps the kind choice alone. */
+  outputs?: OutputPicker;
   /** Saves profile and settings (onboardingDone, difficulty 1) and returns where to go: the first try (a scale's read-through or a piece's cover), or Home. */
   finish(r: OnboardingResult): Promise<string>;
   /** A range-picture note button in the picker: that sounding MIDI note for 1 s. Call from the click. */

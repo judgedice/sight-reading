@@ -341,6 +341,17 @@
   color: var(--text-muted);
 }
 
+.ob-hint-warn {
+  color: var(--caution);
+}
+
+.ob-output-device {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
 .ob-mic-glyph {
   color: var(--accent);
 }
