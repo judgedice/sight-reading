@@ -9,6 +9,7 @@ import { routeTable, type RouteDef } from './routes.tsx';
 import { Shell } from './Shell.tsx';
 import { MetronomeServicesProvider, type MetronomeServices } from './metronome/index.ts';
 import { ProgressBubbleServicesProvider, type ProgressBubbleServices } from './progress-bubble/index.ts';
+import { InstrumentChipServicesProvider, type InstrumentChipServices } from './instrument-chip/index.ts';
 import { TunerServicesProvider, type TunerServices } from './tuner/index.ts';
 import { ToastProvider } from '../ui/primitives/index.ts';
 
@@ -30,6 +31,8 @@ export interface AppProps {
   metronome?: MetronomeServices;
   /** The Progress bubble's profile. Absent: no bubble. */
   progress?: ProgressBubbleServices;
+  /** The instrument chip's settings and picker data. Absent: no chip. */
+  instrument?: InstrumentChipServices;
 }
 
 function Screen() {
@@ -50,14 +53,16 @@ function Providers({ showBetaBadge }: { showBetaBadge: boolean }) {
   );
 }
 
-export function App({ appearance, table = routeTable, dev, location, showBetaBadge = false, resultOpen, tuner, metronome, progress }: AppProps) {
+export function App({ appearance, table = routeTable, dev, location, showBetaBadge = false, resultOpen, tuner, metronome, progress, instrument }: AppProps) {
   return (
     <AppearanceProvider {...(appearance ? { settings: appearance } : {})}>
       <RouterProvider table={table} {...(dev !== undefined ? { dev } : {})} {...(location ? { source: location } : {})} {...(resultOpen ? { resultOpen } : {})}>
         <TunerServicesProvider value={tuner ?? null}>
           <MetronomeServicesProvider value={metronome ?? null}>
             <ProgressBubbleServicesProvider value={progress ?? null}>
-              <Providers showBetaBadge={showBetaBadge} />
+              <InstrumentChipServicesProvider value={instrument ?? null}>
+                <Providers showBetaBadge={showBetaBadge} />
+              </InstrumentChipServicesProvider>
             </ProgressBubbleServicesProvider>
           </MetronomeServicesProvider>
         </TunerServicesProvider>

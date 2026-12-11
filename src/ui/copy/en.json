@@ -12,6 +12,7 @@
   "nav.progress.bubble.top": "Progress: rank {n} of {total}, the top rank",
   "nav.charts": "Charts",
   "nav.settings": "Settings",
+  "nav.instrument.chip": "Instrument: {name}. Change",
   "nav.home": "Learn",
   "notFound.title": "Page not found",
   "notFound.body": "There's nothing at this address.",

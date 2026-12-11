@@ -7,6 +7,7 @@ import { START_BUTTON_ID } from './screens/Placeholder.tsx';
 import { MetronomeButton, MetronomeWindow } from './metronome/index.ts';
 import { TunerButton } from './tuner/index.ts';
 import { ProgressBubble } from './progress-bubble/index.ts';
+import { InstrumentChip } from './instrument-chip/index.ts';
 
 export interface ShellProps {
   /** Shows the "iOS: beta" badge next to the brand (05). */
@@ -114,6 +115,7 @@ export function Shell({ showBetaBadge = false, children }: ShellProps) {
           <Link to="/" className="app-brand">
             {brand}
           </Link>
+          <InstrumentChip />
           <nav className="app-tabs" aria-label={copy('app.name')}>
             {TABS.map((tab) => (
               <Link
