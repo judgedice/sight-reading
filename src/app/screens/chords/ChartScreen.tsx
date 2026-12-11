@@ -341,7 +341,7 @@ export function ChartScreen({ id, mode }: { id: string; mode: ChartMode }) {
   if (playMode) {
     return (
       <VideoProvider services={svc.videos} player={player}>
-        <div className="ch ch-play" data-testid="screen-chords-chart" data-mode="play">
+        <div className="ch ch-playscreen" data-testid="screen-chords-chart" data-mode="play">
           <div className="ch-bar">
             <Link to="/play" className="ch-back">
               <Glyph id="chevron-left" size={22} />
