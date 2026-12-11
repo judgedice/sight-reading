@@ -95,7 +95,7 @@
         },
         "listed": {
           "type": "boolean",
-          "description": "True for a `beta` instrument the owner lists with the launch instruments in the picker and in setup, without the \"Show more instruments\" switch. Tips and scales still follow `status`."
+          "description": "A `beta` instrument listed with the launch ones, without the \"Show more instruments\" switch (guitar)."
         },
         "semis": {
           "type": "number",
