@@ -6,6 +6,7 @@ import { chordsCopy, type ChordsKey } from '../../../ui/copy/chords.ts';
 import { Button } from '../../../ui/components/form/Button.tsx';
 import { SegmentedControl } from '../../../ui/components/form/SegmentedControl.tsx';
 import { useNavigate } from '../../router.tsx';
+import { ChordBackingSwitch, useDrillBacking } from './ChordBacking.tsx';
 import { drillSections, type DrillSection } from './changes.ts';
 import type { Row } from './model.ts';
 import type { ChartInstrument } from './services.ts';
@@ -45,6 +46,7 @@ export function PlayChanges({
   const [part, setPart] = useState(sections[0]?.id ?? '0');
   const section = sections.find((s) => s.id === part) ?? sections[0];
   const range = instrument.drillRange;
+  const backingFor = useDrillBacking();
   const start = (): void => {
     if (!section || !range || bpm === null) return;
     const changes = buildChangesDrill({
@@ -57,7 +59,8 @@ export function PlayChanges({
       fromBar: section.fromBar,
       toBar: section.toBar,
     });
-    onStart(changesScaleRef(changes), bpm);
+    const backing = backingFor(section.chords);
+    onStart(changesScaleRef(backing ? { ...changes, backing } : changes), bpm);
     navigate('/practice/scan');
   };
   return (
@@ -97,6 +100,7 @@ export function PlayChanges({
               </div>
             ) : null}
             <TempoControl tempo={tempo} testId="changes" labelId="ch-changes-tempo" />
+            <ChordBackingSwitch />
           </div>
           <p className="ch-meta" data-testid="changes-summary">
             {`${partLabel(section, sections.length === 1)}. ${chordsCopy(`chords.changes.drill.${drill}.hint` as ChordsKey)}${bpm === null ? '' : ` ${chordsCopy('chords.changes.tempo', { bpm })}`}`}

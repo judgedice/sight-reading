@@ -57,6 +57,25 @@ export interface ProgressionSound {
   state: { get(): ProgressionState; subscribe(listener: () => void): () => void };
 }
 
+/** "Chord backing" in Play the changes, as the panel shows it. */
+export interface BackingChoice {
+  /** The chords sound behind the next drill. */
+  on: boolean;
+  /** The output is speakers: the microphone hears the chords too, and the panel says so. */
+  speakers: boolean;
+}
+
+/**
+ * The remembered "Chord backing" switch. Until the player sets it, it follows the output: on with headphones, off on
+ * speakers (the microphone would hear the chords, and they are the very notes the drill asks for). Once set, the
+ * player's choice holds for both.
+ */
+export interface ChangesBacking {
+  get(): BackingChoice;
+  subscribe(listener: () => void): () => void;
+  set(on: boolean): void;
+}
+
 /** Concert pitch, not guitar: what the chart assumes when the shell gives no instrument. */
 export const CONCERT_INSTRUMENT: ChartInstrument = { id: 'concert', label: 'concert pitch', written: { diatonic: 0, chromatic: 0 }, guitar: false };
 
@@ -70,6 +89,8 @@ export interface ChordsServices {
   sound: ChordsSound;
   /** Starts a "Play the changes" drill as a try (a scale reference with `changes`) at a tempo; the caller then goes to the try screen. Absent: no drill. */
   startChanges?(ref: ScaleRef, bpm: number): void;
+  /** The "Chord backing" switch of Play the changes. Absent: no switch, and a drill has no backing. */
+  changesBacking?: ChangesBacking;
   /** Hears a progression as block chords (Reharmonize: "Hear original", "Hear new"). Absent: the hear buttons are not shown. */
   progression?: ProgressionSound;
   /** Clips of a shape from the video site, played in place when the player asks. */

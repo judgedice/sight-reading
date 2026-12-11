@@ -795,6 +795,52 @@ describe('Play the changes', () => {
   const written = (ref: { changes?: { notes: { written: { step: string; alter: number } }[] } }): string[] =>
     (ref.changes?.notes ?? []).map((x) => `${x.written.step}${x.written.alter === 0 ? '' : x.written.alter > 0 ? '#' : 'b'}`);
 
+  it('"Chord backing": on, the drill carries the chart\'s chords as block chords at their beats; off, it carries none; on speakers the panel says why', async () => {
+    const { svc, charts, start } = withDrill();
+    let choice = { on: true, speakers: false };
+    const listeners = new Set<() => void>();
+    svc.changesBacking = {
+      get: () => choice,
+      subscribe: (l) => (listeners.add(l), () => void listeners.delete(l)),
+      set: (on) => {
+        choice = { ...choice, on };
+        listeners.forEach((l) => l());
+      },
+    };
+    await seedChart(charts, 'Dm7 G7 | Cmaj7');
+    await render(svc, <ChartScreen id="c1" />);
+    click(q('[data-testid=play-changes-button]'));
+    await flush();
+    const toggle = q<HTMLInputElement>('[data-testid=changes-backing] input[role=switch]');
+    expect(toggle.checked).toBe(true);
+    expect(q('[data-testid=changes-backing]').textContent).toContain('Chord backing');
+    click(q('[data-testid=changes-start]'));
+    await flush();
+    const backing = start.mock.calls[0]![0].changes.backing as { midis: number[]; beat: number; beats: number }[];
+    // Dm7 and G7 share bar 1 (two beats each), Cmaj7 has bar 2: the same voicing "Hear" plays.
+    expect(backing.map((b) => [b.beat, b.beats])).toEqual([[0, 2], [2, 2], [4, 4]]);
+    expect(backing[0]!.midis[0]! % 12).toBe(2);
+    expect(backing[2]!.midis.map((m) => m % 12).sort((a, b) => a - b)).toEqual([0, 4, 7, 11]);
+
+    click(toggle);
+    await flush();
+    expect(choice.on).toBe(false);
+    click(q('[data-testid=changes-start]'));
+    await flush();
+    expect(start.mock.calls[1]![0].changes.backing).toBeUndefined();
+
+    act(() => {
+      choice = { on: false, speakers: true };
+      listeners.forEach((l) => l());
+    });
+    expect(q('[data-testid=changes-backing-note]').textContent).toContain('Off on speakers');
+    act(() => {
+      choice = { on: true, speakers: true };
+      listeners.forEach((l) => l());
+    });
+    expect(q('[data-testid=changes-backing-note]').textContent).toContain('the microphone hears the chords too');
+  });
+
   it('starts the chosen drill for the chart, written for the player instrument, and opens the try screen', async () => {
     const { svc, charts, start } = withDrill();
     await seedChart(charts, 'Dm7 G7 | Cmaj7');

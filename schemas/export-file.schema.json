@@ -1207,6 +1207,31 @@
       "additionalProperties": false,
       "description": "Calibration per route (01 §6.6, §7.8)."
     },
+    "ChangesBackingChord": {
+      "type": "object",
+      "properties": {
+        "midis": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "beat": {
+          "type": "number",
+          "description": "Beats from the start of the drill."
+        },
+        "beats": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "midis",
+        "beat",
+        "beats"
+      ],
+      "additionalProperties": false,
+      "description": "One block chord of a drill's backing: concert MIDI notes that sound together, and its place in the drill in beats."
+    },
     "ChangesDrill": {
       "type": "string",
       "enum": [
@@ -1279,6 +1304,13 @@
           "items": {
             "$ref": "#/definitions/ChangesNote"
           }
+        },
+        "backing": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ChangesBackingChord"
+          },
+          "description": "Chord backing: the drill's chords as block chords, played quietly on the piano sound behind the try (not the count-in). Present only when the player had \"Chord backing\" on, so the stored try says what sounded."
         }
       },
       "required": [

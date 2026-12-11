@@ -2,7 +2,8 @@
  * "Play the changes": which stretches of a chart can be drilled and how long each chord lasts. Pure: no React, no DOM.
  * The notes themselves come from `guitar/changes.ts`.
  */
-import type { ChordSymbol, SpellLead } from '../../../guitar/index.ts';
+import type { ChangesBackingChord } from '../../../core/types.ts';
+import { blockChord, type ChordSymbol, type SpellLead } from '../../../guitar/index.ts';
 import type { DrillChord } from '../../../guitar/changes.ts';
 import type { Row } from './model.ts';
 
@@ -144,4 +145,18 @@ export function drillSections(rows: readonly Row[]): DrillSection[] {
     const beats = items.reduce((n, t) => n + t.beats, 0);
     return { id: `${i}`, fromBar: first.group.bar, toBar: last.group.bar + last.bars - 1, chords: items.flatMap((t) => t.chords.map((c) => ({ chord: c.chord, beats: c.beats, ...(c.lead ? { lead: c.lead } : {}) }))), beats };
   });
+}
+
+/**
+ * A drill's chords as its backing (`ChangesRef.backing`): the same block chord "Hear" plays in Reharmonize
+ * (`blockChord`), each at its place in the drill, in beats.
+ */
+export function chordBacking(chords: readonly { chord: ChordSymbol; beats: number }[]): ChangesBackingChord[] {
+  const out: ChangesBackingChord[] = [];
+  let beat = 0;
+  for (const c of chords) {
+    out.push({ midis: blockChord(c.chord), beat, beats: c.beats });
+    beat += c.beats;
+  }
+  return out;
 }

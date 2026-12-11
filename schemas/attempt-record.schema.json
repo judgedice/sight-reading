@@ -830,6 +830,31 @@
       "type": "number",
       "description": "Float, in metronome beats (02 conventions: quarter in x/4, half in 2/2, dotted quarter in 6/8) (01 §5.1)."
     },
+    "ChangesBackingChord": {
+      "type": "object",
+      "properties": {
+        "midis": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "beat": {
+          "type": "number",
+          "description": "Beats from the start of the drill."
+        },
+        "beats": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "midis",
+        "beat",
+        "beats"
+      ],
+      "additionalProperties": false,
+      "description": "One block chord of a drill's backing: concert MIDI notes that sound together, and its place in the drill in beats."
+    },
     "ChangesDrill": {
       "type": "string",
       "enum": [
@@ -902,6 +927,13 @@
           "items": {
             "$ref": "#/definitions/ChangesNote"
           }
+        },
+        "backing": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ChangesBackingChord"
+          },
+          "description": "Chord backing: the drill's chords as block chords, played quietly on the piano sound behind the try (not the count-in). Present only when the player had \"Chord backing\" on, so the stored try says what sounded."
         }
       },
       "required": [

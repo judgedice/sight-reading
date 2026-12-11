@@ -27,7 +27,8 @@
  *
  * "Hear it" (05 §9): `hearTempo`, `hearKey`, `playVoiceReference`, `listen`, `listenFirst`, `hearBar`, `playNote`,
  * `previewSound` and `stopSounds`, one sound at a time through `SoundPlayer` (its store is `sounds`). Nothing plays
- * from the start of the count-in to the end of the take except the metronome and the voice reference (R7): every
+ * from the start of the count-in to the end of the take except the metronome, the voice reference (R7) and the chord
+ * backing of a "Play the changes" try (`scheduleBacking`): every
  * sound method refuses during a take, and `startTake` (also the ranked auto start) stops any sound first. Listening
  * first in a ranked read-through makes the take practice and records `listened-first` in place of `practice-mode`
  * (08 decision 7); `src/grade` is not involved.
@@ -335,6 +336,8 @@ interface Take {
   follow: FollowConfig | null;
   recheck: CountInRecheck | null;
   recheckResult: RecheckResult | null;
+  /** Chord backing was scheduled for this take: stopping the take early stops it too. */
+  backing?: boolean;
   /** The stored calibration was marked stale and this take's recheck measured it in place: the mark is lifted when the try is stored. */
   confirmedStored?: boolean;
   /** What the recheck found and which latency timed the try, for the trace (speakers only). */
@@ -415,6 +418,14 @@ function notesAt(at: number, peak: number, sound: SoundSetId | undefined): { at:
 /** Block chords (`playChords`): the silence before the next chord, seconds, and the level of each note (several sound at once). */
 const CHORDS_GAP_SEC = 0.06;
 const CHORDS_PEAK = 0.5;
+
+/**
+ * Chord backing of a "Play the changes" try: the level of each note. Well under the "Hear" level (`CHORDS_PEAK`), so the
+ * chords sit behind the player and the click.
+ */
+const BACKING_PEAK = 0.2;
+/** A backing chord that would start sooner than this from now is left out (its samples arrived late), seconds. */
+const BACKING_MIN_LEAD_SEC = 0.05;
 
 /** A drop of the audio clock larger than this between polls means a new context, not jitter, seconds. */
 const CLOCK_RESET_SEC = 0.25;
@@ -1067,6 +1078,7 @@ export class PracticeSession implements PracticeSessionInstance {
     take.clicks = sched.clicks;
     take.countIn = sched.clicks.filter((k) => k.countIn);
     take.endT = take.t0 + rtlSec + plan.endSec;
+    this.scheduleBacking(take, c, plan.bpm, s.a4Hz);
 
     if (listening && take.worker) {
       const contextRate = audio.audioInfo().contextSampleRate;
@@ -1870,8 +1882,49 @@ export class PracticeSession implements PracticeSessionInstance {
     });
   }
 
+  /**
+   * Chord backing of a "Play the changes" try (`ChangesRef.backing`): each chord's notes together on the piano sound, from
+   * the first beat of the music (`t0`, never the count-in), timed from the same clock and the same origin as the take's
+   * clicks, so chord and click cannot drift apart. It never delays or fails the take: the piano samples load beside the
+   * count-in and a chord that would already be late is left out.
+   *
+   * The backing is not registered as the app's own playback (`withOwnPlayback`). That rule drops a note that starts
+   * inside a tone at the tone's pitch class, and the drill's notes are the chord's own tones: registering the chords
+   * would drop the player's right notes. On speakers the microphone therefore hears the chords unfiltered, which is why
+   * the switch is off there unless the player turns it on.
+   */
+  private scheduleBacking(take: Take, c: Current, bpm: number, a4Hz: number): void {
+    const backing = c.prepared.scale?.changes?.backing;
+    if (!backing || backing.length === 0) return;
+    const beatSec = 60 / bpm;
+    const sound: SoundSetId = 'piano';
+    take.backing = true;
+    let ready: Promise<unknown>;
+    try {
+      ready = Promise.resolve(this.audio.prepareSound(sound));
+    } catch (e) {
+      ready = Promise.reject(e);
+    }
+    void ready
+      .catch(() => undefined)
+      .then(() => {
+        if (this.take !== take || take.ending) return;
+        const earliest = (this.audio.now() as number) + BACKING_MIN_LEAD_SEC - take.t0;
+        const notes: { hz: number; startSec: number; durSec: number }[] = [];
+        for (const chord of backing) {
+          const startSec = chord.beat * beatSec;
+          if (startSec < earliest) continue;
+          for (const midi of chord.midis) notes.push({ hz: midiToFreq(midi, a4Hz), startSec, durSec: Math.max(0.1, chord.beats * beatSec - CHORDS_GAP_SEC) });
+        }
+        if (notes.length > 0) return this.audio.playNotes(notes, notesAt(take.t0, BACKING_PEAK, sound));
+        return undefined;
+      })
+      .catch(() => undefined);
+  }
+
   private teardownTake(t: Take): void {
     this.audio.cancelTake();
+    if (t.backing) this.audio.stopSounds();
     if (t.listening) this.audio.stopCapture();
     if (t.worker) {
       t.worker.onmessage = null;
@@ -2000,7 +2053,10 @@ export class PracticeSession implements PracticeSessionInstance {
   private async finish(t: Take, reason: EndReason, inputT: number): Promise<AttemptRecord> {
     const c = this.current as Current;
     const audio = this.audio;
-    if (reason.reason !== 'complete') audio.cancelTake();
+    if (reason.reason !== 'complete') {
+      audio.cancelTake();
+      if (t.backing) audio.stopSounds();
+    }
     let done: DoneReply | null = null;
     let taken: TakeRecording | null = null;
     if (t.listening && t.worker) {

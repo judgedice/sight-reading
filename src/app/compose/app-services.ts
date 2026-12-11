@@ -41,6 +41,7 @@ import type { SaveOutcome } from '../../core/save-file.ts';
 import type { NativeCalibration } from '../../platform/native/calibration.ts';
 import { adoptingLegacyCalibrations, createCalibrationServices, type CalibrationBackendExtras } from './calibration-services.ts';
 import { calibrationStatus as computeCalStatus, KV_CAL_LAST_FAILURE, type CalFailure, type CalStatus } from './calibration-status.ts';
+import { createChangesBacking } from './changes-backing.ts';
 import { createInputPicker } from './input-picker.ts';
 import { countTries, reachedBarOne } from './tries.ts';
 import { readBeatLineOffset } from '../../store/settings-read.ts';
@@ -381,6 +382,14 @@ export function composeApp(rt: AppRuntime): ComposedApp {
   /** Starts a "Play the changes" drill: the same route as a scale try, with audio opened in the same gesture. */
   const startChangesTry = (ref: ScaleRef, bpm: number): void => {
     session.stopSounds();
+    // The backing's piano loads while the player reads the drill; the try never waits for it.
+    if (ref.changes?.backing) {
+      try {
+        void platform.audio.prepareSound('piano').catch(() => undefined);
+      } catch {
+        /* the additive voice plays instead */
+      }
+    }
     session.prepareChanges(ref, settings.get().practice, bpm).catch(() => undefined);
     session.ensureAudio().catch(() => undefined);
   };
@@ -1094,6 +1103,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     sound: { audio: platform.audio, listening: () => settings.get().practice.listening },
     // "Play the changes": a drill from the chart runs as a scale try (the caller then opens the try screen).
     startChanges: (ref, bpm) => startChangesTry(ref, bpm),
+    changesBacking: createChangesBacking({ kv, outputMode: { get: () => settings.get().practice.outputMode, subscribe: (l) => settings.subscribe(l) } }),
     progression,
     videos: { kv, ...(rt.videoHost ? { loopbackPlayer: rt.videoHost } : {}) },
     newId: () => platform.idGen(),
