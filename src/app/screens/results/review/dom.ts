@@ -13,8 +13,10 @@ export const TAIL_H = 3;
 const HEAD_W_SP = 1.18;
 const SHARP_FLAT_OFFSET = 1.1;
 /** Held-short mark: bar height and outline weight, in staff spaces. */
-const SHORT_H_SP = 0.42;
-const SHORT_STROKE_SP = 0.1;
+const SHORT_H_SP = 0.55;
+const SHORT_STROKE_SP = 0.14;
+/** The mark sits this far below its note head, clear of the stem and the head itself. */
+const SHORT_DROP_SP = 1.15;
 
 type Attrs = Record<string, string | number>;
 const num = (n: number): string => String(Math.round(n * 100) / 100);
@@ -97,23 +99,23 @@ export function drawExtras({ host, layout, model, clef }: DrawArgs): void {
       g.appendChild(grp);
     }
 
-    // Held short: at the note's own height, a solid bar for the part that was held, a dashed outline for the part of
+    // Held short: just under the note head, a solid bar for the part that was held, a dashed outline for the part of
     // its written length that was not, and a tall end mark where the note should have ended. Reads as "cut short".
     for (const m of model.shorts) {
       const pt = layout.beatToPoint(m.beat);
       if (pt.system !== sys.index) continue;
       const end = layout.beatToPoint(m.beat + m.writtenBeats);
-      const x0 = pt.x + HEAD_W_SP * sp + 0.2 * sp;
+      const x0 = pt.x;
       const xEnd = end.system === sys.index ? end.x : w;
       const xHeld = x0 + (xEnd - x0) * (m.heldBeats / m.writtenBeats);
       if (xEnd - x0 < 0.6 * sp) continue;
-      const y = layout.staffY(sys.index, m.pitch, clef);
+      const y = layout.staffY(sys.index, m.pitch, clef) + SHORT_DROP_SP * sp;
       const h = SHORT_H_SP * sp;
       const grp = el(doc, 'g', { class: 'rv-short', 'data-expected-idx': m.idx });
       const heldTo = Math.max(x0 + 0.3 * sp, xHeld);
       grp.appendChild(el(doc, 'rect', { class: 'rv-short-held', x: x0, y: y - h / 2, width: Math.max(0, heldTo - x0), height: h, rx: h / 2 }));
-      if (xEnd > heldTo) grp.appendChild(el(doc, 'rect', { class: 'rv-short-missing', x: heldTo, y: y - h / 2, width: xEnd - heldTo, height: h, rx: h / 2, 'stroke-width': SHORT_STROKE_SP * sp, 'stroke-dasharray': `${num(0.35 * sp)} ${num(0.3 * sp)}`, fill: 'none' }));
-      grp.appendChild(el(doc, 'path', { class: 'rv-short-end', d: `M${num(xEnd)} ${num(y - 0.9 * sp)}V${num(y + 0.9 * sp)}`, fill: 'none', 'stroke-width': SHORT_STROKE_SP * sp * 1.4 }));
+      if (xEnd > heldTo) grp.appendChild(el(doc, 'rect', { class: 'rv-short-missing', x: heldTo, y: y - h / 2, width: xEnd - heldTo, height: h, rx: h / 2, 'stroke-width': SHORT_STROKE_SP * sp, 'stroke-dasharray': `${num(0.4 * sp)} ${num(0.3 * sp)}`, fill: 'none' }));
+      grp.appendChild(el(doc, 'path', { class: 'rv-short-end', d: `M${num(xEnd)} ${num(y - 0.8 * sp)}V${num(y + 0.8 * sp)}`, fill: 'none', 'stroke-width': SHORT_STROKE_SP * sp * 1.4 }));
       g.appendChild(grp);
     }
 
