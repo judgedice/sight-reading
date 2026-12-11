@@ -88,4 +88,4 @@ export function rowTitle(row: Pick<AttemptSummary, 'kind' | 'scale' | 'title'>):
 }
 
 /** Where a "Play the changes" drill goes back to: its chart. Null for any other try. */
-export const chartPathOf = (scale: Pick<ScaleRef, 'changes'> | undefined | null): string | null => (scale?.changes ? `/charts/${encodeURIComponent(scale.changes.chartId)}` : null);
+export const chartPathOf = (scale: Pick<ScaleRef, 'changes'> | undefined | null): string | null => (scale?.changes ? `/play/${encodeURIComponent(scale.changes.chartId)}` : null);

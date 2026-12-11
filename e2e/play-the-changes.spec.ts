@@ -39,8 +39,12 @@ test('play the changes of a chart as an alto saxophonist: drill, results, back t
   await onboardAlto(page);
   await typeChart(page, 'Dm7 G7 | Cmaj7');
   await page.getByRole('radio', { name: 'Chord tones' }).check({ force: true });
-  const chartUrl = page.url();
   await shot(page, '1-chart');
+  // Charts is for reading; "Play over this chart" opens it in Play, where the drill is.
+  await expect(page.getByTestId('play-changes-button')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Play over this chart' }).click();
+  await expect(page).toHaveURL(/#\/play\/.+/);
+  const chartUrl = page.url();
 
   // The panel offers the three drills and the whole chart (two bars), and says what it does.
   await page.getByTestId('play-changes-button').click();
@@ -82,7 +86,7 @@ test('play the changes of a chart as an alto saxophonist: drill, results, back t
   await expect(page.getByTestId('res-summary')).toContainText(/^Chord tones · /);
   await shot(page, '4-results');
 
-  // Back returns to the chart, not to Learn.
+  // Back returns to the chart in Play, not to Learn.
   await page.getByRole('button', { name: 'Back to chart' }).first().click();
   await expect(page).toHaveURL(chartUrl);
   await expect(page.getByTestId('screen-chords-chart')).toBeVisible();
@@ -104,7 +108,8 @@ test('a long chart is drilled a part at a time, and roots start the roots drill'
   const errors = watchErrors(page);
   await onboardAlto(page);
   await typeChart(page, ['C', 'F', 'G', 'C', 'F', 'G', 'C', 'F', 'Dm7', 'G7', 'Cmaj7', 'Am7'].join(' | '));
-  await page.getByRole('radio', { name: 'Chord tones' }).check({ force: true });
+  await page.getByRole('link', { name: 'Play over this chart' }).click();
+  await expect(page).toHaveURL(/#\/play\/.+/);
   await page.getByTestId('play-changes-button').click();
   const panel = page.getByTestId('play-changes');
   await expect(panel.getByTestId('changes-range-open')).toHaveText('Bars 1 to 8');
@@ -121,8 +126,8 @@ test('a long chart is drilled a part at a time, and roots start the roots drill'
   await expect(scan).toContainText('bars 9 to 12: roots');
   // Four roots, one a bar: B (Dm7), E (G7), A (Cmaj7), and F sharp (Am7), written for the alto.
   await expect(scan.locator('[data-expected-idx]')).toHaveCount(4, { timeout: 30_000 });
-  // Leaving goes back to the chart.
+  // Leaving goes back to the chart in Play.
   await scan.getByRole('button', { name: 'Back to chart' }).click();
-  await expect(page).toHaveURL(/#\/charts\/.+/);
+  await expect(page).toHaveURL(/#\/play\/.+/);
   expect(errors).toEqual([]);
 });

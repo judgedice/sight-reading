@@ -1225,6 +1225,65 @@
   line-height: var(--type-caption-line);
 }
 
+/* ---- Charts and Play (owner, 2026-12-11) ---- */
+
+/* The bar above a chart: the way back at the left, and in Play the way to the chart in Charts at the right. */
+.ch-bar {
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.ch-bar-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  color: var(--text);
+  font-weight: var(--type-label-weight);
+}
+
+/* "Play over this chart" is a link that looks like the primary button. */
+.ch-play-over {
+  text-decoration: none;
+}
+
+.ch-chordstrip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.ch-chordstrip .ch-changes-chordlist {
+  gap: var(--space-2) var(--space-3);
+}
+
+.ch-chordstrip .ch-changes-chord {
+  padding: var(--space-1) var(--space-3);
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-s);
+}
+
+.ch-chordstrip .ch-changes-chord[data-new='true'] {
+  border-color: var(--brass);
+}
+
+.ch-play-controls {
+  align-items: center;
+}
+
+.ch-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.ch-play-empty-link {
+  text-decoration: none;
+}
+
 /* Play the changes: the drill chooser under the chart's controls. */
 .ch-changes {
   display: flex;

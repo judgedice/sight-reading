@@ -80,7 +80,7 @@ test('type the chords, see seven diagrams, swap a shape, and the chart is still 
 
   // The entry sits beside the others in the navigation and opens its own section.
   const nav = page.getByRole('navigation', { name: 'Sightread' });
-  await expect(nav.getByRole('link')).toHaveText(['Learn', 'Charts']);
+  await expect(nav.getByRole('link')).toHaveText(['Learn', 'Charts', 'Play']);
   await nav.getByRole('link', { name: 'Charts' }).click();
   await expect(page).toHaveURL(/#\/charts$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Charts' })).toBeVisible();
