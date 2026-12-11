@@ -67,6 +67,8 @@ Daily report, 2026-12-10 at 3:43 PM Eastern: no agent ran in the last 24 hours, 
 
 Budget day 2026-12-11: 1,825 in agents against 2,000,000, plus the main session's own use (not visible).
 
+Budget day 2026-12-12: started early, on the evening of 2026-12-11, at the owner's instruction ("let's set the tomorrow clock right now"). Work started against it: fixes from QA round 3 (cap 400) and the structure change, Learn, Charts, Play with the instrument chip (cap 750).
+
 ## Run-outs
 
 No run-out (tokens never ran out).
