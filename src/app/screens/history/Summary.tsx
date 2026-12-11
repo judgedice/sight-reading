@@ -67,8 +67,9 @@ export function Summary({ record, configs, profile, onPlayAgain, diagnostics }: 
   const focus = focusComponent(s);
   const counts = countParts(s, record.judgments);
   const notes = diagnosticLines(s);
-  // A scale try earned nothing: its line says so (PLAN ruling 68).
-  const xp = record.kind === 'scale' ? copy(record.scale?.changes !== undefined ? 'results.drill.practice' : 'results.scale.practice') : xpView(record, configs, profile).headline;
+  // A scale try earned nothing: its line says so (PLAN ruling 68), unless it was a kept score (R90), which reads like any
+  // ranked try (its pill says Score kept and it earned XP, so "practice" would contradict both).
+  const xp = record.kind === 'scale' && s.ranked !== true ? copy(record.scale?.changes !== undefined ? 'results.drill.practice' : 'results.scale.practice') : xpView(record, configs, profile).headline;
   const sure = sureFacts(record);
   return (
     <div className="hist-summary" data-testid="attempt-summary" data-state="graded">
