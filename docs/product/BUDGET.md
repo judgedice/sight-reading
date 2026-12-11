@@ -56,6 +56,7 @@ Day total for 2026-12-07: 885 in agents, plus the main session's own use (not vi
 | 2026-12-11 | QA of the Mac feedback round, with the two standing rules | 217 | 250 |
 | 2026-12-12 | Fixes from QA round 3: bar strip and boxes, key, Held short, wording, setup output device, Metronome on phones | 397 | 300 to 400 |
 | 2026-12-12 | Structure: guitar listed, instrument chip, Learn, Charts, Play, chart modes | 378 | 550 to 750 |
+| 2026-12-12 | Product owner: rulings D-089 to D-108, owner-requests ledger brought up to date, review | 181 | 150 |
 
 Day total for 2026-12-08 (one working stretch, afternoon through overnight): at least 3,291 in agents (2,503 overnight, then 788 on the owner's Mac feedback, started at the owner's request with the budget already spent), plus the main session's own use (not visible). Over the 2,000,000 budget by at least 1,291. The four planned pieces cost 636 against 960 to 2,120 estimated; the overrun is the owner's changes (583), QA (438), and QA fixes (846), none of which had an estimate.
 
@@ -70,6 +71,8 @@ Daily report, 2026-12-10 at 3:43 PM Eastern: no agent ran in the last 24 hours, 
 Budget day 2026-12-11: 1,825 in agents against 2,000,000, plus the main session's own use (not visible).
 
 Budget day 2026-12-12: started early, on the evening of 2026-12-11, at the owner's instruction ("let's set the tomorrow clock right now"). Work started against it: fixes from QA round 3 (cap 400) and the structure change, Learn, Charts, Play with the instrument chip (cap 750).
+
+Daily report, 2026-12-11 at 3:44 PM Eastern: in the last 24 hours, 1,825 on budget day 2026-12-11 and 956 so far on budget day 2026-12-12 (started early at the owner's instruction), 2,781 in agents in all, with one QA run still going. Each budget day is inside its 2,000,000. The allowance did not run out.
 
 ## Run-outs
 
