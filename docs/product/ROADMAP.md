@@ -184,3 +184,12 @@ Three items the owner added after the roadmap was written. They join the Next ph
 
 
 Status, 2026-12-08: **Tuner** and **Metronome** shipped. They are icons in the top bar on every screen with chrome, not panels from a menu. The Metronome is a floating window; closing it stops the click (D-022). Beat one is a Bell and the other beats a Tick, a different sound and not a louder one (D-023). The "stops when a count-in starts" line is kept as written but has not been confirmed in the code. **Search** has not been built.
+
+## Status on 2026-12-12
+
+- **The structure change is built** (steps 0 to 3 of `NAVIGATION.md` section 10, D-089 to D-098): three tabs, **Learn**, **Charts** and **Play** (the owner kept the name **Charts**); an instrument chip on the left of the bar; the chart screen split into **Charts** (read, edit, print) and **Play** (**Play the changes**, **Reharmonize**, the **Version** switch); guitar listed without **Show more instruments**; the instrument dialog bug fixed.
+- **Also built the same evening:** chord backing off on speakers with no override (D-096); a clearer **Held short** mark (D-097); results without the bar strip or shaded boxes, with a per-try key (D-093); out-of-date calibration wording everywhere; the real output device on the setup **Microphone** step; **Ready** names skipped checks; the **Metronome** as a strip on narrow screens.
+- **Item 6 (Today's practice)** is no longer blocked by the section names: its "current chart" row opens **Play** or **Charts**, a question still open (`NAVIGATION.md` 10.8 question 5).
+- **Item 7 (solo over changes)**: the owner put it in **Play** and the lead reads it as **Play the changes** (D-091, to be confirmed). Looped, unmarked backing stays a later item.
+- **Not built:** the tool slot (guitar **Chord shapes**, voice tips, sax **Fingerings**), tab memory, **Search**, the breadcrumb, item 2 (marks on a real sax) and items 8 to 10. Two `e2e/loop/scale.spec.ts` specs fail on the baseline too (D-108).
+- **Budget day:** the 2026-12-12 budget day started on the evening of 2026-12-11 at the owner's word (D-098); see `BUDGET.md` for the ledger.

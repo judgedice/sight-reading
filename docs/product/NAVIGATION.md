@@ -246,6 +246,8 @@ Home and the breadcrumb:
 
 ## 10. Learn, Read, Play (design note, 2026-12-11)
 
+> Update 2026-12-12: steps 0 to 3 are built, and the middle section is named **Charts**, not **Read**. Read "Read" below as "Charts" and `/read` as `/charts`. See 10.9 at the end of this section.
+
 Written for the engineers who build it from 2026-12-12. Sources: the owner's feedback of 2026-12-11 (D-057 to D-059), the code as it stands after that day's builds, and sections 1 to 9 above. Section 10 replaces the four destinations of sections 3 and 9 (**Home**, **Sight reading**, **Charts**, **Progress**) with three sections, and leaves the rest of section 9 as it was: **Progress** is the bubble, the **Tuner** and **Metronome** are icons, the loop is shared, and **Search** and the breadcrumb are still decided and not built.
 
 ### 10.1 What the owner said
@@ -361,3 +363,38 @@ Notes for the build:
 9. **Guitar in the picker.** Move it out of **Show more instruments** (Open decision 19)?
 10. **Learn's name for scales and sight reading.** With **Sight reading** no longer a section (D-008 superseded), is "Learn" enough as the one name for scales, pieces and warm up?
 11. **Breadcrumb and Search.** Are they still wanted before item 6, with only three sections?
+
+### 10.9 Status note, 2026-12-12 (steps 0 to 3 built; the owner's rulings applied)
+
+The owner answered the open questions on the evening of 2026-12-11 (D-089 to D-098) and two engineers built steps 0 to 3 against the answers. Where this note and 10.1 to 10.8 differ, this note wins.
+
+**Built.**
+
+| Step | State |
+|---|---|
+| 0, the instrument dialog bug | Built. A chosen instrument stays chosen; the chip test covers Guitar then **Done** (D-094). |
+| 1, the global instrument chip | Built, on the left of the bar (D-092), with the dialog behind it. Learn's own instrument row stays for now (D-101, open). Anything sounding stops on a change. |
+| 2, three tabs and routes | Built: **Learn**, **Charts**, **Play**; `/charts`, `/charts/:id`, `/play`, `/play/:id`. The `/chords` redirect still lands on `/charts`. Tab memory is not built (D-105). |
+| 3, the chart screen split | Built as `ChartScreen` with a `mode` of `charts` or `play`. **Charts** has the views, list, editor, **Symbols**, **Print**, **Play all** and a clear **Play over this chart** link. **Play** has **Play the changes**, **Reharmonize**, the **Version** switch and the floating **Stop** bar. A drill returns to `/play/:id`. |
+
+**Changed from the plan.**
+
+- The middle section is **Charts**, not **Read** (D-089). Everything above that says `/read`, `nav.read` or **Read** means **Charts**, `/charts`, "Charts". The route and copy rename in 10.3 was not needed, so about 30 files kept their `/charts` links. Open questions 1, 2, 4, 8 and 9 of 10.8 are answered (D-089, D-090, D-092, D-094).
+- The chip is on the left, not beside the **Progress** bubble; **Progress**, the **Tuner**, the **Metronome** and the gear are at the right (D-092). The tabs are no longer centred (D-102).
+- **Reharmonize** is under **Play** only (D-090); the kept version still shows in **Charts** through the **Version** switch (D-103).
+- "Solo over changes" is in **Play**; the lead's reading is that **Play the changes** is that feature, with no free-playing mode for now (D-091, to be confirmed).
+- Guitar is listed without **Show more instruments** and keeps its **Beta** badge (D-094, D-099).
+- On a narrow screen the **Metronome** is a strip in the page flow (D-106), which the plan had as a floating window.
+
+**What remains.**
+
+| Item | Size (thousands of tokens, raw) | Notes |
+|---|---|---|
+| Tool slot and `family` table, with **Chord shapes** for guitar (step 4) | 270 to 560 | Mid. Slot between the **Metronome** and the gear. The owner has not ruled on the slot's place now that the chip is on the left. |
+| **Voice tips** (step 5) | 100 to 200, plus owner review of the text | Small. Text cards only. |
+| **Fingerings** for saxophone (step 6) | 400 to 800 | Top for the data. The owner checks the alto's before it ships. |
+| Tab memory per section (D-105) | 60 to 120 | Small. Each tab reopens the chart you left. |
+| "Solo over changes" beyond drills (step 7) | 1,000 to 2,000 | Top. Not started; D-091 says there is no separate mode for now, so this stays off the list unless the owner says otherwise. |
+| The chip on read-through, results and **Match a note** (D-100) | 40 to 80 | Small, if the owner wants it. |
+
+Sizes are plus or minus a third, as in 10.6. The overlap rule (D-056) is now in `docs/qa/README.md`; a general overlap test is not written.

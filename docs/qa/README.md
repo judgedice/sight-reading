@@ -30,6 +30,15 @@ Gated suites, skipped by the default run (own port variable in brackets, run one
 The tour overwrites tracked files in `docs/screenshots/`: look at them, then restore what you did not mean to change.
 A fake-microphone spec that fails: rerun it alone before calling it a regression.
 
+## Checks for every screen-changing push
+
+The owner's two standing rules (2026-12-11, D-055 and D-056). Look at each screen you changed at 1280 by 800, 1024 wide, a narrow window (about 600) and a phone (390 by 844 and 320 wide), and tick both:
+
+1. **Controls never scroll away.** Anything the player needs while the content moves stays in view: **Stop** while chords sound, the try toolbar, the pinned bar on phone results, the Metronome strip. Scroll the page to the bottom and to a sounding chord, and check the control is still there and still works.
+2. **Controls and content never overlap.** Nothing sits on top of text, the score, a button or the last row: the app bar and its chip and tabs, the floating Metronome and Tuner, the **Stop** bar, the pinned bar and the count-in band. The content must have room (padding or a flow strip), not just sit clear at one size.
+
+A fix needs a test that fails when the overlap comes back. Until a general overlap test exists (D-056), cite the screen's own check in the ledger (OR-194).
+
 ## Rules
 
 - A new owner request adds a row and a test in the same change. A row with no test is "unprotected" and says why.
