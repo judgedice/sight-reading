@@ -48,6 +48,10 @@ Day total for 2026-12-07: 885 in agents, plus the main session's own use (not vi
 | 2026-12-09 | Product owner: review of items 4 and 5, decisions D-043 to D-054 | 141 | 120 |
 | 2026-12-09 | QA: Play the changes and Reharmonize, with a music theory check | 223 | 200 |
 | 2026-12-09 | QA fixes: chord spelling, drill headings, shared tempo, and five smaller items | 265 | 200 to 280 |
+| 2026-12-11 | Owner's Mac feedback: setup wizard (devices on Microphone, one pass, bare Ready) | 273 | 220 to 300 |
+| 2026-12-11 | Owner's Mac feedback: results screen (held short, key, XP wording, spacing, tooltips) | 328 | 250 to 330 |
+| 2026-12-11 | Owner's Mac feedback: audio and native (chord backing, stale calibration, output device, file drop) | 345 | 350 to 480 |
+| 2026-12-11 | Owner's Mac feedback: chart screens (Play all, floating Stop, spelling, range slider, guitar views, cuts) | 419 | 350 to 450, plus 120 follow-up |
 
 Day total for 2026-12-08 (one working stretch, afternoon through overnight): at least 3,291 in agents (2,503 overnight, then 788 on the owner's Mac feedback, started at the owner's request with the budget already spent), plus the main session's own use (not visible). Over the 2,000,000 budget by at least 1,291. The four planned pieces cost 636 against 960 to 2,120 estimated; the overrun is the owner's changes (583), QA (438), and QA fixes (846), none of which had an estimate.
 
@@ -58,6 +62,8 @@ Budget day 2026-12-09 (from the Tuesday 4 PM reset): 1,658 in agents so far agai
 Daily report, 2026-12-09 at 3:43 PM Eastern: every agent run is in the ledger. Items 4 and 5 shipped for 591 against a low estimate of 1,230. QA, product owner reviews, and fixes cost 938. The allowance did not run out and the day is inside the budget.
 
 Daily report, 2026-12-10 at 3:43 PM Eastern: no agent ran in the last 24 hours, so spend is 0 against 2,000,000. Work is waiting on the owner's choice of the next round and a test on the Mac.
+
+Budget day 2026-12-11: 1,365 in agents so far against 2,000,000, plus the main session's own use (not visible).
 
 ## Run-outs
 
