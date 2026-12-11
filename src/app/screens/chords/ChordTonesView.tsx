@@ -67,14 +67,28 @@ function ToneChord({ row, instrument, style }: { row: Row; instrument: ChartInst
         {n.tones.map((t) => (
           <li key={t.degree} className="ch-tone" data-guide={t.guide ? 'true' : undefined} data-testid="tone">
             <span className="ch-tone-name">{prettyNote(t.name)}</span>
-            <span className="ch-tone-degree">
-              {chordsCopy(`chords.tones.degree.${t.degree}` as ChordsKey)}
-              {t.guide ? <span className="ch-tone-guide">{`, ${chordsCopy('chords.tones.guide').toLowerCase()}`}</span> : null}
-            </span>
+            <ToneDegree degree={chordsCopy(`chords.tones.degree.${t.degree}` as ChordsKey)} guide={t.guide ? chordsCopy('chords.tones.guide').toLowerCase() : null} />
           </li>
         ))}
       </ul>
       {n.bass ? <p className="ch-meta">{chordsCopy('chords.tones.bass', { note: prettyNote(n.bass) })}</p> : null}
     </>
+  );
+}
+
+/**
+ * "Flat seventh, guide tone": the comma stays with the word before it (round 4), so a narrow tile breaks the label at the
+ * spaces ("Flat seventh," then "guide tone") and never starts a line with a comma.
+ */
+export function ToneDegree({ degree, guide }: { degree: string; guide: string | null }) {
+  if (guide === null) return <span className="ch-tone-degree">{degree}</span>;
+  const cut = degree.lastIndexOf(' ') + 1;
+  return (
+    <span className="ch-tone-degree">
+      {degree.slice(0, cut)}
+      <span className="ch-tone-keep">{`${degree.slice(cut)},`}</span>
+      {' '}
+      <span className="ch-tone-guide">{guide}</span>
+    </span>
   );
 }

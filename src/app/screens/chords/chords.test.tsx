@@ -755,6 +755,10 @@ describe('Chord tones view', () => {
     expect(tonesOf(first.getAttribute('data-chord-id')!)).toEqual(['A', 'C♯', 'E', 'G']);
     const guides = [...first.querySelectorAll('[data-testid=tone][data-guide=true]')].map((e) => e.textContent);
     expect(guides).toEqual(['C♯Third, guide tone', 'GFlat seventh, guide tone']);
+    // Round 4: the comma travels with the word before it, so a narrow tile never starts a line with it.
+    const kept = [...first.querySelectorAll('[data-testid=tone][data-guide=true] .ch-tone-keep')].map((e) => e.textContent);
+    expect(kept).toEqual(['Third,', 'seventh,']);
+    expect(first.querySelector('.ch-tone-guide')!.textContent).toBe('guide tone');
   });
 
   it('opens on Guitar shapes for a guitarist, and remembers the last choice', async () => {

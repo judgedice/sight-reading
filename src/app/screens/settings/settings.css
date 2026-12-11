@@ -593,6 +593,11 @@
 
 /* ---- Advanced: the message dictionary ------------------------------------------------------- */
 
+.set-dict-anchor {
+  /* Clear of the sticky app bar when the row is scrolled to the top of the window. */
+  scroll-margin-block-start: 5rem;
+}
+
 .set-dict {
   display: flex;
   flex-direction: column;

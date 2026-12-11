@@ -664,8 +664,9 @@
 
 .home-inst-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-2) var(--space-4);
   min-width: 0;
   padding-bottom: var(--space-4);
   border-bottom: 0.0625rem solid var(--border);
@@ -681,11 +682,13 @@
   line-height: var(--type-label-line);
 }
 
+/* The name wraps at its spaces and keeps each word whole; when even one word does not fit beside the label and Change, the
+   row wraps and the name takes a line of its own (round 4: "saxophone" broke mid-word at 320 px). */
 .home-inst-value {
   flex: 1 1 auto;
-  min-width: 0;
+  min-inline-size: min(100%, 9rem);
   margin: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-family: var(--type-h2-family);
   font-size: var(--type-h2-size);
   font-weight: var(--type-h2-weight);
@@ -694,6 +697,7 @@
 
 .home-inst-row .ui-button {
   flex: none;
+  margin-inline-start: auto;
 }
 
 /* Phone: the same row inside the summary card. */

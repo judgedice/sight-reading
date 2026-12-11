@@ -52,7 +52,7 @@ function setup(objects: Obj[], noteY: number, opts: { endBeat?: number } = {}) {
     ghosts: [],
     shorts: [{ idx: 0, beat: 0, writtenBeats: opts.endBeat ?? 2, heldBeats: 1, pitch: { step: 'E', octave: 2, alter: 0 } }],
   } as unknown as ReviewModel;
-  drawExtras({ host, layout, model, clef: { name: 'bass' } as Clef });
+  drawExtras({ host, layout, model, clef: { name: 'bass' } as unknown as Clef });
   const mark = svg.querySelector('.rv-short')!;
   const held = mark.querySelector('.rv-short-held')!;
   const cy = Number(held.getAttribute('y')) + Number(held.getAttribute('height')) / 2;

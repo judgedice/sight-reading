@@ -191,6 +191,8 @@ body {
     left: 0;
     right: 0;
     bottom: 0;
+    /* The bar spans the window: the side margin the tabs keep beside the brand in the app bar does not apply here. */
+    margin-inline: 0;
     z-index: var(--z-sticky);
     justify-content: space-around;
     gap: 0;

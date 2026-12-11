@@ -3,7 +3,7 @@
  * Message dictionary: every verdict message the results screen can show, with the condition that chooses it (the table
  * and its test live in `screens/results/messages.ts`).
  */
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { copy, type CopyKey } from '../../../ui/copy/copy.ts';
 import { Button } from '../../../ui/components/form/index.ts';
 import { MESSAGE_GROUPS, messageDictionary, type DictionaryRow, type MessageGroup } from '../results/messages.ts';
@@ -69,6 +69,7 @@ export function MessageDictionary() {
 export function AdvancedSection() {
   const [open, setOpen] = useState(false);
   const panel = useId();
+  const anchor = useRef<HTMLDivElement>(null);
   const s = useSettingsServices();
   const navigate = useNavigate();
   const runSetup = (): void => {
@@ -77,20 +78,27 @@ export function AdvancedSection() {
     void s.repos.settings.put(next).catch(() => undefined);
     navigate('/welcome');
   };
+  // Showing the dictionary brings its row to the top of the window: on a short screen the list starts below the fold, and
+  // pressing Show would otherwise change nothing the player can see (round 4).
+  useEffect(() => {
+    if (open) anchor.current?.scrollIntoView?.({ block: 'start' });
+  }, [open]);
   return (
     <Section id="advanced" title={copy('settings.section.advanced')}>
       <Group>
         <p className="set-hint">{copy('settings.advanced.lead')}</p>
-        <Row label={copy('settings.advanced.dictionary')} hint={copy('settings.advanced.dictionary.hint')} inline>
-          <Button
-            label={copy(open ? 'settings.advanced.hide' : 'settings.advanced.show')}
-            variant="secondary"
-            size="compact"
-            aria-expanded={open}
-            aria-controls={panel}
-            onClick={() => setOpen(!open)}
-          />
-        </Row>
+        <div ref={anchor} className="set-dict-anchor">
+          <Row label={copy('settings.advanced.dictionary')} hint={copy('settings.advanced.dictionary.hint')} inline>
+            <Button
+              label={copy(open ? 'settings.advanced.hide' : 'settings.advanced.show')}
+              variant="secondary"
+              size="compact"
+              aria-expanded={open}
+              aria-controls={panel}
+              onClick={() => setOpen(!open)}
+            />
+          </Row>
+        </div>
         <Row label={copy('settings.advanced.setup')} hint={copy('settings.advanced.setup.hint')} inline>
           <Button label={copy('settings.advanced.setup.run')} variant="secondary" size="compact" onClick={runSetup} />
         </Row>

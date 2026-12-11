@@ -3,8 +3,11 @@
 // It serves the app's own CSS and the results story page from an in-process Vite server, and drives Chromium at the
 // three sizes the owner checks: 1280x800, 390x844 and 320x640.
 import { chromium, type Browser, type Page } from '@playwright/test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ToneDegree } from '../chords/ChordTonesView.tsx';
 
 const SIZES = [
   { name: 'desktop', width: 1280, height: 800 },
@@ -156,5 +159,101 @@ describe('results: the held-short mark keeps clear of the hairpin, the slur and 
       }
       await page.context().close();
     }, 90_000);
+  }
+});
+
+// ---- round 4, minor layout fixes: the real stylesheets, a few lines of the real markup ---------------------------------
+
+const STYLES = (...files: string[]): string => ['/src/ui/tokens.css', ...files].map((f) => `<link rel="stylesheet" href="${f}">`).join('');
+async function fixture(size: (typeof SIZES)[number], body: string, ...css: string[]): Promise<Page> {
+  const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height } });
+  const page = await ctx.newPage();
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${STYLES(...css)}</head><body>${body}</body></html>`;
+  await page.route('**/__fixture.html', (r) => r.fulfill({ contentType: 'text/html', body: html }));
+  await page.goto(`${base}/__fixture.html`);
+  await page.waitForTimeout(500);
+  return page;
+}
+
+describe('the bottom tab bar is symmetric on a phone (round 4)', () => {
+  for (const size of SIZES.filter((s) => s.width < 600)) {
+    it(`${size.name} ${size.width}x${size.height}: no margin on either side`, async () => {
+      const page = await fixture(
+        size,
+        '<div class="app-shell" data-chrome="full"><header class="app-bar"></header><nav class="app-tabs" data-testid="tabs"><a class="app-tab">Learn</a><a class="app-tab">Charts</a><a class="app-tab">Play</a></nav></div>',
+        '/src/app/app.css',
+        '/src/app/tools.css',
+      );
+      const r = (await rectOf(page, '[data-testid="tabs"]'))!;
+      expect(r.left).toBe(0);
+      expect(r.right).toBe(size.width);
+      await page.context().close();
+    }, 60_000);
+  }
+});
+
+describe('Learn: the instrument name wraps at its spaces, never inside a word (round 4)', () => {
+  for (const size of SIZES) {
+    it(`${size.name} ${size.width}x${size.height}: "Alto saxophone (E\u266D)"`, async () => {
+      const page = await fixture(
+        size,
+        '<div style="padding:1rem"><section class="home-card home-inst"><div class="home-inst-row"><p class="home-inst-label">Instrument</p><p class="home-inst-value" data-testid="name">Alto saxophone (E\u266D)</p><button class="ui-button ui-button-secondary ui-button-default"><span>Change</span></button></div></section></div>',
+        '/src/ui/components/form/form.css',
+        '/src/app/screens/home/home.css',
+      );
+      const split = await page.evaluate(() => {
+        const node = document.querySelector('[data-testid="name"]')!.firstChild as Text;
+        const out: string[] = [];
+        for (const m of node.data.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(node, m.index!);
+          range.setEnd(node, m.index! + m[0].length);
+          if (range.getClientRects().length > 1) out.push(m[0]);
+        }
+        const row = document.querySelector('.home-inst-row')!.getBoundingClientRect();
+        return { out, overflow: document.documentElement.scrollWidth > innerWidth, row: row.right <= innerWidth };
+      });
+      expect(split.out).toEqual([]);
+      expect(split.overflow).toBe(false);
+      await page.context().close();
+    }, 60_000);
+  }
+});
+
+describe('chord tone labels keep the comma with the word before it (round 4)', () => {
+  for (const size of SIZES) {
+    it(`${size.name} ${size.width}x${size.height}: no line starts with a comma`, async () => {
+      // The label as the chord tones view draws it.
+      const tile = (deg: string, guide: boolean): string =>
+        `<li class="ch-tone" data-guide="${guide}"><span class="ch-tone-name">G</span><span data-testid="deg">${renderToStaticMarkup(createElement(ToneDegree, { degree: deg, guide: guide ? 'guide tone' : null }))}</span></li>`;
+      const page = await fixture(
+        size,
+        `<ul class="ch-tones-notes" style="padding:1rem;max-inline-size:${Math.min(size.width, 330)}px">${tile('Flat seventh', true)}${tile('Third', true)}${tile('Root', false)}${tile('Fifth', false)}</ul>`,
+        '/src/app/screens/chords/chords.css',
+      );
+      const bad = await page.evaluate(() => {
+        const out: string[] = [];
+        for (const d of document.querySelectorAll('[data-testid="deg"]')) {
+          const walker = document.createTreeWalker(d, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
+            for (let i = 0; i < n.data.length; i++) {
+              if (n.data[i] !== ',') continue;
+              const comma = document.createRange();
+              comma.setStart(n, i);
+              comma.setEnd(n, i + 1);
+              const before = document.createRange();
+              before.setStart(n, Math.max(0, i - 1));
+              before.setEnd(n, i);
+              const c = comma.getClientRects()[0];
+              const b = before.getClientRects()[0];
+              if (c && b && c.top > b.bottom - 1) out.push(d.textContent ?? '');
+            }
+          }
+        }
+        return out;
+      });
+      expect(bad).toEqual([]);
+      await page.context().close();
+    }, 60_000);
   }
 });

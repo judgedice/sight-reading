@@ -182,6 +182,27 @@ describe('SettingsScreen', () => {
     expect(document.querySelector('[data-testid="message-dictionary"]')).toBeNull();
   });
 
+  it('pressing Show on the message dictionary brings it into view; Hide does not scroll (round 4)', async () => {
+    const h = harness();
+    await render(h);
+    const seen: Element[] = [];
+    const real = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this);
+    };
+    try {
+      click(buttonLabelled(copy('settings.advanced.show')));
+      // The row of the button is scrolled to, so the Hide button and the first entries are on screen together.
+      expect(seen).toHaveLength(1);
+      expect(seen[0]!.classList.contains('set-dict-anchor')).toBe(true);
+      expect(seen[0]!.contains(buttonLabelled(copy('settings.advanced.hide')))).toBe(true);
+      click(buttonLabelled(copy('settings.advanced.hide')));
+      expect(seen).toHaveLength(1);
+    } finally {
+      Element.prototype.scrollIntoView = real;
+    }
+  });
+
   it('"Run setup again" marks setup as not done, saves it, and opens the wizard', async () => {
     const h = harness();
     await render(h);

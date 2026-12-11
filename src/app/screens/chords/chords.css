@@ -1219,6 +1219,10 @@
   font-weight: 600;
 }
 
+.ch-tone-keep {
+  white-space: nowrap;
+}
+
 .ch-tone-degree {
   max-inline-size: 100%;
   overflow-wrap: break-word;
