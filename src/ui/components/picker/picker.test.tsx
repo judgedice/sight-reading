@@ -109,15 +109,23 @@ describe('picker groups (05 section 6.2)', () => {
     const ids = (g: string): string[] => groups.find((x) => x.id === g)!.instruments.map((i) => i.id);
     expect(ids('woodwinds')).toEqual(['flute', 'clarinet-bb', 'sax-alto', 'oboe', 'bassoon', 'sax-tenor', 'sax-bari']);
     expect(ids('brass')).toEqual(['trumpet-bb', 'horn-f', 'trombone', 'euphonium-bc', 'euphonium-tc', 'tuba']);
-    expect(ids('strings')).toEqual(['violin', 'cello', 'viola', 'double-bass', 'guitar']);
+    expect(ids('strings')).toEqual(['violin', 'cello', 'guitar', 'viola', 'double-bass']);
     expect(ids('keyboard')).toEqual(['piano-rh', 'piano-lh']);
   });
 
   it('hides less-tested instruments unless the switch is on or one is the current choice', () => {
     const off = readingOrder(pickerGroups(instruments, { showLessTested: false }));
     expect(off).not.toContain('oboe');
-    expect(off).toHaveLength(instruments.filter((i) => i.status === 'launch').length);
+    expect(off).toHaveLength(instruments.filter((i) => i.status === 'launch' || i.listed).length);
     expect(readingOrder(pickerGroups(instruments, { showLessTested: false, keep: ['oboe'] }))).toContain('oboe');
+  });
+});
+
+describe('guitar in the normal picker (owner, 2026-12-11)', () => {
+  it('is listed with the switch off, after the launch strings, and still carries its beta badge in the card', () => {
+    const off = pickerGroups(instruments, { showLessTested: false });
+    expect(off.find((g) => g.id === 'strings')!.instruments.map((i) => i.id)).toEqual(['violin', 'cello', 'guitar']);
+    expect(readingOrder(off)).not.toContain('viola');
   });
 });
 

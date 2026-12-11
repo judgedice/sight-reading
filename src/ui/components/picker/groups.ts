@@ -14,6 +14,9 @@ export const PICKER_GROUPS: readonly { id: PickerGroupId; families: readonly Fam
   { id: 'keyboard', families: ['keyboard'] },
 ];
 
+/** In the picker and in setup without the "Show more instruments" switch: launch instruments and the ones config lists. */
+export const isListedByDefault = (i: Pick<Instrument, 'status' | 'listed'>): boolean => i.status === 'launch' || i.listed === true;
+
 export interface PickerGroup {
   id: PickerGroupId;
   instruments: Instrument[];
@@ -29,11 +32,11 @@ export interface GroupOptions {
 /** The visible groups, in order, with their cards in order. Empty groups are left out. */
 export function pickerGroups(instruments: readonly Instrument[], opts: GroupOptions): PickerGroup[] {
   const keep = new Set(opts.keep ?? []);
-  const visible = instruments.filter((i) => i.status === 'launch' || opts.showLessTested || keep.has(i.id));
+  const visible = instruments.filter((i) => isListedByDefault(i) || opts.showLessTested || keep.has(i.id));
   const configIndex = new Map(instruments.map((i, n) => [i.id, n]));
   return PICKER_GROUPS.map((g) => {
     const rank = (i: Instrument): [number, number, number] => [
-      i.status === 'launch' ? 0 : 1,
+      isListedByDefault(i) ? 0 : 1,
       g.families.indexOf(i.family),
       configIndex.get(i.id) ?? 0,
     ];

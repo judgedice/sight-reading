@@ -194,6 +194,8 @@ export interface Instrument {
   family: Family;
   /** `beta` instruments are hidden behind a setting and get universal tips only (02 §1.2). */
   status: 'launch' | 'beta';
+  /** A `beta` instrument listed with the launch ones, without the "Show more instruments" switch (guitar). */
+  listed?: boolean;
   /** Written pitch minus concert pitch, semitones (ear-to-staff convention, 02 §1.3). */
   semis: number;
   /** Spelled form of `semis` (for example B♭ clarinet {diatonic: 1, chromatic: 2}) (03 §7.3). */

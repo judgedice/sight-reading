@@ -57,7 +57,7 @@ export function scalesStatement(p: PracticeSettings, ctx: SetupContext): string 
 export const kindOfLevel = (ctx: SetupContext, instrumentId: string, level: number): DifficultyKind => (isScaleLevel(ctx, instrumentId, level) ? 'scales' : 'pieces');
 
 export function listedInstruments(cfg: Configs, showBeta: boolean): Instrument[] {
-  return cfg.instruments.instruments.filter((i) => i.status === 'launch' || showBeta);
+  return cfg.instruments.instruments.filter((i) => i.status === 'launch' || i.listed === true || showBeta);
 }
 
 /**
