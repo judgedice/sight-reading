@@ -1,6 +1,7 @@
 // D8b review model (04 §6.1, §6.2, §6.5, §6.6, §8.3): final states, review ghosts at the played position, heat strip,
 // replay brackets, slip order and filters, and the note inspector text in both number modes.
 import { describe, expect, it } from 'vitest';
+import type { NoteJudgment } from '../../../../core/types.ts';
 import { makeScore } from '../../../../store/test-data.ts';
 import { createReviewBus, reviewPanelHandlers } from './bus.ts';
 import { buildReview, inspectorFor, pitchText, slipsFor, speakPitch, stepSlip, timingValuePhrase, type ReviewInput } from './model.ts';
@@ -150,7 +151,7 @@ describe('note inspector (04 §6.5)', () => {
       'Bar 1, beat 2',
       'Written C5 (eighth)',
       'Played C5, 120 ms late (about a sixteenth)',
-      'Late (partial credit)',
+      'Late by a little',
     ]);
   });
 
@@ -167,24 +168,24 @@ describe('note inspector (04 §6.5)', () => {
       'Bar 3, beat 2.5',
       'Written F4 (eighth)',
       'Played F4, on time',
-      'On time, 90 ms late (a little credit lost)',
-      'Listening live has a fraction of a second to decide. After the try we look at the whole performance.',
+      'On time, a little late (90 ms)',
     ]);
   });
 
-  it('a re-judged note names what live showed when the live judgments were kept', () => {
+  it('a re-judged note says nothing about how the live view or the re-judging worked', () => {
     const fx = reviewFixture();
     const j = fx.record.judgments[REJUDGED]!;
     const live = [{ ...j, timing: 'late' as const, provisional: false }];
     const { m } = model({}, { debug: { live } });
-    expect(note(m, REJUDGED).inspector.at(-1)).toBe('During the try this showed as late. Looking at the whole try, it was on time.');
+    const text = note(m, REJUDGED).inspector.join(' ');
+    expect(text).not.toMatch(/live|during the try|whole (try|performance)|re-?judg/i);
   });
 
   it('with "Show cents and milliseconds" off the verdicts carry no numbers', () => {
     const { m } = model({ showNumbers: false });
     expect(note(m, LATE).inspector[2]).toBe('Played C5, late');
     expect(note(m, SHARP).inspector[3]).toBe('Sharp');
-    expect(note(m, REJUDGED).inspector[3]).toBe('On time (a little credit lost)');
+    expect(note(m, REJUDGED).inspector[3]).toBe('On time, a little off');
     expect(note(m, LATE).ariaLabel).toContain('you played C 5, late, late');
   });
 
@@ -246,5 +247,45 @@ describe('review bus', () => {
     h.onSelectVerdict('total');
     h.onSelectVerdict('total');
     expect(seen).toEqual(['missed', 'rejudged', 'all']);
+  });
+});
+
+describe('a note held too short (duration "short", held 0.69 of its value)', () => {
+  const heldShort = (j: NoteJudgment) => ({ ...j, status: 'matched' as const, timing: 'on-time' as const, pitch: 'in-tune' as const, duration: 'short' as const, heldRatio: 0.69, rejudged: false });
+  const withShort = () => {
+    const base = reviewFixture().record.judgments;
+    return model({}, { judgments: base.map((j) => (j.expectedIdx === 0 ? heldShort(j) : j)) });
+  };
+
+  it('is a slip, not a right note: state, filter, step-through, heat strip and inspector agree', () => {
+    const { m } = withShort();
+    const n = note(m, 0);
+    expect(n.state).toMatchObject({ phase: 'judged', short: true });
+    expect(n.error).toBe(true);
+    expect(n.kinds).toEqual(['short']);
+    expect(slipsFor(m, 'short').map((s) => (s.kind === 'note' ? s.idx : -1))).toEqual([0]);
+    expect(slipsFor(m, 'all').some((s) => s.kind === 'note' && s.idx === 0)).toBe(true);
+    expect(slipsFor(m, 'correct').some((s) => s.kind === 'note' && s.idx === 0)).toBe(false);
+    expect(n.inspector).toContain('Held too short');
+    expect(n.ariaLabel).toContain('held too short');
+    expect(m.heat.find((h) => h.bar === n.bar)!.label).toContain('1 held too short');
+  });
+});
+
+describe('no internal reasoning in the note details', () => {
+  const INTERNAL = /credit|threshold|clarity|detector|re-?judg|live view|during the try|whole (try|performance)|\bid\b|\bms\b|cents/i;
+
+  it('every inspector line and spoken label reads in the player\'s terms when numbers are off', () => {
+    const { m } = model({ showNumbers: false });
+    for (const n of m.notes) {
+      for (const line of [...n.inspector, n.ariaLabel]) expect(line, line).not.toMatch(INTERNAL);
+    }
+    for (const x of m.extras) for (const line of [...x.inspector, x.ariaLabel]) expect(line, line).not.toMatch(INTERNAL);
+    for (const h of m.heat) if (h.label) expect(h.label, h.label).not.toMatch(INTERNAL);
+  });
+
+  it('with numbers on, only the cents and milliseconds appear, never the grader\'s words', () => {
+    const { m } = model({ showNumbers: true });
+    for (const n of m.notes) for (const line of n.inspector) expect(line, line).not.toMatch(/credit|threshold|clarity|detector|re-?judg|live view|during the try|whole (try|performance)/i);
   });
 });

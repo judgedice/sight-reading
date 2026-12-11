@@ -12,6 +12,7 @@ import { SegmentedControl, Toggle } from '../../../../ui/components/form/index.t
 import type { Insets } from '../../../../ui/layout-table.ts';
 import { Glyph, openOverlayCount, Popover } from '../../../../ui/primitives/index.ts';
 import { ScoreFrame, type Box, type FrameLayoutInfo, type FrameNotation, type ScoreFrameController, type SoundingSource } from '../../../../ui/score-frame/index.ts';
+import { visibleRejudges } from '../rejudge.ts';
 import type { ReviewBus } from './bus.ts';
 import { clearExtras, decorateNotes, drawExtras, drawSelection, ghostGroup, noteGroup, setTabStop, systemSvgs } from './dom.ts';
 import { buildReview, hasTrack, heardTrace, inspectorFor, sameTarget, slipsFor, stepSlip, type GhostSpeller, type HeardTraceSource, type ReviewModel, type SlipFilter, type SlipTarget } from './model.ts';
@@ -46,7 +47,7 @@ export interface ReviewProps {
    * not graded.", and no My take / Clean score switch or slip stepper (05 section 8.11, 06 section 6.15).
    */
   clean?: boolean;
-  /** Bar wash by 0-based measure index: the bar Listen is playing, or the tapped bar Listen will start from. */
+  /** Accepted for the screens that pass it, never drawn: the reviewed score has no bar shading (the sounding note glows instead). */
   highlightBar?: number | null;
   /** A tap on a bar away from a note or mark (0-based measure index), e.g. to start Listen there. */
   onBarTap?: (barIndex: number) => void;
@@ -72,6 +73,7 @@ const FILTER_TEXT: Record<Exclude<SlipFilter, 'all'>, ReviewTextKey> = {
   correct: 'review.filter.correct',
   timing: 'review.filter.timing',
   pitch: 'review.filter.pitch',
+  short: 'review.filter.short',
   wrong: 'review.filter.wrong',
   missed: 'review.filter.missed',
   extra: 'review.filter.extra',
@@ -92,7 +94,8 @@ const isEditable = (t: EventTarget | null): boolean => {
 };
 
 export function Review(props: ReviewProps) {
-  const { record, prepared, expected, tolerances, configs, loadNotation, spell, showNumbers = true, keyboardShortcuts = true, bus } = props;
+  const { prepared, expected, tolerances, configs, loadNotation, spell, showNumbers = true, keyboardShortcuts = true, bus } = props;
+  const record = useMemo(() => visibleRejudges(props.record), [props.record]);
   const forcedClean = props.clean === true;
   const instrument = configs.instrumentById[record.instrumentId];
   const uid = `rv${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
@@ -411,7 +414,7 @@ export function Review(props: ReviewProps) {
         ) : null}
         <div className="rv-toolbar-end">
           {switchShown ? (
-            <span className="rv-show-heard" data-testid="show-heard" data-available={trace ? 'true' : 'false'} title={noTrack ? rtext(noTrackKey) : undefined}>
+            <span className="rv-show-heard" data-testid="show-heard" data-available={trace ? 'true' : 'false'}>
               <Toggle checked={traceShown} label={rtext('results.showHeard')} disabled={!trace} describedBy={noTrack && !props.caption ? noTrackId : undefined} onChange={setShowHeard} />
             </span>
           ) : null}
@@ -428,7 +431,7 @@ export function Review(props: ReviewProps) {
           arrangement="all"
           purpose="review"
           clean={clean}
-          highlightBar={props.highlightBar ?? null}
+          highlightBar={null}
           sounding={props.sounding ?? null}
           {...(props.onBarTap ? { onBarTap: props.onBarTap } : {})}
           label={rtext('review.label')}

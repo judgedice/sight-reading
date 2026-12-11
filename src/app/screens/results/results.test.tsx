@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ghostVisual, noteVisual } from '../../../notation/visual-states.ts';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AppSettings, AttemptRecord, PlayerProfile, ProgressEvent, Tip } from '../../../core/types.ts';
 import { idleSoundView, type ListenOptions, type SoundView } from '../../../session/index.ts';
@@ -351,7 +354,7 @@ describe('ResultsPanel', () => {
     expect($('[data-testid="res-review-sub"]').textContent).toContain(rec.credit.work);
     expect(head.textContent).toContain(copy('review.explain'));
     const legend = [...$('[data-testid="res-legend"]').querySelectorAll('li')].map((li) => li.textContent);
-    expect(legend).toEqual([copy('review.legend.right'), copy('review.legend.early'), copy('review.legend.late'), copy('review.legend.sharp'), copy('review.legend.flat'), copy('review.legend.wrong'), copy('review.legend.missed'), copy('review.legend.extra')]);
+    expect(legend).toEqual([copy('review.legend.right'), copy('review.legend.early'), copy('review.legend.late'), copy('review.legend.sharp'), copy('review.legend.flat'), copy('review.legend.short'), copy('review.legend.wrong'), copy('review.legend.missed'), copy('review.legend.extra')]);
     // The heading sits above the score, the key below it.
     const card = $('[data-testid="res-score"]');
     expect(head.compareDocumentPosition($('[data-testid="fake-score"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -504,7 +507,7 @@ describe('ResultsPanel', () => {
     expect(onStayAt).toHaveBeenCalledWith('flute', 5);
   });
 
-  it('actions in the header on desktop: Next piece, Try again (practice) with its tooltip, Change setup', () => {
+  it('actions in the header on desktop: Next piece, Try again (practice), Change setup', () => {
     const onNext = vi.fn();
     const onTryAgain = vi.fn();
     const onChangeSetup = vi.fn();
@@ -518,7 +521,8 @@ describe('ResultsPanel', () => {
     expect(onNext).toHaveBeenCalledTimes(1);
     expect(onTryAgain).toHaveBeenCalledTimes(1);
     expect(onChangeSetup).toHaveBeenCalledTimes(1);
-    expect(document.querySelector(`[title="${copy('results.practice.tooltip')}"]`)).toBeTruthy();
+    // No tooltip on Try again: its label says it is practice, and a hover line about XP is one more place to disagree.
+    expect(head.querySelector('[title]')).toBeNull();
   });
 
   it('phones: the bar with Next piece and Try again is always there; the page end keeps the quieter actions', () => {
@@ -1244,5 +1248,126 @@ describe('a scale try on results (PLAN ruling 68)', () => {
     renderScreen(f);
     click(button(copy('action.nextScale')));
     expect(q('[data-testid="session-summary"]')).toBeNull();
+  });
+});
+
+
+describe('round 6 review screen: short notes, the key, XP, tooltips', () => {
+  const render = (props: Partial<Parameters<typeof ResultsPanel>[0]> & { record: AttemptRecord }): void => {
+    m = mount(<ResultsPanel configs={cfg} {...props} />);
+  };
+  const pageText = (): string => document.body.textContent ?? '';
+
+  it('counts a right note held short as held short, not as right, and the counts line, filter and key agree', () => {
+    const rec = attemptFrom('case01-perfect-flute-l4');
+    const s = rec.score!;
+    const rightIdx = rec.judgments.findIndex((j) => j.status === 'matched' && j.timing === 'on-time' && (j.pitch === 'in-tune' || j.pitch === 'not-graded'));
+    const held = { ...rec, judgments: rec.judgments.map((j, i) => (i === rightIdx || i === rightIdx + 1 ? { ...j, duration: 'short' as const, heldRatio: 0.69 } : j)) };
+    const parts = countParts(s, held.judgments);
+    const bothRight = held.judgments.slice(rightIdx, rightIdx + 2).filter((j) => j.timing === 'on-time' && (j.pitch === 'in-tune' || j.pitch === 'not-graded')).length;
+    expect(parts.find((p) => p.kind === 'correct')!.n).toBe(s.diagnostics.counts.correct - bothRight);
+    expect(parts.find((p) => p.kind === 'short')!.label).toBe(copy('results.counts.short', { n: 2 }));
+    expect(countParts(s).some((p) => p.kind === 'short')).toBe(false);
+    const onSelectVerdict = vi.fn();
+    render({ record: held, onSelectVerdict });
+    click($('.res-count-button[data-count="short"]'));
+    expect(onSelectVerdict).toHaveBeenCalledWith('short');
+  });
+
+  it('the key lists only marks the score draws, each as drawn there: a right note is the dot, never a check', () => {
+    render({ record: attemptFrom('case01-perfect-flute-l4'), review: <div data-testid="fake-score" /> });
+    const drawn = new Set<string>();
+    for (const mode of ['live', 'review'] as const)
+      for (const phase of ['pending', 'active', 'judged', 'missed'] as const)
+        for (const timing of [undefined, 'on-time', 'early', 'late'] as const)
+          for (const pitch of [undefined, 'in-tune', 'sharp', 'flat', 'wrong-pitch', 'octave'] as const)
+            for (const short of [false, true]) {
+              const v = noteVisual({ phase, ...(timing ? { timing } : {}), ...(pitch ? { pitch } : {}), ...(short ? { short } : {}) }, mode, false);
+              v.laneGlyphs.forEach((g) => drawn.add(g));
+            }
+    for (const g of [ghostVisual({ detectedId: 1, scoreBeat: 0, writtenPitch: { step: 'C', alter: 0, octave: 4 }, kind: 'extra', centsError: null, targetExpectedIdx: null, displaced: false }, 'review', false).laneGlyph]) if (g) drawn.add(g);
+    const keyGlyphs = [...$('[data-testid="res-legend"]').querySelectorAll('li')].map((li) => li.getAttribute('data-glyph')!);
+    expect(keyGlyphs.length).toBeGreaterThan(5);
+    for (const g of keyGlyphs) expect(drawn.has(g), `${g} is in the key but the score never draws it`).toBe(true);
+    expect(keyGlyphs).toContain('dot');
+    expect(keyGlyphs).not.toContain('check');
+    // Each glyph in the key is the sprite symbol the score uses.
+    expect($('[data-testid="res-legend"] li[data-glyph="dot"] use').getAttribute('href')).toBe('#dot');
+  });
+
+  it('the key is compact and quiet: caption size, muted, one flex row, no rule or heading of its own', () => {
+    const css = readFileSync(join(__dirname, 'results.css'), 'utf8');
+    const rule = (sel: string): string => css.match(new RegExp(`${sel.replace(/[.[\]]/g, '\\$&')} \\{([^}]*)\\}`))![1]!;
+    expect(rule('.res-legend')).toMatch(/font-size: var\(--type-caption-size\)/);
+    expect(rule('.res-legend')).toMatch(/color: var\(--text-muted\)/);
+    expect(rule('.res-legend')).toMatch(/flex-wrap: wrap/);
+    expect(rule('.res-legend')).not.toMatch(/border|flex-direction: column/);
+    expect(rule('.res-legend-list')).toMatch(/display: contents/);
+  });
+
+  it('"How it went" and the page are tight: small card padding, short rows, small gaps, a score-sized grade', () => {
+    const css = readFileSync(join(__dirname, 'results.css'), 'utf8');
+    const rule = (sel: string): string => css.match(new RegExp(`${sel.replace(/[.[\]]/g, '\\$&')} \\{([^}]*)\\}`))![1]!;
+    expect(rule('.res-how.res-card')).toMatch(/padding: var\(--space-3\) var\(--space-4\)/);
+    expect(rule('.res-comp')).toMatch(/min-block-size: 1\.75rem/);
+    expect(rule('.res-comp-value')).toMatch(/font-size: var\(--type-small-size\)/);
+    expect(rule('.res-page')).toMatch(/gap: var\(--space-3\)/);
+    expect(rule('.res-grade-letter')).toMatch(/font-size: 4\.5rem/);
+    expect(rule('.res-toolbar')).toMatch(/min-block-size: 3rem/);
+    expect(css).not.toMatch(/\d(px)\b/);
+  });
+
+  it('XP is said one way on every kind of try', () => {
+    const base = attemptFrom('case01-perfect-flute-l4');
+    const xpWords = (): string => (pageText().match(/[^.]*\bXP\b[^.]*\./g) ?? []).join(' ');
+    // Ranked: "+N XP", and nothing says it earns none.
+    render({ record: base });
+    expect(pageText()).toContain(`+${base.score!.xp.total} XP`);
+    expect(pageText()).not.toMatch(/no XP|earns? no XP/i);
+    m?.unmount();
+    // Practice, and not calibrated: "+N XP. Practice earns a quarter", the reason offers no XP promise, and no tooltip talks about XP.
+    const practice = { ...base, score: { ...base.score!, ranked: false, rankedReasons: ['practice-mode', 'calibration'] as const, xp: { total: 3, base: 12, factors: [{ id: 'practice', value: 0.25 }] } } } as unknown as AttemptRecord;
+    render({ record: practice, onTryAgain: vi.fn() });
+    expect(pageText()).toContain(copy('results.xp.practice', { xp: 3 }));
+    expect(pageText()).not.toMatch(/to earn XP|earn XP on this device|no XP/i);
+    expect([...document.querySelectorAll('[title]')].map((e) => e.getAttribute('title')).join(' ')).not.toMatch(/XP/);
+    m?.unmount();
+    // A scale practice try and a chart drill: no XP, said once, in the words of what it is, and no "+N XP".
+    const scale = { ...base, kind: 'scale' as const, scale: { id: 'five-note-c' } as never, score: { ...base.score!, ranked: false } } as unknown as AttemptRecord;
+    render({ record: scale });
+    expect($('[data-testid="res-scale-practice"]').textContent).toBe(copy('results.scale.practice'));
+    expect(pageText()).not.toMatch(/\+\d+ XP/);
+    m?.unmount();
+    const drill = { ...scale, scale: { id: 'x', changes: { drill: 'roots' } } as never } as AttemptRecord;
+    render({ record: drill });
+    expect($('[data-testid="res-scale-practice"]').textContent).toBe(copy('results.drill.practice'));
+    expect(xpWords()).not.toMatch(/Scales are/);
+    m?.unmount();
+    // Not graded and void: no XP value.
+    render({ record: { ...base, listening: false, score: null } as AttemptRecord });
+    expect(pageText()).not.toMatch(/\+\d+ XP/);
+  });
+
+  it('a void try shows no XP line at all', () => {
+    const base = attemptFrom('case01-perfect-flute-l4');
+    render({ record: { ...base, endReason: 'void', voidReason: 'no-signal', score: null, judgments: [], detected: [] } as unknown as AttemptRecord });
+    expect(pageText()).not.toMatch(/XP/);
+  });
+
+  it('no mark, button or badge on the page carries a tooltip with thresholds, credit or detector terms', () => {
+    const rec = attemptFrom('case10-incomplete');
+    render({ record: rec, onTryAgain: vi.fn(), onNext: vi.fn() });
+    const titles = [...document.querySelectorAll('[title]')].map((e) => e.getAttribute('title')!);
+    for (const t of titles) expect(t, t).not.toMatch(/\d|credit|threshold|clarity|detector|capped|re-?judg/i);
+    expect(copy('badge.incomplete.tooltip')).not.toMatch(/\d|cap/i);
+  });
+
+  it('a try where every note is flagged re-judged and no live view was stored shows no changed-marks button, count or banner', () => {
+    const base = attemptFrom('case09-trumpet-wrong-partial');
+    const all = { ...base, judgments: base.judgments.map((j) => ({ ...j, rejudged: true })), debug: undefined } as unknown as AttemptRecord;
+    render({ record: all, onShowRejudged: vi.fn(), onSelectVerdict: vi.fn() });
+    expect(q('.res-count-button[data-count="rejudged"]')).toBeNull();
+    expect(pageText()).not.toContain(copy('results.rejudged.banner'));
+    expect(pageText()).not.toContain(copy('results.rejudged.banner.unsteady'));
   });
 });

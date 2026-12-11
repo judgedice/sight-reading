@@ -9,7 +9,6 @@ import type {
   GhostNote,
   Instrument,
   KeySig,
-  LiveJudgment,
   NoteJudgment,
   NoteVisualState,
   PatternResult,
@@ -27,7 +26,7 @@ import { rtext, sentence, type ReviewTextKey } from './text.ts';
 export type GhostSpeller = (playedConcertMidi: number, target: ExpectedNote | null, key: KeySig, inst: Instrument) => SpelledPitch;
 
 /** A slip-stepper restriction (04 §6.5): a count in the counts line, the re-judged button, or every slip. */
-export type SlipFilter = 'all' | 'rejudged' | 'correct' | 'timing' | 'pitch' | 'wrong' | 'missed' | 'extra';
+export type SlipFilter = 'all' | 'rejudged' | 'correct' | 'timing' | 'pitch' | 'short' | 'wrong' | 'missed' | 'extra';
 
 export type SlipTarget = { kind: 'note'; idx: number; beat: number } | { kind: 'extra'; detectedId: number; beat: number };
 
@@ -242,12 +241,13 @@ export function noteStateOf(j: NoteJudgment): NoteVisualState {
   const s: NoteVisualState = { phase: 'judged', marginal: j.marginal, rejudged: j.rejudged };
   if (j.timing) s.timing = j.timing;
   if (j.pitch) s.pitch = j.pitch;
+  if (j.duration === 'short') s.short = true;
   return s;
 }
 
 export function isError(j: NoteJudgment): boolean {
   if (j.status === 'missed') return true;
-  return j.timing === 'early' || j.timing === 'late' || (j.pitch !== null && PITCH_ERRORS.has(j.pitch));
+  return j.timing === 'early' || j.timing === 'late' || (j.pitch !== null && PITCH_ERRORS.has(j.pitch)) || j.duration === 'short';
 }
 
 function kindsOf(j: NoteJudgment): SlipFilter[] {
@@ -257,6 +257,7 @@ function kindsOf(j: NoteJudgment): SlipFilter[] {
     if (j.timing === 'early' || j.timing === 'late') k.push('timing');
     if (j.pitch === 'sharp' || j.pitch === 'flat') k.push('pitch');
     if (j.pitch === 'wrong-pitch' || j.pitch === 'octave') k.push('wrong');
+    if (j.duration === 'short') k.push('short');
     if (k.length === 0) k.push('correct');
   }
   if (j.rejudged) k.push('rejudged');
@@ -301,15 +302,6 @@ const VERDICT_WORD: Record<string, ReviewTextKey> = {
   missed: 'verdict.missed',
 };
 
-function liveWas(live: LiveJudgment | undefined): string | null {
-  if (!live) return null;
-  if (live.status === 'missed') return rtext('verdict.missed');
-  const words: string[] = [];
-  if (live.timing === 'early' || live.timing === 'late') words.push(rtext(VERDICT_WORD[live.timing]!));
-  if (live.pitch && PITCH_ERRORS.has(live.pitch)) words.push(rtext(VERDICT_WORD[live.pitch]!));
-  return words.length ? words.join(', ') : rtext('verdict.right');
-}
-
 interface Ctx {
   record: AttemptRecord;
   prepared: PreparedExcerpt;
@@ -318,7 +310,6 @@ interface Ctx {
   patternName: (id: string) => string | undefined;
   showNumbers: boolean;
   patterns: PatternResult[];
-  live: Map<number, LiveJudgment>;
 }
 
 function timingPhrase(c: Ctx, j: NoteJudgment): string {
@@ -362,7 +353,7 @@ function verdictLines(c: Ctx, e: ExpectedNote, j: NoteJudgment): string[] {
     const dir = j.pitch === 'flat' || (j.pitch !== 'sharp' && cents < 0) ? 'flat' : 'sharp';
     const direction = rtext(dir === 'flat' ? 'verdict.flat' : 'verdict.sharp');
     if (!c.showNumbers) out.push(sentence(direction));
-    else out.push(rtext(c.instrument.relativePitch ? 'results.inspector.centsVoice' : 'results.inspector.cents', { cents: Math.round(Math.abs(cents)), direction }));
+    else out.push(rtext('results.inspector.cents', { cents: Math.round(Math.abs(cents)), direction }));
   }
   if (j.pitch === 'wrong-pitch') out.push(sentence(rtext('verdict.wrongNote')));
   if (j.pitch === 'octave') out.push(sentence(rtext('verdict.wrongOctave')));
@@ -372,15 +363,6 @@ function verdictLines(c: Ctx, e: ExpectedNote, j: NoteJudgment): string[] {
   }
   if (j.duration === 'short') out.push(sentence(rtext('verdict.heldTooShort')));
   return out;
-}
-
-function rejudgedLine(c: Ctx, j: NoteJudgment): string | null {
-  if (!j.rejudged) return null;
-  const was = liveWas(c.live.get(j.expectedIdx));
-  // The catalogue line ends "it was on time", so it is used only when that is what the final judgment says.
-  const finalOnTimeRight = j.status === 'matched' && j.timing === 'on-time' && !(j.pitch !== null && PITCH_ERRORS.has(j.pitch));
-  if (was !== null && finalOnTimeRight) return rtext('results.inspector.reJudged', { was });
-  return rtext('results.rejudged.why');
 }
 
 function patternLine(c: Ctx, idx: number): string | null {
@@ -398,8 +380,6 @@ export function buildReview(input: ReviewInput): ReviewModel {
   const { record, prepared, expected, instrument, spell } = input;
   const bpm = record.bpm;
   const key = prepared.writtenKey;
-  const live = new Map<number, LiveJudgment>();
-  for (const l of record.debug?.live ?? []) live.set(l.expectedIdx, l);
   const c: Ctx = {
     record,
     prepared,
@@ -408,7 +388,6 @@ export function buildReview(input: ReviewInput): ReviewModel {
     patternName: input.patternName ?? (() => undefined),
     showNumbers: input.showNumbers ?? true,
     patterns: record.score?.patterns ?? [],
-    live,
   };
   const det = new Map(record.detected.map((d) => [d.id, d]));
   const table = barTable(prepared);
@@ -467,8 +446,6 @@ export function buildReview(input: ReviewInput): ReviewModel {
       if (words.length === 0) words.push(rtext(isError(j) ? VERDICT_WORD[j.timing ?? 'late']! : 'verdict.right'));
       ariaLabel = rtext('a11y.note', { bar: e.bar, beat: beatText(e.beatInBar), written, value, played: speakPitch(p, key, e.writtenPitch), timing: a11yTiming(c, j), verdict: words.join(', ') });
     }
-    const rj = rejudgedLine(c, j);
-    if (rj) inspector.push(rj);
     const pl = patternLine(c, e.idx);
     if (pl) inspector.push(pl);
     notes.push({ idx: e.idx, bar: e.bar, beatInBar: e.beatInBar, beat: e.onsetBeat, state: noteStateOf(j), error: isError(j), kinds: kindsOf(j), rejudged: j.rejudged, ghost, inspector, ariaLabel });
@@ -547,6 +524,7 @@ const HEAT_DETAIL: [string, ReviewTextKey][] = [
   ['flat', 'verdict.flat'],
   ['wrong-pitch', 'verdict.wrongNote'],
   ['octave', 'verdict.wrongOctave'],
+  ['short', 'verdict.heldTooShort'],
   ['missed', 'verdict.missed'],
 ];
 
@@ -560,6 +538,7 @@ function heatCells(t: BarTable, notes: readonly ReviewNote[], judgments: Map<num
       const ks: string[] = j.status === 'missed' ? ['missed'] : [];
       if (j.timing === 'early' || j.timing === 'late') ks.push(j.timing);
       if (j.pitch !== null && PITCH_ERRORS.has(j.pitch)) ks.push(j.pitch);
+      if (j.duration === 'short') ks.push('short');
       for (const k of ks) tally.set(k, (tally.get(k) ?? 0) + 1);
     }
     const detail = HEAT_DETAIL.filter(([k]) => tally.has(k))

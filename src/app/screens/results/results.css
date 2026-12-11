@@ -16,7 +16,7 @@
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: var(--space-4);
-  min-block-size: 4rem;
+  min-block-size: 3rem;
   padding: 0 var(--space-5);
   border-block-end: 0.0625rem solid var(--border);
   background: var(--bg);
@@ -47,11 +47,11 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-3);
   inline-size: 100%;
   max-inline-size: 77.5rem;
   margin-inline: auto;
-  padding: var(--space-5) 2.5rem 3.5rem;
+  padding: var(--space-3) 2.5rem 2rem;
 }
 
 .res-card {
@@ -69,7 +69,7 @@
 .res-head {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--space-5);
 }
 
@@ -77,19 +77,19 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
   min-inline-size: 0;
 }
 
 .res-grade {
   display: flex;
-  align-items: flex-end;
-  gap: var(--space-5);
+  align-items: center;
+  gap: var(--space-4);
 }
 
 .res-grade-letter {
   font-family: var(--type-grade-family);
-  font-size: var(--type-grade-size);
+  font-size: 4.5rem;
   line-height: var(--type-grade-line);
   font-weight: var(--type-grade-weight);
   letter-spacing: var(--type-grade-tracking);
@@ -116,8 +116,8 @@
 
 .res-grade-number {
   font-family: var(--type-display-family);
-  font-size: var(--type-display-size);
-  line-height: var(--type-display-line);
+  font-size: var(--type-h1-size);
+  line-height: var(--type-h1-line);
   font-weight: var(--type-display-weight);
   font-variant-numeric: tabular-nums;
 }
@@ -130,8 +130,8 @@
 
 .res-grade-line {
   max-inline-size: 16rem;
-  margin: var(--space-1) 0 0;
-  font-size: var(--type-body-size);
+  margin: 0;
+  font-size: var(--type-small-size);
   font-weight: 500;
 }
 
@@ -158,7 +158,7 @@
   flex: 1 1 auto;
   flex-direction: column;
   align-items: flex-end;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-inline-size: 0;
 }
 
@@ -223,9 +223,10 @@
   gap: var(--space-3);
 }
 
+/* Tall enough to hit, no taller: the score is the main thing on this page. */
 .res-actions-head .ui-button {
-  min-block-size: 3.25rem;
-  padding-inline: 1.375rem;
+  min-block-size: 2.75rem;
+  padding-inline: 1.125rem;
   font-size: var(--type-body-size);
 }
 
@@ -265,78 +266,83 @@
 .res-score {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: 1.125rem;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
 }
 
-/* The review heading and the key to its marks: this card is a marked copy, not the score to play from. */
+/* The review heading and the key to its marks: this card is a marked copy, not the score to play from. One tight row. */
 .res-review-head {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding-block-end: var(--space-3);
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  padding-block-end: var(--space-2);
   border-block-end: 0.0625rem solid var(--border);
 }
 
 .res-review-title {
   margin: 0;
   font-family: var(--type-h2-family);
-  font-size: var(--type-h2-size);
-  line-height: var(--type-h2-line);
+  font-size: var(--type-h3-size);
+  line-height: var(--type-h3-line);
   font-weight: var(--type-h2-weight);
 }
 
 .res-review-sub {
-  margin: 0;
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line);
-}
-
-.res-review-explain {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
 }
 
+.res-review-explain {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+/* The key: secondary weight, one line where it fits, each mark drawn as the score draws it. */
 .res-legend {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding-block-start: var(--space-3);
-  border-block-start: 0.0625rem solid var(--border);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
 }
 
 .res-legend-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  display: contents;
 }
 
 .res-legend-item {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
 }
 
-.res-legend-item[data-tone='ok'] svg {
-  color: var(--ok);
+.res-legend-item svg {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
 }
 
-.res-legend-item[data-tone='slip'] svg {
+.res-legend-item[data-glyph='dot'] svg {
+  color: var(--correct);
+}
+
+.res-legend-item[data-glyph='extra'] svg {
+  color: var(--ghost);
+}
+
+.res-legend-item:not([data-glyph='dot']):not([data-glyph='extra']) svg {
   color: var(--error);
 }
 
 .res-legend-ghost {
   margin: 0;
-  color: var(--text-muted);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
 }
 
 .res-clean-line,
@@ -380,10 +386,11 @@
 
 /* ---- "One thing to try" and "How it went" ---- */
 
+/* "How it went" and the tip are supporting; they sit under the score and take little room. */
 .res-cols {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: 1.25rem;
+  gap: var(--space-3);
   align-items: start;
 }
 
@@ -518,9 +525,13 @@
 .res-how-title {
   margin: 0 0 var(--space-2);
   font-family: var(--type-h3-family);
-  font-size: var(--type-h3-size);
-  line-height: var(--type-h3-line);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
   font-weight: var(--type-h3-weight);
+}
+
+.res-how.res-card {
+  padding: var(--space-3) var(--space-4);
 }
 
 .res-comps {
@@ -532,8 +543,8 @@
   display: grid;
   grid-template-columns: 6.875rem minmax(0, 1fr) 2.5rem;
   align-items: center;
-  gap: var(--space-4);
-  min-block-size: 2.5rem;
+  gap: var(--space-3);
+  min-block-size: 1.75rem;
 }
 
 .res-comp-label {
@@ -569,15 +580,15 @@
 
 .res-comp-value {
   text-align: end;
-  font-size: var(--type-h3-size);
+  font-size: var(--type-small-size);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .res-how-line {
-  margin-block-start: var(--space-3) !important;
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line);
+  margin-block-start: var(--space-2) !important;
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
 }
 
 .res-how-focus {
@@ -591,7 +602,7 @@
 .res-counts {
   display: flex;
   flex-wrap: wrap;
-  margin: var(--space-4) 0 0 !important;
+  margin: var(--space-2) 0 0 !important;
   color: var(--text-muted);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
@@ -728,7 +739,7 @@
   inset-block-end: 0;
   z-index: var(--z-sticky);
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-2);
   padding: 0.625rem 0.875rem calc(var(--space-3) + env(safe-area-inset-bottom, 0rem));
   border-block-start: 0.0625rem solid var(--border);
@@ -738,8 +749,12 @@
 
 .res-pinned .ui-button {
   min-block-size: 3.25rem;
+  min-inline-size: 0;
   padding-inline: 0.625rem;
   justify-content: center;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
 }
 
 @media (max-width: 43.6875rem) {
@@ -775,14 +790,15 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
-  margin: 0;
+  /* The touch box stays full height; the line only takes its text's room on the page. */
+  margin: calc(var(--space-3) * -1) 0;
   color: var(--text-muted);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
 }
 
 .res-tries-link {
-  min-block-size: 2.75rem;
+  min-block-size: var(--target-min);
   padding: 0;
   border: 0;
   background: none;
@@ -796,8 +812,8 @@
 .res-sure {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  margin-block-start: var(--space-4);
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
 }
 
 .res-diag {

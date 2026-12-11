@@ -65,10 +65,10 @@ export function Summary({ record, configs, profile, onPlayAgain, diagnostics }: 
   const instrument = configs.instrumentById[record.instrumentId];
   const rows = componentRows(record, instrument);
   const focus = focusComponent(s);
-  const counts = countParts(s);
+  const counts = countParts(s, record.judgments);
   const notes = diagnosticLines(s);
   // A scale try earned nothing: its line says so (PLAN ruling 68).
-  const xp = record.kind === 'scale' ? copy('results.scale.practice') : xpView(record, configs, profile).headline;
+  const xp = record.kind === 'scale' ? copy(record.scale?.changes !== undefined ? 'results.drill.practice' : 'results.scale.practice') : xpView(record, configs, profile).headline;
   const sure = sureFacts(record);
   return (
     <div className="hist-summary" data-testid="attempt-summary" data-state="graded">

@@ -45,7 +45,7 @@ export function vexflowRenderCount(): number {
   return globalRenderCount;
 }
 
-const STATE_ATTRS = ['data-phase', 'data-timing', 'data-pitch', 'data-provisional', 'data-marginal', 'data-rejudged'] as const;
+const STATE_ATTRS = ['data-phase', 'data-timing', 'data-pitch', 'data-provisional', 'data-marginal', 'data-rejudged', 'data-short'] as const;
 
 /** Write a NoteVisualState as data-* on a note group (04 §6: idempotent; absent fields remove the attribute). */
 export function writeNoteState(g: Element, s: NoteVisualState): void {
@@ -56,6 +56,7 @@ export function writeNoteState(g: Element, s: NoteVisualState): void {
     'data-provisional': s.provisional ? 'true' : undefined,
     'data-marginal': s.marginal ? 'true' : undefined,
     'data-rejudged': s.rejudged ? 'true' : undefined,
+    'data-short': s.short ? 'true' : undefined,
   };
   for (const a of STATE_ATTRS) {
     const v = values[a];

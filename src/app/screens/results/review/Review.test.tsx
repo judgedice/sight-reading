@@ -133,7 +133,7 @@ describe('<Review> interactions', () => {
   it('click opens the inspector for what was played versus written; Esc closes it', async () => {
     const { root } = await render();
     click(noteEl(root, LATE));
-    expect(inspectorLines()).toEqual(['Bar 1, beat 2', 'Written C5 (eighth)', 'Played C5, 120 ms late (about a sixteenth)', 'Late (partial credit)']);
+    expect(inspectorLines()).toEqual(['Bar 1, beat 2', 'Written C5 (eighth)', 'Played C5, 120 ms late (about a sixteenth)', 'Late by a little']);
     expect(root.querySelector('rect.rv-select-ring')).not.toBeNull();
     key(document, 'Escape');
     expect(inspector()).toBeNull();
@@ -300,11 +300,10 @@ describe('<Review> redesign (06 sections 6.15, 7)', () => {
     expect(root.querySelector('.sf-host')!.hasAttribute('data-clean')).toBe(true);
   });
 
-  it('washes the Listen bar by index', async () => {
+  it('draws no bar shading on the reviewed score, whichever bar Listen is on or was tapped', async () => {
     const { root } = await render({ highlightBar: 2 });
-    const hl = root.querySelectorAll('.sf-hl-bar');
-    expect(hl).toHaveLength(1);
-    expect(hl[0]!.getAttribute('data-bar-index')).toBe('2');
+    expect(root.querySelectorAll('.sf-hl-bar')).toHaveLength(0);
+    expect(root.querySelectorAll('.sf-hl')).toHaveLength(0);
   });
 
   it('a tap on a bar away from the notes reports its index; a tap on a note opens the inspector instead', async () => {

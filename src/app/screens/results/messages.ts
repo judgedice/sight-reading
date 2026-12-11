@@ -59,6 +59,7 @@ export const RESULTS_MESSAGES: readonly ResultsMessage[] = [
   { key: 'badge.practice', group: 'headline', when: () => 'The mode label of a graded try that does not count toward rank and level (the reason, if any, is the note beside it).' },
   { key: 'badge.incomplete', group: 'headline', when: (c) => `The label of a try where fewer than ${pct(c.grading.gates.incompleteBelowMatchedFrac)} of the written notes were matched.` },
   { key: 'results.scale.practice', group: 'headline', when: () => 'In place of the XP and rank line after a scale try that is not a kept score: scales are practice.' },
+  { key: 'results.drill.practice', group: 'headline', when: () => 'In place of the XP and rank line after a drill from a chart: drills are practice and never move the difficulty.' },
   { key: 'xp.headline', group: 'headline', when: () => 'After a ranked try that earned XP and is not in the level window.', vars: { xp: 42 } },
   { key: 'results.xp.ranked.window', group: 'headline', when: (c) => `After a ranked try that went into the level window: the count of tries at ${c.progression.levelWindow.offer.score} or more, out of the ${c.progression.levelWindow.offer.minCount} needed to be offered the next difficulty.`, vars: { xp: 42, n: 2, need: 3 } },
   { key: 'xp.practice', group: 'headline', when: (c) => `After a practice try that earns a share of the XP (${pct(c.progression.xp.practiceMult)}) because it is a repeat or a practice try after the first of the day.`, vars: { xp: 10, percent: 25 } },
@@ -79,7 +80,7 @@ export const RESULTS_MESSAGES: readonly ResultsMessage[] = [
   { key: 'ranked.reason.skip-limit', group: 'note', when: () => 'The excerpt came after a skip, and skips are limited for kept scores.' },
   { key: 'ranked.reason.listened-first', group: 'note', when: () => 'The player pressed Listen first before the try.' },
   { key: 'ranked.reason.clockRate', group: 'note', when: () => 'The device\'s audio clock ran unevenly during the try.' },
-  { key: 'badge.incomplete.tooltip', group: 'note', when: (c) => `Shown with the Incomplete label: fewer than ${pct(c.grading.gates.incompleteBelowMatchedFrac)} of the notes were matched, so the score is capped.`, vars: { cap: 50 } },
+  { key: 'badge.incomplete.tooltip', group: 'note', when: (c) => `Shown with the Incomplete label: fewer than ${pct(c.grading.gates.incompleteBelowMatchedFrac)} of the notes were matched, so the score is capped.` },
   { key: 'badge.timingOffset', group: 'note', when: () => 'Under the score of a graded try when the timing calibration is only an estimate (reported by the device, or not measured).' },
   { key: 'void.interrupted', group: 'note', when: () => 'A void try: the player or the app interrupted it (leaving, a phone call, the app going to the background).' },
   { key: 'void.noSignal', group: 'note', when: (c) => `A void try: no sound reached the app for ${c.grading.gates.voidNoSignalSec} seconds or more.` },
@@ -95,7 +96,6 @@ export const RESULTS_MESSAGES: readonly ResultsMessage[] = [
   { key: 'results.stops', group: 'note', when: () => 'In "How it went": the player stopped playing for a while inside the excerpt, one line for each stop.', vars: { n: 1, bar: 4, beats: 3 } },
   { key: 'results.restart', group: 'note', when: () => 'In "How it went": the player went back and replayed notes, one line for each restart.', vars: { bar: 3, n: 4 } },
   { key: 'results.rejudged', group: 'note', when: () => 'A button under the counts when at least one mark changed after the try: the live view and the final look at the whole try disagreed. It steps through those marks.', vars: { n: 3 } },
-  { key: 'results.rejudged.why', group: 'note', when: () => 'In the details of a note whose mark changed after the try, and in the explanation of the changed-marks filter.' },
 
   // ---- how sure we are ---------------------------------------------------------------------------------------------
   { key: 'sure.clear', group: 'confidence', when: (c) => `Nearly every note was steady: at least ${pct(c.grading.ui.sure.clearAgree)} of the heard notes had frames that agree on one pitch, and at most ${c.grading.ui.sure.clearMaxChanged} marks changed after the try.`, vars: { steady: 27, total: 28 } },

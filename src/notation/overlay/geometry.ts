@@ -71,6 +71,7 @@ export const GLYPH_COLOUR: Record<LaneGlyphId | 'plus-n', string> = {
   wrong: 'var(--error)',
   missed: 'var(--error)',
   octave: 'var(--error)',
+  short: 'var(--error)',
   extra: 'var(--ghost)',
   replay: 'var(--ghost-replay)',
   'plus-n': 'var(--ghost)',

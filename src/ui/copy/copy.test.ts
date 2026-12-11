@@ -188,7 +188,6 @@ describe('en.json catalogue', () => {
       'play.status.bar',
       'results.scoring',
       'results.rejudged',
-      'results.rejudged.why',
       'credit.line',
       'credit.work',
       'credit.workOnly',
@@ -197,7 +196,6 @@ describe('en.json catalogue', () => {
       'credit.adapted',
       'rankup.headline',
       'streak.atRisk',
-      'results.practice.tooltip',
     ] as const) {
       expect(isCopyKey(k), k).toBe(true);
     }

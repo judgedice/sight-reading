@@ -1999,6 +1999,8 @@ export interface NoteVisualState {
   provisional?: boolean;
   marginal?: boolean;
   rejudged?: boolean;
+  /** The note was held for less than its written value (final judgment only; the live view cannot know). */
+  short?: boolean;
 }
 
 /** Overlay modes (01 §5.8, 04 §6.1). */

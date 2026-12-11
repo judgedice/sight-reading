@@ -10,6 +10,7 @@ export const VERDICT_GLYPH_IDS = [
   'flat',
   'wrong',
   'missed',
+  'short',
   'octave',
   'extra',
   'replay',
