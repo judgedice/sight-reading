@@ -552,6 +552,27 @@ describe('ResultsPanel', () => {
     expect([...end.querySelectorAll('button')].map((b) => b.textContent)).toEqual([copy('action.tryAgainPractice'), copy('action.changeSetup')]);
   });
 
+  it('phones: the page leaves the pinned bar\'s own height under its last line, so the score and the key scroll clear of it', () => {
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const r = real.call(this);
+      return this.classList.contains('res-pinned') ? ({ x: 0, y: 0, top: 0, left: 0, right: 0, width: 0, height: 96, bottom: 96 } as DOMRect) : r;
+    };
+    try {
+      render({ record: attemptFrom('case01-perfect-flute-l4'), wide: false, onNext: vi.fn(), onTryAgain: vi.fn(), onChangeSetup: vi.fn() });
+      expect($('[data-testid="results-panel"]').style.getPropertyValue('--res-pinned-h')).toBe('96px');
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = real;
+    }
+    // The stylesheet pads the narrow page by that height plus a gap, and never by a bare guess alone.
+    const css = readFileSync(join(__dirname, 'results.css'), 'utf8');
+    expect(css).toMatch(/\.res-page\[data-layout='narrow'\] \{\s*padding-block-end: calc\(var\(--res-pinned-h, [\d.]+rem\) \+ var\(--space-3\)\);/);
+    // No pinned bar (wide, or nothing to act on): no padding is requested.
+    m?.unmount();
+    render({ record: attemptFrom('case01-perfect-flute-l4'), wide: true });
+    expect($('[data-testid="results-panel"]').style.getPropertyValue('--res-pinned-h')).toBe('');
+  });
+
   it('not graded (void): the heading, the void reason, the clean score with its line, and its own actions', () => {
     const rec = attemptFrom('case01-perfect-flute-l4', { score: null, endReason: 'void', voidReason: 'no-signal' });
     const onTryAgain = vi.fn();

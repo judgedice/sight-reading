@@ -5,7 +5,7 @@
  * scrolled away.
  */
 import { calibrationOutOfDate } from './model.ts';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AttemptRecord, Configs, PlayerProfile, ProgressEvent, Tip } from '../../../core/types.ts';
 import { copy } from '../../../ui/copy/copy.ts';
 import { Button } from '../../../ui/components/form/index.ts';
@@ -368,6 +368,28 @@ export function ResultsPanel(props: ResultsPanelProps) {
   const pinned = !wide && state.kind !== 'void' && Boolean(props.onNext || props.onTryAgain);
   const gradeName = s ? text('a11y.grade.heading', { grade: s.grade, score: s.score, stars: s.stars }) : '';
 
+  // The pinned bar covers the foot of the page, so the page leaves exactly its height (and the safe area) under the last line.
+  const pageRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const page = pageRef.current;
+    const bar = barRef.current;
+    if (!page) return;
+    if (!bar) {
+      page.style.removeProperty('--res-pinned-h');
+      return;
+    }
+    const sync = (): void => {
+      const h = bar.getBoundingClientRect().height;
+      if (h > 0) page.style.setProperty('--res-pinned-h', `${h}px`);
+    };
+    sync();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(sync);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, [pinned]);
+
   const left = graded && s ? (
     <section className="res-grade" aria-label={gradeName}>
       <span className="res-grade-letter" aria-hidden="true">
@@ -406,7 +428,7 @@ export function ResultsPanel(props: ResultsPanelProps) {
   const offers = <LevelCards cards={cards} h={props} dismissed={dismissed} dismiss={dismiss} />;
 
   return (
-    <div className="res-page" data-testid="results-panel" data-state={dataState} data-header={state.kind} data-layout={wide ? 'wide' : 'narrow'}>
+    <div className="res-page" ref={pageRef} data-testid="results-panel" data-state={dataState} data-header={state.kind} data-layout={wide ? 'wide' : 'narrow'}>
       <header className="res-head">
         <div className="res-head-left">
           {left}
@@ -495,7 +517,7 @@ export function ResultsPanel(props: ResultsPanelProps) {
       {props.children}
 
       {pinned ? (
-        <div className="res-pinned" data-testid="res-pinned">
+        <div className="res-pinned" ref={barRef} data-testid="res-pinned">
           {props.onNext ? <NextButton onClick={props.onNext} scale={isScale} chart={isChanges(record)} /> : null}
           {props.onTryAgain ? <Button label={text(isChanges(record) ? 'action.sameDrillAgain' : isScale ? (scale ? 'action.sameScaleAgain' : 'action.sameScaleAgainPractice') : 'action.tryAgainPractice')} onClick={props.onTryAgain} /> : null}
         </div>

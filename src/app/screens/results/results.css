@@ -832,9 +832,10 @@
     justify-content: flex-start;
   }
 
-  /* The bar is always there on a phone, so the page leaves room under its last line. */
+  /* The bar is always there on a phone, so the page leaves its own height under its last line (measured; 7.5rem
+     until it is measured), and the last line of the score and the key scroll fully clear of it. */
   .res-page[data-layout='narrow'] {
-    padding-block-end: 7.5rem;
+    padding-block-end: calc(var(--res-pinned-h, 7.5rem) + var(--space-3));
   }
 }
 
