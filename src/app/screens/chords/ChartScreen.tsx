@@ -200,7 +200,7 @@ export function ChartScreen({ id }: { id: string }) {
   const rowAt = (rid: string): Row | undefined => rows.find((r) => r.chord.id === rid);
   const total = showReharm && reharm ? reharm.plan : built.plan;
   const hasPlayable = rows.some((r) => r.parsed);
-  const playItems: PlayItem[] = !guitar ? [] : rows.flatMap((r) => (r.step?.voicing ? [{ key: r.chord.id, voicing: r.step.voicing }] : []));
+  const playItems: PlayItem[] = rows.flatMap((r) => (r.step?.voicing ? [{ key: r.chord.id, voicing: r.step.voicing }] : []));
   // "Play the changes" is offered when the app can start a drill and the instrument has a range to put the notes in.
   const canDrill = svc.startChanges !== undefined && instrument.drillRange !== undefined;
   const unsureCount = rows.filter((r) => r.unsure).length;
@@ -465,7 +465,7 @@ export function ChartScreen({ id }: { id: string }) {
           {list}
         </div>
       ) : shown === 'tones' ? (
-        <ChordTonesView rows={rows} instrument={instrument} style={doc.style} />
+        <ChordTonesView rows={rows} instrument={instrument} style={doc.style} soundingKey={playState.key} playAll={playItems.length > 0 ? <PlayAllButton player={player} state={playState} items={playItems} /> : null} />
       ) : (
         <>
           <div className="ch-listhead ch-chordbar">

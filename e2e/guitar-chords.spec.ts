@@ -10,11 +10,30 @@ test.beforeEach(() => {
   test.skip(test.info().project.name !== 'chromium', 'chromium project only');
 });
 
-/** Setup without the microphone, then the app on Learn. */
+/**
+ * Setup without the microphone, then Guitar is chosen the way a player can today: Settings "Show more instruments (less
+ * tested)", then Home, "Change instrument", the Guitar card, Done. Guitar is the instrument these tests are about (shapes, frets, strums).
+ */
 async function onboard(page: Page): Promise<void> {
+  // Setup, Settings and the picker come before the test proper.
+  test.setTimeout(120_000);
   // The test clock exposes `window.__sr`, which the Play test reads the scheduled notes through.
   await page.goto('./?testClock=1');
   await walkWizard(page, { mic: 'decline' });
+  await chooseGuitar(page);
+}
+
+async function chooseGuitar(page: Page): Promise<void> {
+  // Guitar is "less tested": Settings > "Show more instruments" lists it, and only a listed instrument can be kept.
+  // The hash changes in place: a new address would drop ?testClock=1.
+  await page.evaluate(() => (window.location.hash = '#/settings/practice'));
+  // The switch's input is covered by its own track, so it is clicked in the page.
+  await page.getByRole('switch', { name: 'Show more instruments (less tested)' }).evaluate((el) => (el as HTMLInputElement).click());
+  await page.evaluate(() => (window.location.hash = '#/'));
+  await page.getByTestId('screen-home').getByRole('button', { name: /Change instrument/ }).first().click();
+  await page.locator('[role="radio"][data-instrument="guitar"]').click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByTestId('screen-home')).toContainText('Guitar');
 }
 
 interface ScheduledNotes {
