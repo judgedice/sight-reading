@@ -576,7 +576,8 @@
 /* The chord that sounds: the bar the active chord has, in brass. */
 .ch-row[data-sounding='true'],
 .ch-alt[data-sounding='true'],
-.ch-cell-chord[data-sounding='true'] {
+.ch-cell-chord[data-sounding='true'],
+.ch-tones-item[data-sounding='true'] {
   box-shadow: inset 0.25rem 0 0 var(--brass);
 }
 

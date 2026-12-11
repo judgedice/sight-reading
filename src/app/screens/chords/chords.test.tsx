@@ -1501,6 +1501,55 @@ describe('Play all and Stop', () => {
   });
 });
 
+describe('Play all for every instrument', () => {
+  it('plays an alto player the chords in order from Chord tones, marks the one that sounds, and Stop works', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { svc, charts, audio } = setup(undefined, ALTO, null);
+    await seedChart(charts, 'C7 Dm7 | Fmaj7');
+    await render(svc, <ChartScreen id="c1" />);
+    expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('tones');
+    const all = byText('button', 'Play all');
+    expect(all.closest('.ch-chordbar')).not.toBeNull();
+    click(all);
+    await flush();
+    expect(audio.playNotes).toHaveBeenCalledTimes(1);
+    const items = [...document.querySelectorAll('[data-testid=tones-chord]')];
+    expect(items[0]!.getAttribute('data-sounding')).toBe('true');
+    expect(document.querySelector('[data-testid=chord-play]')).toBeNull();
+    await act(async () => void vi.advanceTimersByTime(1600));
+    await flush();
+    expect(audio.playNotes).toHaveBeenCalledTimes(2);
+    expect(items[1]!.getAttribute('data-sounding')).toBe('true');
+    expect(q('[data-testid=playback-bar]').textContent).toContain('Playing all the chords');
+    audio.stopSounds.mockClear();
+    click(byText('[data-testid=playback-bar] button', 'Stop playing'));
+    await flush();
+    expect(audio.stopSounds).toHaveBeenCalled();
+    expect(document.querySelector('[data-sounding]')).toBeNull();
+    await act(async () => void vi.advanceTimersByTime(5000));
+    expect(audio.playNotes).toHaveBeenCalledTimes(2);
+    // The Stop in the chord bar works too.
+    click(byText('button', 'Play all'));
+    await flush();
+    click(byText('.ch-chordbar button', 'Stop'));
+    await flush();
+    expect(document.querySelector('[data-sounding]')).toBeNull();
+  });
+
+  it('has Play all in the Page view for an alto player, with no shape buttons', async () => {
+    const { svc, charts } = setup(undefined, ALTO, null);
+    await seedChart(charts);
+    await render(svc, <ChartScreen id="c1" />);
+    click(byText('label', 'Page'));
+    await flush();
+    expect(byText('button', 'Play all').closest('.ch-listpane')).not.toBeNull();
+    click(byText('button', 'Play all'));
+    await flush();
+    expect(document.querySelector('[data-testid=chord-row][data-sounding=true]')).not.toBeNull();
+    expect(document.querySelector('[data-testid=chord-play]')).toBeNull();
+  });
+});
+
 describe('guitar views are for a guitar', () => {
   it('offers a player on another instrument Chord tones and the Page only, with no Shapes control and no frets in the list', async () => {
     const { svc, charts } = setup(undefined, ALTO, null);
@@ -1513,7 +1562,7 @@ describe('guitar views are for a guitar', () => {
     expect(document.querySelectorAll('[data-testid=chord-row]')).toHaveLength(4);
     expect(document.querySelector('[data-testid=chord-frets]')).toBeNull();
     expect(document.querySelector('[data-testid=chord-play]')).toBeNull();
-    expect(document.body.textContent).not.toMatch(/Play all|Other shapes|fret/i);
+    expect(document.body.textContent).not.toMatch(/Other shapes|fret/i);
   });
 
   it('falls back to Chord tones when Guitar shapes was the remembered view of another instrument', async () => {

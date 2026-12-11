@@ -4,15 +4,18 @@ import { isEmptySlot, type Row } from './model.ts';
 import type { ChartInstrument } from './services.ts';
 
 /** The Chord tones view: each chord in order with its tones as note names written for the player's instrument. This prints too. */
-export function ChordTonesView({ rows: all, instrument, style }: { rows: readonly Row[]; instrument: ChartInstrument; style: SymbolStyle }) {
+export function ChordTonesView({ rows: all, instrument, style, soundingKey = null, playAll = null }: { rows: readonly Row[]; instrument: ChartInstrument; style: SymbolStyle; soundingKey?: string | null; playAll?: React.ReactNode }) {
   const concert = instrument.written.chromatic === 0 && instrument.written.diatonic === 0;
   // A slot the reader left empty is not a chord: it has no tones to show (the Page view is where it is filled).
   const rows = all.filter((r) => !isEmptySlot(r));
   return (
     <section className="ch-tones" data-testid="chord-tones" aria-labelledby="ch-tones-h">
-      <h2 id="ch-tones-h" className="ch-h2">
-        {chordsCopy('chords.tones.heading')}
-      </h2>
+      <div className="ch-listhead ch-chordbar">
+        <h2 id="ch-tones-h" className="ch-h2">
+          {chordsCopy('chords.tones.heading')}
+        </h2>
+        {playAll}
+      </div>
       <p className="ch-meta">
         {concert ? '' : `${chordsCopy('chords.tones.forInstrument', { instrument: instrument.label })} `}
         {chordsCopy('chords.tones.guideHint')}
@@ -20,7 +23,7 @@ export function ChordTonesView({ rows: all, instrument, style }: { rows: readonl
       {rows.length === 0 ? <p className="ch-note">{chordsCopy('chords.chart.noChords')}</p> : null}
       <ol className="ch-tones-list">
         {rows.map((row) => (
-          <li key={row.chord.id} className="ch-tones-item" data-testid="tones-chord" data-chord-id={row.chord.id} data-new={row.reharm ? 'true' : undefined} aria-label={chordsCopy('chords.tones.chord', { n: row.number })}>
+          <li key={row.chord.id} className="ch-tones-item" data-testid="tones-chord" data-chord-id={row.chord.id} data-sounding={soundingKey === row.chord.id ? 'true' : undefined} data-new={row.reharm ? 'true' : undefined} aria-label={chordsCopy('chords.tones.chord', { n: row.number })}>
             <ToneChord row={row} instrument={instrument} style={style} />
           </li>
         ))}
