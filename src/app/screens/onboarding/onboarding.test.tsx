@@ -24,6 +24,7 @@ import {
 } from './flow.ts';
 import { hearReducer, initialHear, type HearFrame } from './hear-model.ts';
 import { OnboardingScreen } from './OnboardingScreen.tsx';
+import { ReadyStep } from './ReadyStep.tsx';
 import { OnboardingServicesProvider, type MicOutcome, type OnboardingResult, type OnboardingServices } from './services.ts';
 import type { ScreenProps } from '../../route-types.ts';
 import type { MatchFrame } from '../../../session/index.ts';
@@ -662,6 +663,38 @@ describe('Ready is one check and one start (owner request 2026-12-11)', () => {
     const footer = [...$('[data-testid="wizard-footer"]').querySelectorAll('button')].map((b) => b.textContent);
     expect(footer).toEqual(['Back', 'Start my first piece']);
     expect(document.querySelector('[data-testid="mode-pill"]')).toBeNull();
+  });
+
+  describe('names what was skipped, and where to do it later', () => {
+    const ready = (hear: 'heard' | 'skipped', timing: 'calibrated' | 'skipped' | 'estimate'): string => {
+      current?.unmount();
+      const state = { ...initialOnboarding({ match: true }), step: 'ready', mic: 'granted', hear, timing } as OnboardingState;
+      current = mount(<ReadyStep headingRef={{ current: null }} state={state} saving={null} scale={false} onBack={() => undefined} onFinish={() => undefined} />);
+      return $('[data-testid="ob-ready"]').textContent ?? '';
+    };
+
+    it('nothing skipped: "Everything is set" and no extra line', () => {
+      const t = ready('heard', 'calibrated');
+      expect(t).toContain('Everything is set');
+      expect(document.querySelector('[data-testid="ob-ready-skipped"]')).toBeNull();
+    });
+
+    it('Hear you skipped, Timing skipped, or both: one plain line says which and where, and "Everything is set" goes', () => {
+      for (const [hear, timing, kind, where] of [
+        ['skipped', 'calibrated', 'hear', 'Match a note, on Learn'],
+        ['heard', 'skipped', 'timing', 'Calibrate timing, on Learn or in Settings > Sound'],
+        ['heard', 'estimate', 'timing', 'Calibrate timing, on Learn or in Settings > Sound'],
+        ['skipped', 'skipped', 'both', 'Match a note on Learn, and Calibrate timing on Learn or in Settings > Sound'],
+      ] as const) {
+        const t = ready(hear, timing);
+        expect(t, `${hear}/${timing}`).not.toContain('Everything is set');
+        expect($('[data-testid="ob-ready-skipped"]').getAttribute('data-skipped')).toBe(kind);
+        expect($('[data-testid="ob-ready-skipped"]').textContent).toContain(where);
+        expect(t).not.toMatch(/score|rank|graded|XP|points|practice/i);
+        expect($('[data-testid="ob-ready"]').querySelectorAll('p')).toHaveLength(2);
+        expect($('[data-testid="ob-ready"]').querySelectorAll('button')).toHaveLength(0);
+      }
+    });
   });
 
   it('with the microphone off the only addition is one plain line', async () => {

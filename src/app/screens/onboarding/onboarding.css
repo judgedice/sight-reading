@@ -766,7 +766,8 @@
 
 .ob-ready-title,
 .ob-ready-body,
-.ob-ready-off {
+.ob-ready-off,
+.ob-ready-skipped {
   margin: 0;
   max-inline-size: 32rem;
 }
