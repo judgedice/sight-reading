@@ -226,18 +226,41 @@
   }
 }
 
-/* A phone: a slim strip docked across the top, under the screen's bar. The bottom of a phone screen belongs to its main
-   action (Start on the read-through) and to the tab bar, so the strip stays clear of both. It is not dragged. The slider
-   steps aside; the minus and plus buttons and Tap tempo set the tempo. */
+/* A phone: a slim strip at the very top of the page, in its flow and sticky, so it pushes the bar and the screen down
+   instead of floating over them (controls and content never overlap). The bottom of a phone screen belongs to its main
+   action and to the tab bar, so the strip stays clear of both. It is not dragged. The slider steps aside; the minus and
+   plus buttons and Tap tempo set the tempo. The bar and the floating icons below it step down by the strip's height. */
 @media (max-width: 40rem) {
-  .mtr-window,
-  .mtr-window[data-placed='true'] {
+  .mtr-dock {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: calc(var(--z-sticky) + 1);
+    padding-block-start: var(--sai-top);
+    background: var(--surface);
+    border-block-end: 0.0625rem solid var(--border-strong);
+  }
+  .mtr-dock .mtr-window,
+  .mtr-dock .mtr-window[data-placed='true'] {
     --mtr-control: max(2.25rem, var(--target-min));
+    position: relative;
     inset: auto;
-    inset-inline: var(--space-2);
-    inset-block-start: calc(var(--sai-top) + 3.75rem);
     inline-size: auto;
-    padding: var(--space-1) var(--space-3) var(--space-2);
+    max-block-size: none;
+    overflow: visible;
+    padding: var(--space-1) max(var(--space-3), var(--sai-left)) var(--space-2) max(var(--space-3), var(--sai-left));
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  html[data-mtr-docked] .app-bar {
+    inset-block-start: var(--mtr-dock-h, 0rem);
+    padding-block-start: 0;
+  }
+  html[data-mtr-docked] .app-shell .app-tools-float {
+    inset-block-start: calc(var(--sai-top) + var(--space-3) + var(--mtr-dock-h, 0rem));
+  }
+  html[data-mtr-docked] .app-shell[data-chrome='none'] .app-tools-float {
+    inset-block-start: calc(var(--sai-top) + var(--space-1) + var(--mtr-dock-h, 0rem));
   }
   .mtr-window-head {
     cursor: default;
