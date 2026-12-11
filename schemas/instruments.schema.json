@@ -93,6 +93,10 @@
           ],
           "description": "`beta` instruments are hidden behind a setting and get universal tips only (02 §1.2)."
         },
+        "listed": {
+          "type": "boolean",
+          "description": "A `beta` instrument listed with the launch ones, without the \"Show more instruments\" switch (guitar)."
+        },
         "semis": {
           "type": "number",
           "description": "Written pitch minus concert pitch, semitones (ear-to-staff convention, 02 §1.3)."

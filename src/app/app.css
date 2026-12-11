@@ -156,12 +156,32 @@ body {
   background: var(--surface-2);
 }
 
-/* Centre tabs from lg up, and in landscape from sm up; otherwise a bottom tab bar (xs, sm portrait). */
-@media (min-width: 64em), (min-width: 35.5em) and (orientation: landscape) {
-  .app-tabs {
+/* Tabs sit beside the brand and the instrument chip, in the flow of the bar (not centred on the page), so the chip, the
+   tabs and the round buttons at the right can never overlap. */
+.app-tabs {
+  margin-inline-start: var(--space-2);
+}
+
+/* In landscape below 1024 px the brand is its mark alone, and the tabs hold less padding: three tabs, the chip and the
+   four round buttons fit from 568 px. */
+@media (max-width: 63.99em) and (orientation: landscape) and (min-width: 35.5em) {
+  .app-shell[data-chrome='full'] .app-brand-name {
     position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
+    inline-size: 0.0625rem;
+    block-size: 0.0625rem;
+    margin: -0.0625rem;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .app-shell[data-chrome='full'] .app-bar {
+    gap: var(--space-2);
+  }
+
+  .app-shell[data-chrome='full'] .app-tab {
+    padding: 0 var(--space-3);
   }
 }
 

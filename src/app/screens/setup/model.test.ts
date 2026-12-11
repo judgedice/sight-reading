@@ -323,6 +323,12 @@ describe('time Any draws only meters the setup shows', () => {
     }, 120_000);
   }
 
+  it('lists guitar with "Show more instruments" off and the other less-tested instruments only with it on', () => {
+    expect(listedInstruments(cfg, false).map((i) => i.id)).toContain('guitar');
+    expect(listedInstruments(cfg, false).map((i) => i.id)).not.toContain('oboe');
+    expect(listedInstruments(cfg, true).map((i) => i.id)).toContain('oboe');
+  });
+
   it('keeps a chosen less-tested instrument while "Show more instruments" is off; only an unknown one falls back', () => {
     const ctx = ctxWith();
     const beta = cfg.instruments.instruments.find((x) => x.status !== 'launch')!;

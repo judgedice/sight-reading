@@ -1,0 +1,70 @@
+/* The instrument chip (owner, 2026-12-11): the active instrument in the app bar, left of the tabs. It opens the instrument
+   picker. Below the width where the tabs and the four round buttons need the room it is its icon alone; its name stays
+   in its accessible name. */
+.app-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  gap: var(--space-2);
+  min-inline-size: max(2.5rem, var(--target-min));
+  min-block-size: max(2.5rem, var(--target-min));
+  box-sizing: border-box;
+  padding: 0 var(--space-3);
+  justify-content: center;
+  border: 0.0625rem solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.app-chip:hover {
+  background: var(--surface-2-hover);
+}
+
+.app-chip:active {
+  background: var(--surface-2-pressed);
+}
+
+.app-chip:focus-visible {
+  outline: 0.125rem solid var(--focus-ring);
+  outline-offset: 0.125rem;
+}
+
+.app-chip-icon,
+.app-chip-caret {
+  flex: none;
+}
+
+.app-chip-caret {
+  color: var(--text-muted);
+}
+
+.app-chip-name {
+  display: none;
+  min-inline-size: 0;
+  max-inline-size: 11rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The name shows where the tabs are at the top with room to spare (from 1024 px), or where they are at the bottom and the
+   bar is wide enough (a portrait tablet). Everywhere else the chip is a round icon button. */
+@media (min-width: 64em), (min-width: 40em) and (orientation: portrait) {
+  .app-chip-name {
+    display: inline;
+  }
+}
+
+@media not all and ((min-width: 64em) or ((min-width: 40em) and (orientation: portrait))) {
+  .app-chip {
+    padding: 0;
+  }
+
+  .app-chip-caret {
+    display: none;
+  }
+}

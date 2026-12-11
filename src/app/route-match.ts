@@ -1,7 +1,7 @@
 // Hash route matching (04 section 3.1). Pure: no React, no window.
 
 /** The tabs in the app bar. `practice` is Learn (the route stays `/`); Progress and History are one destination, in the bubble. */
-export type TabId = 'practice' | 'progress' | 'charts';
+export type TabId = 'practice' | 'progress' | 'charts' | 'play';
 
 export type RouteId =
   | 'welcome'
@@ -17,6 +17,8 @@ export type RouteId =
   | 'history.legacy.attempt'
   | 'charts'
   | 'charts.chart'
+  | 'play'
+  | 'play.chart'
   | 'chords.legacy'
   | 'chords.legacy.chart'
   | 'settings'

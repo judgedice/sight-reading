@@ -1469,6 +1469,7 @@
       "label": "Guitar",
       "family": "guitar",
       "status": "beta",
+      "listed": true,
       "semis": 12,
       "writtenMinusSounding": {
         "diatonic": 7,

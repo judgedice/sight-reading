@@ -18,16 +18,18 @@ export function useDrillBacking(): (chords: readonly DrillChord[]) => ChangesBac
 
 /**
  * "Chord backing" in Play the changes: the drill's chords, quietly, behind the try. Its own component so the panel holds
- * one line for it. On speakers it says what the microphone will hear, whichever way the switch is set.
+ * one line for it. On speakers the switch is off and cannot be turned on (the microphone would hear the chords and take them
+ * for the player's notes): a line beside it says it needs headphones, visible so that touch and keyboard reach it, and the
+ * switch carries the reason as a hover hint.
  */
 export function ChordBackingSwitch() {
   const backing = useChordsServices().changesBacking;
   const choice = useSyncExternalStore(backing?.subscribe ?? noSubscribe, backing?.get ?? none);
   if (!backing) return null;
-  const note = choice.speakers ? chordsCopy(choice.on ? 'chords.changes.backing.speakersOn' : 'chords.changes.backing.speakersOff') : chordsCopy('chords.changes.backing.hint');
+  const note = choice.speakers ? chordsCopy('chords.changes.backing.needsHeadphones') : chordsCopy('chords.changes.backing.hint');
   return (
-    <div className="ch-control" data-testid="changes-backing">
-      <Toggle checked={choice.on} label={chordsCopy('chords.changes.backing')} onChange={(on) => backing.set(on)} describedBy="ch-changes-backing-note" />
+    <div className="ch-control" data-testid="changes-backing" data-speakers={choice.speakers ? 'true' : undefined} {...(choice.speakers ? { title: chordsCopy('chords.changes.backing.speakersWhy') } : {})}>
+      <Toggle checked={choice.speakers ? false : choice.on} disabled={choice.speakers} label={chordsCopy('chords.changes.backing')} onChange={(on) => backing.set(on)} describedBy="ch-changes-backing-note" />
       <p id="ch-changes-backing-note" className="ch-meta" data-testid="changes-backing-note">
         {note}
       </p>

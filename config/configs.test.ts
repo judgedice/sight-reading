@@ -153,6 +153,9 @@ describe('instruments.json (02 §1)', () => {
     expect(new Set(launch.map((i) => (i.family === 'voice' ? 'voice' : i.id))).size).toBe(8);
     for (const i of launch) expect(i.testkitTimbre, i.id).not.toBeNull();
   });
+  it('lists guitar by default (a beta instrument the owner listed on 2026-12-11) and no other beta instrument', () => {
+    expect(instruments.instruments.filter((i) => i.status === 'beta' && i.listed).map((i) => i.id)).toEqual(['guitar']);
+  });
   it('agrees with the per-instrument facts of 02 §1.1 and §1.3', () => {
     const by = (id: string) => instruments.instruments.find((i) => i.id === id);
     expect(by('trumpet-bb')).toMatchObject({ semis: 2, onsetClass: 'hard', fullWrittenRange: [54, 84] });

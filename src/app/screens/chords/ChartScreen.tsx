@@ -12,6 +12,7 @@ import { KV_CHART_VIEW } from '../../../store/keys.ts';
 import { Link } from '../../router.tsx';
 import { useReadable } from '../scan/hooks.ts';
 import { ChartGrid } from './ChartGrid.tsx';
+import { ChordBar } from './ChordBar.tsx';
 import { ChordPlayer, type PlayItem } from './chord-player.ts';
 import { ChordTonesView } from './ChordTonesView.tsx';
 import { ChordEditor } from './ChordEditor.tsx';
@@ -43,8 +44,14 @@ type Editing = { kind: 'chord'; id: string } | { kind: 'new'; id: string; at: nu
 const PROFILES: readonly ChartProfile[] = ['comping', 'simple', 'full'];
 const STYLES: readonly ChartSymbolStyle[] = ['jazz', 'plain'];
 
-/** `#/chords/:id`: one chart, as the page beside its chords, or as the printable grid. */
-export function ChartScreen({ id }: { id: string }) {
+/**
+ * One chart in one of two places (owner, 2026-12-11). `charts` (`#/charts/:id`): add and read it, with the views, the
+ * editing, Print and Play all. `play` (`#/play/:id`): play over it, with Play the changes and Reharmonize.
+ */
+export type ChartMode = 'charts' | 'play';
+
+export function ChartScreen({ id, mode }: { id: string; mode: ChartMode }) {
+  const playMode = mode === 'play';
   const svc = useChordsServices();
   const { state, imageUrl, update, saveFailed } = useChart(id);
   const instrument = useReadable(svc.instrument ?? NO_INSTRUMENT);
@@ -94,7 +101,7 @@ export function ChartScreen({ id }: { id: string }) {
   const ownRows: readonly Row[] = built?.rows ?? [];
   const reharm = useMemo(() => (doc && built && doc.reharm.length > 0 ? reharmVersion(doc, built.rows) : null), [doc, built]);
   const hasVersion = reharm !== null && reharm.kept.applied.size > 0;
-  const showReharm = hasVersion && doc?.version === 'reharm' && view !== 'page';
+  const showReharm = hasVersion && doc?.version === 'reharm' && (playMode || view !== 'page');
   const rows: readonly Row[] = showReharm && reharm ? reharm.rows : ownRows;
 
   // The chord player: the guitar samples start loading when a chart opens, and nothing sounds after the screen is left.
@@ -104,12 +111,10 @@ export function ChartScreen({ id }: { id: string }) {
     player.prepare();
     return () => player.dispose();
   }, [player]);
-  // A strummed shape and the block chords of Reharmonize never sound together: the one pressed last plays.
+  // A strummed shape and the block chords of Reharmonize never sound together: a shape is strummed in Charts and the block
+  // chords are heard in Play, so the two are never on one screen.
   const progression = svc.progression;
   const progressionState = useReadable(progression?.state ?? NO_PROGRESSION);
-  useEffect(() => {
-    if (playState.key !== null) progression?.stop();
-  }, [playState.key, playState.run, progression]);
   // "Play all" brings the chord it is on into view, only when it is off screen.
   useEffect(() => {
     if (!playState.all || playState.key === null) return;
@@ -184,9 +189,9 @@ export function ChartScreen({ id }: { id: string }) {
   if (!doc || !built) {
     return (
       <div className="ch" data-testid="screen-chords-chart">
-        <Link to="/charts" className="ch-back">
+        <Link to={playMode ? '/play' : '/charts'} className="ch-back">
           <Glyph id="chevron-left" size={22} />
-          <span>{chordsCopy('chords.chart.back')}</span>
+          <span>{playMode ? chordsCopy('chords.play.back') : chordsCopy('chords.chart.back')}</span>
         </Link>
         <p className="ch-note" role="status">
           {chordsCopy('chords.chart.missing')}
@@ -305,9 +310,117 @@ export function ChartScreen({ id }: { id: string }) {
     </section>
   );
 
+  const versionSwitch =
+    hasVersion && (playMode || view !== 'page') ? (
+      <div className="ch-control">
+        <span className="ch-control-label">{chordsCopy('chords.reharm.version')}</span>
+        <SegmentedControl<ChartVersion>
+          ariaLabel={chordsCopy('chords.reharm.version')}
+          value={doc.version}
+          onChange={(v) => update((d, now) => setVersion(d, v, now))}
+          options={[
+            { value: 'original', label: chordsCopy('chords.reharm.version.original') },
+            { value: 'reharm', label: chordsCopy('chords.reharm.version.reharm') },
+          ]}
+        />
+      </div>
+    ) : null;
+  const banners = (
+    <>
+      {total.ignoredPins.length > 0 && !playMode ? <Banner tone="info" text={chordsCopy('chords.chart.ignoredPin')} /> : null}
+      {playState.failed ? <Banner tone="caution" text={chordsCopy('chords.play.error')} /> : null}
+      {saveFailed ? <Banner tone="caution" text={chordsCopy('chords.add.error.save')} /> : null}
+      {!playMode && doc.reading === 'cancelled' && doc.chords.length === 0 ? <Banner tone="info" text={chordsCopy('chords.notice.cancelled')} /> : null}
+      {!playMode && doc.reading === 'failed' && doc.chords.length === 0 ? <Banner tone="caution" text={chordsCopy('chords.notice.failed')} /> : null}
+      {!playMode && doc.reading === 'empty' && doc.chords.length === 0 ? <Banner tone="info" text={chordsCopy('chords.notice.empty')} /> : null}
+      {!playMode && doc.page && !doc.page.hasImage ? <Banner tone="info" text={chordsCopy('chords.notice.noImage')} /> : null}
+      {!playMode && showGuess ? <p className="ch-note ch-guess">{chordsCopy('chords.notice.guess')}</p> : null}
+    </>
+  );
+
+  if (playMode) {
+    return (
+      <VideoProvider services={svc.videos} player={player}>
+        <div className="ch ch-playscreen" data-testid="screen-chords-chart" data-mode="play">
+          <div className="ch-bar">
+            <Link to="/play" className="ch-back">
+              <Glyph id="chevron-left" size={22} />
+              <span>{chordsCopy('chords.play.back')}</span>
+            </Link>
+            <Link to={`/charts/${encodeURIComponent(id)}`} className="ch-bar-link" data-testid="open-in-charts">
+              {chordsCopy('chords.play.openChart')}
+            </Link>
+          </div>
+          <header className="ch-head">
+            <h1 className="ch-h1 ch-play-title" data-testid="play-title">
+              {ownTitle}
+            </h1>
+          </header>
+          {hasPlayable ? (
+            <>
+              <ChordBar rows={rows} instrument={instrument} style={doc.style} />
+              <div className="ch-controls ch-play-controls">
+                {versionSwitch}
+                {canDrill ? (
+                  <Button
+                    label={chordsCopy('chords.changes.button')}
+                    variant={changesOpen ? 'primary' : 'secondary'}
+                    aria-expanded={changesOpen}
+                    data-testid="play-changes-button"
+                    onClick={() => {
+                      setChangesOpen(!changesOpen);
+                      setReharmOpen(false);
+                    }}
+                  />
+                ) : null}
+                <Button
+                  label={chordsCopy('chords.reharm.button')}
+                  variant={reharmOpen ? 'primary' : 'secondary'}
+                  aria-expanded={reharmOpen}
+                  data-testid="reharmonize-button"
+                  onClick={() => {
+                    // One panel at a time: Reharmonize takes the place of Play the changes, and gives way to it.
+                    setReharmOpen(!reharmOpen);
+                    setChangesOpen(false);
+                  }}
+                />
+              </div>
+            </>
+          ) : (
+            <p className="ch-note" data-testid="play-no-chords">
+              {chordsCopy('chords.play.noChords')}{' '}
+              <Link to={`/charts/${encodeURIComponent(id)}`}>{chordsCopy('chords.play.noChordsLink')}</Link>
+            </p>
+          )}
+          {banners}
+          <p className="ui-visually-hidden" role="status" aria-live="polite">
+            {announce}
+          </p>
+          {reharmOpen ? (
+            <Reharmonize
+              doc={doc}
+              rows={ownRows}
+              instrument={instrument}
+              sound={progression}
+              update={update}
+              newId={svc.newId}
+              onHear={() => player.stop()}
+              onAnnounce={setAnnounce}
+              onClose={() => setReharmOpen(false)}
+            />
+          ) : null}
+          {changesOpen && canDrill && svc.startChanges ? (
+            <PlayChanges rows={rows} instrument={instrument} style={doc.style} tempoMarking={doc.tempo} chartId={doc.id} chartTitle={printTitle} onStart={svc.startChanges.bind(svc)} onClose={() => setChangesOpen(false)} />
+          ) : null}
+          <PlaybackBar player={player} state={playState} rows={rows} progression={progression} progressionState={progressionState} />
+        </div>
+      </VideoProvider>
+    );
+  }
+
   return (
     <VideoProvider services={svc.videos} player={player}>
-    <div className="ch" data-testid="screen-chords-chart" data-view={shown}>
+    <div className="ch" data-testid="screen-chords-chart" data-view={shown} data-mode="charts">
       <div className="ch-bar">
         <Link to="/charts" className="ch-back">
           <Glyph id="chevron-left" size={22} />
@@ -348,34 +461,12 @@ export function ChartScreen({ id }: { id: string }) {
         </div>
         ) : null}
         <Button label={chordsCopy('chords.chart.print')} variant="secondary" icon="download" onClick={onPrint} />
-        {canDrill && hasPlayable ? <Button label={chordsCopy('chords.changes.button')} variant={changesOpen ? 'primary' : 'secondary'} aria-expanded={changesOpen} data-testid="play-changes-button" onClick={() => setChangesOpen(!changesOpen)} /> : null}
         {hasPlayable ? (
-          <Button
-            label={chordsCopy('chords.reharm.button')}
-            variant={reharmOpen && !changesOpen ? 'primary' : 'secondary'}
-            aria-expanded={reharmOpen && !changesOpen}
-            data-testid="reharmonize-button"
-            onClick={() => {
-              // One panel at a time: Reharmonize takes the place of Play the changes, and gives way to it.
-              setReharmOpen(changesOpen ? true : !reharmOpen);
-              setChangesOpen(false);
-            }}
-          />
+          <Link to={`/play/${encodeURIComponent(id)}`} className="ch-play-over ui-button ui-button-primary ui-button-default" data-testid="play-over-chart">
+            {chordsCopy('chords.chart.playOver')}
+          </Link>
         ) : null}
-        {hasVersion && view !== 'page' ? (
-          <div className="ch-control">
-            <span className="ch-control-label">{chordsCopy('chords.reharm.version')}</span>
-            <SegmentedControl<ChartVersion>
-              ariaLabel={chordsCopy('chords.reharm.version')}
-              value={doc.version}
-              onChange={(v) => update((d, now) => setVersion(d, v, now))}
-              options={[
-                { value: 'original', label: chordsCopy('chords.reharm.version.original') },
-                { value: 'reharm', label: chordsCopy('chords.reharm.version.reharm') },
-              ]}
-            />
-          </div>
-        ) : null}
+        {versionSwitch}
       </div>
       {hasVersion && view === 'page' && doc.version === 'reharm' ? (
         <p className="ch-note" data-testid="version-page-note">
@@ -383,32 +474,7 @@ export function ChartScreen({ id }: { id: string }) {
         </p>
       ) : null}
 
-      {reharmOpen && !changesOpen ? (
-        <Reharmonize
-          doc={doc}
-          rows={ownRows}
-          instrument={instrument}
-          sound={progression}
-          update={update}
-          newId={svc.newId}
-          onHear={() => player.stop()}
-          onAnnounce={setAnnounce}
-          onClose={() => setReharmOpen(false)}
-        />
-      ) : null}
-
-      {changesOpen && canDrill && svc.startChanges ? (
-        <PlayChanges rows={rows} instrument={instrument} style={doc.style} tempoMarking={doc.tempo} chartId={doc.id} chartTitle={printTitle} onStart={svc.startChanges.bind(svc)} onClose={() => setChangesOpen(false)} />
-      ) : null}
-
-      {total.ignoredPins.length > 0 ? <Banner tone="info" text={chordsCopy('chords.chart.ignoredPin')} /> : null}
-      {playState.failed ? <Banner tone="caution" text={chordsCopy('chords.play.error')} /> : null}
-      {saveFailed ? <Banner tone="caution" text={chordsCopy('chords.add.error.save')} /> : null}
-      {doc.reading === 'cancelled' && doc.chords.length === 0 ? <Banner tone="info" text={chordsCopy('chords.notice.cancelled')} /> : null}
-      {doc.reading === 'failed' && doc.chords.length === 0 ? <Banner tone="caution" text={chordsCopy('chords.notice.failed')} /> : null}
-      {doc.reading === 'empty' && doc.chords.length === 0 ? <Banner tone="info" text={chordsCopy('chords.notice.empty')} /> : null}
-      {doc.page && !doc.page.hasImage ? <Banner tone="info" text={chordsCopy('chords.notice.noImage')} /> : null}
-      {showGuess ? <p className="ch-note ch-guess">{chordsCopy('chords.notice.guess')}</p> : null}
+      {banners}
 
       <p className="ui-visually-hidden" role="status" aria-live="polite">
         {announce}

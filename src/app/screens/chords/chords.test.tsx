@@ -11,6 +11,7 @@ import { RouterProvider, type LocationSource } from '../../router.tsx';
 import { routeTable } from '../../routes.tsx';
 import { ChartScreen } from './ChartScreen.tsx';
 import { ListScreen } from './ListScreen.tsx';
+import { PlayListScreen } from './PlayListScreen.tsx';
 import { ReaderError, ReadStopped, type PickedPage, type ReaderPort } from './reader.ts';
 import { ChordsServicesContext, type ChartInstrument, type ChordsServices, type ProgressionSound, type ProgressionState } from './services.ts';
 
@@ -109,6 +110,29 @@ async function seedChart(charts: ReturnType<typeof setup>['charts'], text = 'Em7
   await charts.save(doc);
   return doc;
 }
+
+describe('Play list (owner, 2026-12-11)', () => {
+  it('with no chart says so and sends the player to Charts to add one', async () => {
+    const { svc } = setup();
+    await render(svc, <PlayListScreen />);
+    expect(q('h1').textContent).toBe('Play');
+    expect(q('[data-testid=play-empty]').textContent).toContain('No charts to play over yet');
+    const link = q<HTMLAnchorElement>('[data-testid=play-empty] a');
+    expect(link.textContent).toBe('Add a chart in Charts');
+    expect(link.getAttribute('href')).toBe('#/charts');
+    expect(document.querySelector('[data-testid=play-charts]')).toBeNull();
+  });
+
+  it('lists the saved charts, each opening Play on that chart', async () => {
+    const { svc, charts } = setup();
+    await seedChart(charts);
+    await render(svc, <PlayListScreen />);
+    expect(document.querySelector('[data-testid=play-empty]')).toBeNull();
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-testid=play-charts] a')];
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Seed', '#/play/c1']]);
+    expect(document.body.textContent).toContain('4 chords');
+  });
+});
 
 describe('list', () => {
   it('offers typing and shows no charts yet, with no line about uploads', async () => {
@@ -278,7 +302,7 @@ describe('chart', () => {
   it('shows a diagram with a text alternative for every chord, and the fret pattern as text', async () => {
     const { svc, charts } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     const rows = document.querySelectorAll('[data-testid=chord-row]');
     expect(rows).toHaveLength(4);
     const labels = [...document.querySelectorAll('svg.ch-box')].map((s) => s.getAttribute('aria-label'));
@@ -293,7 +317,7 @@ describe('chart', () => {
   it('says in words which note is on the bottom and on top, and plays a chord that comes back with the shape it had', async () => {
     const { svc, charts } = setup();
     await seedChart(charts, 'Cm7 F7 | Bbmaj7 | Bbm7 Eb7 | Fmaj7 | Cm7 F7');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     const rows = [...document.querySelectorAll('[data-testid=chord-row]')];
     const text = (i: number, id: string): string => rows[i]!.querySelector(`[data-testid=${id}]`)!.textContent!;
     expect(rows).toHaveLength(8);
@@ -307,7 +331,7 @@ describe('chart', () => {
   it('changes profile and symbol style, and saves both', async () => {
     const { svc, charts } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(q('input[type=radio][value=simple]'));
     click(q('input[type=radio][value=plain]'));
     await flush();
@@ -320,7 +344,7 @@ describe('chart', () => {
   it('pins a shape from Other shapes, re-plans, and Unpin restores the first choice', async () => {
     const { svc, charts } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     const frets = (i: number): string => document.querySelectorAll('[data-testid=chord-row]')[i]!.querySelector('[data-testid=chord-frets]')!.textContent!;
     const first = [0, 1, 2, 3].map(frets);
     click(q('button[aria-label^="Other shapes for chord 3"]'));
@@ -342,7 +366,7 @@ describe('chart', () => {
   it('reorders with Earlier and Later, and says where the chord went', async () => {
     const { svc, charts } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(q('button[aria-label^="Move chord 2 later"]'));
     await flush();
     expect([...document.querySelectorAll('[data-testid=chord-symbol]')].map((e) => e.textContent)).toEqual(['Eø', 'C-7', 'A7', 'F7']);
@@ -354,7 +378,7 @@ describe('chart', () => {
   it('edits a chord in the editor: parsed as you type, errors in words, a correction offered, Enter applies', async () => {
     const { svc, charts } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(q('button[aria-label^="Edit chord 2"]'));
     const dialog = q('[role=dialog]');
     expect(dialog.getAttribute('aria-labelledby')).toBeTruthy();
@@ -382,7 +406,7 @@ describe('chart', () => {
       page: { width: 100, height: 100, hasImage: false },
       chords: [{ ...doc.chords[0]!, symbol: '', confidence: 0.3, raw: 'C?7', suggestions: [{ display: 'C-7', score: 0.6 }, { display: 'CΔ7', score: 0.4 }] }],
     });
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     expect(document.body.textContent).toContain('Unsure');
     click(q('button[aria-label="Add a chord to slot 1"]'));
     const dialog = q('[role=dialog]');
@@ -399,7 +423,7 @@ describe('chart', () => {
   it('deletes from the editor and announces it', async () => {
     const { svc, charts } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(q('button[aria-label^="Edit chord 4"]'));
     click(byText('[role=dialog] button', 'Delete this chord'));
     await flush();
@@ -410,7 +434,7 @@ describe('chart', () => {
   it('adds typed chords in order, as a new line, and adds one chord from the list', async () => {
     const { svc, charts } = setup();
     await seedChart(charts, 'Cm7 F7');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     typeInto(q<HTMLTextAreaElement>('textarea'), 'Bb7 | Ebmaj7');
     click(byText('button', 'Add these chords'));
     await flush();
@@ -426,7 +450,7 @@ describe('chart', () => {
   it('the Chart view groups bars four to a row of the grid and prints under its own title', async () => {
     const { svc, charts } = setup();
     await seedChart(charts, 'Eø A7 | C-7 F7 | F-7 B♭7 | E♭Δ');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(q('input[type=radio][value=chart]'));
     expect(document.querySelectorAll('[data-testid=chart-cell]')).toHaveLength(4);
     expect(document.querySelectorAll('[data-testid=chart-chord] svg.ch-box')).toHaveLength(7);
@@ -436,7 +460,7 @@ describe('chart', () => {
   it('the Chart view says under each box which note is on the bottom and on top, as the list does', async () => {
     const { svc, charts } = setup();
     await seedChart(charts, 'Cm7 F7 | Bbmaj7');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     const listEnds = [...document.querySelectorAll('[data-testid=chord-row] [data-testid=chord-ends]')].map((e) => e.textContent);
     click(q('input[type=radio][value=chart]'));
     const gridEnds = [...document.querySelectorAll('[data-testid=chart-chord] [data-testid=chord-ends]')].map((e) => e.textContent);
@@ -448,7 +472,7 @@ describe('chart', () => {
   it('Print is window.print() on the web, and in the shell the engine prints the grid, shown first and kept until the player touches the page', async () => {
     const { svc, charts } = setup();
     await seedChart(charts, 'Eø A7 | C-7 F7');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     click(byText('button', 'Print the chart'));
     expect(print).toHaveBeenCalledTimes(1);
@@ -479,7 +503,7 @@ describe('chart', () => {
 
   it('says so when the chart is not on this device', async () => {
     const { svc } = setup();
-    await render(svc, <ChartScreen id="nope" />);
+    await render(svc, <ChartScreen id="nope" mode="charts" />);
     expect(document.body.textContent).toContain("That chart isn't on this device.");
   });
 
@@ -499,7 +523,7 @@ describe('chart', () => {
       },
       new Blob(['jpeg']),
     );
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     const boxes = [...document.querySelectorAll<HTMLButtonElement>('[data-testid=page-box]')];
     expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual(['Chord 1, B flat major 7, bar 7', 'Chord 2, C minor 7, bar 8, unsure']);
     expect(boxes[1]!.getAttribute('data-unsure')).toBe('true');
@@ -539,7 +563,7 @@ describe('play a shape', () => {
   it('starts loading the guitar samples when a chart opens, and plays nothing by itself', async () => {
     const { svc, charts, audio } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     expect(audio.prepareSound).toHaveBeenCalledWith('guitar');
     expect(audio.unlock).not.toHaveBeenCalled();
     expect(audio.playNotes).not.toHaveBeenCalled();
@@ -549,7 +573,7 @@ describe('play a shape', () => {
   it('Play stops what sounds, then plays the shape from its own notes with the guitar set, output only', async () => {
     const { svc, charts, audio } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(play(3, 'C minor 7'));
     await flush();
     expect(audio.stopSounds).toHaveBeenCalledTimes(1);
@@ -575,7 +599,7 @@ describe('play a shape', () => {
   it('Stop silences it and the button goes back to Play', async () => {
     const { svc, charts, audio } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(play(1, 'E half-diminished 7'));
     await flush();
     click(q('[data-testid=chord-play][data-playing=true]'));
@@ -589,7 +613,7 @@ describe('play a shape', () => {
   it('plays one chord at a time', async () => {
     const { svc, charts, audio } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(play(1, 'E half-diminished 7'));
     await flush();
     click(play(2, 'A 7'));
@@ -604,7 +628,7 @@ describe('play a shape', () => {
   it('plays an alternative without choosing it', async () => {
     const { svc, charts, audio } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     const before = document.querySelectorAll('[data-testid=chord-row]')[2]!.querySelector('[data-testid=chord-frets]')!.textContent;
     click(q('button[aria-label^="Other shapes for chord 3"]'));
     const alt = document.querySelector('[data-testid=chord-alt]')!;
@@ -623,7 +647,7 @@ describe('play a shape', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { svc, charts } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(play(4, 'F 7'));
     await flush();
     expect(stopButtons()).toHaveLength(1);
@@ -637,7 +661,7 @@ describe('play a shape', () => {
     window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
     const { svc, charts } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(play(1, 'E half-diminished 7'));
     await flush();
     const box = document.querySelector('svg.ch-box')!;
@@ -648,7 +672,7 @@ describe('play a shape', () => {
   it('lights the dots in strum order, each at its own string start', async () => {
     const { svc, charts, audio } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(play(1, 'E half-diminished 7'));
     await flush();
     const notes = lastNotes(audio)[0];
@@ -662,7 +686,7 @@ describe('play a shape', () => {
     const { svc, charts, audio } = setup();
     audio.playNotes.mockRejectedValueOnce(new Error('a take is scheduled'));
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(play(2, 'A 7'));
     await flush();
     expect(document.body.textContent).toContain("The chord couldn't be played. Check the sound output and try again.");
@@ -678,7 +702,7 @@ describe('play a shape', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { svc, charts, audio } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(byText('label', 'Guitar shapes'));
     await flush();
     expect(document.querySelectorAll('[data-testid=chart-chord] [data-testid=chord-play]')).toHaveLength(4);
@@ -704,7 +728,7 @@ describe('play a shape', () => {
   it('stops the sound when the screen is left', async () => {
     const { svc, charts, audio } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(play(1, 'E half-diminished 7'));
     await flush();
     audio.stopSounds.mockClear();
@@ -720,7 +744,7 @@ describe('Chord tones view', () => {
   it('is the first view and the default for a player who is not on guitar, written for their instrument', async () => {
     const { svc, charts } = setup(undefined, ALTO);
     await seedChart(charts, 'C7 Dm7 | Fmaj7');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     expect([...document.querySelectorAll('[role=radiogroup] label')].map((e) => e.textContent).slice(0, 3)).toEqual(['Chord tones', 'Page']);
     expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('tones');
     const first = document.querySelectorAll('[data-testid=tones-chord]')[0]!;
@@ -736,7 +760,7 @@ describe('Chord tones view', () => {
   it('opens on Guitar shapes for a guitarist, and remembers the last choice', async () => {
     const guitar = setup(undefined, GUITAR, null);
     await seedChart(guitar.charts, 'C7');
-    await render(guitar.svc, <ChartScreen id="c1" />);
+    await render(guitar.svc, <ChartScreen id="c1" mode="charts" />);
     expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('chart');
     expect((q('[role=radiogroup] input:checked') as HTMLInputElement).parentElement!.textContent).toBe('Guitar shapes');
     click(byText('label', 'Chord tones'));
@@ -745,14 +769,14 @@ describe('Chord tones view', () => {
     current!.unmount();
     current = null;
     const again: ChordsServices = { ...guitar.svc };
-    await render(again, <ChartScreen id="c1" />);
+    await render(again, <ChartScreen id="c1" mode="charts" />);
     expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('tones');
   });
 
   it('lets a stored Page choice win for a guitarist, and still opens an empty chart on Page', async () => {
     const guitar = setup(); // remembers Page
     await seedChart(guitar.charts, 'C7');
-    await render(guitar.svc, <ChartScreen id="c1" />);
+    await render(guitar.svc, <ChartScreen id="c1" mode="charts" />);
     expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('page');
     current!.unmount();
     current = null;
@@ -760,7 +784,7 @@ describe('Chord tones view', () => {
     const fresh = setup(undefined, GUITAR, null);
     const { emptyChart } = await import('./model.ts');
     await fresh.charts.save(emptyChart({ id: 'e1', title: 'Empty', now: '2026-03-01T00:00:00.000Z' }));
-    await render(fresh.svc, <ChartScreen id="e1" />);
+    await render(fresh.svc, <ChartScreen id="e1" mode="charts" />);
     expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('page');
   });
 
@@ -768,7 +792,7 @@ describe('Chord tones view', () => {
     const { svc, charts } = setup(undefined, ALTO);
     const doc = await seedChart(charts, 'C7 Fmaj7');
     await charts.save({ ...doc, chords: doc.chords.map((c, i) => (i === 0 ? { ...c, symbol: 'Xyz9' } : c)) });
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     expect(q('[data-testid=tones-unreadable]').textContent).toBe("Can't read this chord");
     expect(document.querySelectorAll('[data-testid=tones-chord]')).toHaveLength(2);
     expect(document.querySelectorAll('[data-testid=tones-chord]')[0]!.textContent).toContain('Xyz9');
@@ -777,7 +801,7 @@ describe('Chord tones view', () => {
   it('prints the tones, under their own title, when they are the view', async () => {
     const { svc, charts } = setup(undefined, ALTO);
     await seedChart(charts, 'C7');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     const seen: string[] = [];
     setNativePagePrinter(async () => {
       seen.push(q('[data-testid=screen-chords-chart]').getAttribute('data-view') ?? '');
@@ -802,7 +826,7 @@ describe('Play the changes', () => {
   const written = (ref: { changes?: { notes: { written: { step: string; alter: number } }[] } }): string[] =>
     (ref.changes?.notes ?? []).map((x) => `${x.written.step}${x.written.alter === 0 ? '' : x.written.alter > 0 ? '#' : 'b'}`);
 
-  it('"Chord backing": on, the drill carries the chart\'s chords as block chords at their beats; off, it carries none; on speakers the panel says why', async () => {
+  it('"Chord backing": on, the drill carries the chart\'s chords as block chords at their beats; off, it carries none; on speakers it is off and disabled with its reason', async () => {
     const { svc, charts, start } = withDrill();
     let choice = { on: true, speakers: false };
     const listeners = new Set<() => void>();
@@ -815,7 +839,7 @@ describe('Play the changes', () => {
       },
     };
     await seedChart(charts, 'Dm7 G7 | Cmaj7');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="play" />);
     click(q('[data-testid=play-changes-button]'));
     await flush();
     const toggle = q<HTMLInputElement>('[data-testid=changes-backing] input[role=switch]');
@@ -836,22 +860,35 @@ describe('Play the changes', () => {
     await flush();
     expect(start.mock.calls[1]![0].changes.backing).toBeUndefined();
 
+    // Speakers: the switch is off and disabled, with a visible line (touch has no hover) and a hover hint; no override.
     act(() => {
       choice = { on: false, speakers: true };
       listeners.forEach((l) => l());
     });
-    expect(q('[data-testid=changes-backing-note]').textContent).toContain('Off on speakers');
+    const onSpeakers = q<HTMLInputElement>('[data-testid=changes-backing] input[role=switch]');
+    expect(onSpeakers.checked).toBe(false);
+    expect(onSpeakers.disabled).toBe(true);
+    expect(q('[data-testid=changes-backing-note]').textContent).toBe('Chord backing needs headphones.');
+    expect(onSpeakers.getAttribute('aria-describedby')).toBe('ch-changes-backing-note');
+    expect(q('[data-testid=changes-backing]').getAttribute('title')).toContain('the microphone would hear the chords');
+    click(onSpeakers);
+    await flush();
+    expect(choice.on).toBe(false);
+    expect(document.body.textContent).not.toContain('some marks may be wrong');
+    // With headphones it works as before and the speakers hint is gone.
     act(() => {
-      choice = { on: true, speakers: true };
+      choice = { on: true, speakers: false };
       listeners.forEach((l) => l());
     });
-    expect(q('[data-testid=changes-backing-note]').textContent).toContain('the microphone hears the chords too');
+    expect(q<HTMLInputElement>('[data-testid=changes-backing] input[role=switch]').disabled).toBe(false);
+    expect(q('[data-testid=changes-backing]').getAttribute('title')).toBeNull();
+    expect(q('[data-testid=changes-backing-note]').textContent).toContain('play quietly behind you');
   });
 
   it('starts the chosen drill for the chart, written for the player instrument, and opens the try screen', async () => {
     const { svc, charts, start } = withDrill();
     await seedChart(charts, 'Dm7 G7 | Cmaj7');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="play" />);
     click(q('[data-testid=play-changes-button]'));
     await flush();
     expect(q('[data-testid=play-changes]').textContent).toContain('Whole chart, bars 1 to 2');
@@ -871,7 +908,7 @@ describe('Play the changes', () => {
   it('sets the drill tempo, starts at it, keeps it for the chart, and opens an older chart at 60', async () => {
     const { svc, charts, kv, start } = withDrill();
     await seedChart(charts, 'Dm7 G7 | Cmaj7');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="play" />);
     click(q('[data-testid=play-changes-button]'));
     await flush();
     const bpm = q<HTMLInputElement>('[data-testid=changes-bpm]');
@@ -889,7 +926,7 @@ describe('Play the changes', () => {
     expect(start.mock.calls[0]![1]).toBe(93);
     // Reopened later (a new screen over the same store) the chart remembers it.
     current!.unmount();
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="play" />);
     click(q('[data-testid=play-changes-button]'));
     await flush();
     expect(q<HTMLInputElement>('[data-testid=changes-bpm]').value).toBe('93');
@@ -899,7 +936,7 @@ describe('Play the changes', () => {
     const { svc, charts, kv, start } = withDrill();
     await seedChart(charts, 'Dm7 G7 | Cmaj7');
     await kv.set(KV_CHART_TEMPO_PREFIX + 'c1', 88);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="play" />);
     const real = kv.get.bind(kv);
     let release: () => void = () => undefined;
     (kv as { get: unknown }).get = (k: string) => (k === KV_CHART_TEMPO_PREFIX + 'c1' ? new Promise((r) => (release = () => r(real(k)))) : real(k));
@@ -922,7 +959,7 @@ describe('Play the changes', () => {
   it('moves focus to the panel heading when it opens', async () => {
     const { svc, charts } = withDrill();
     await seedChart(charts, 'Dm7 G7 | Cmaj7');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="play" />);
     click(q('[data-testid=play-changes-button]'));
     await flush();
     expect(document.activeElement).toBe(q('#ch-changes-h'));
@@ -932,7 +969,7 @@ describe('Play the changes', () => {
     const { svc, charts, kv, start } = withDrill();
     await seedChart(charts, 'Dm7 G7 | Cmaj7');
     await kv.set(KV_CHART_TEMPO_PREFIX + 'c1', 'fast');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="play" />);
     click(q('[data-testid=play-changes-button]'));
     await flush();
     const bpm = q<HTMLInputElement>('[data-testid=changes-bpm]');
@@ -962,7 +999,7 @@ describe('Play the changes', () => {
   it('plays the arpeggios by default and the guide tones when chosen', async () => {
     const { svc, charts, start } = withDrill();
     await seedChart(charts, 'Dm7 | G7');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="play" />);
     click(q('[data-testid=play-changes-button]'));
     await flush();
     click(q('[data-testid=changes-start]'));
@@ -977,7 +1014,7 @@ describe('Play the changes', () => {
   it('offers a long chart a part at a time', async () => {
     const { svc, charts, start } = withDrill();
     await seedChart(charts, ['C', 'F', 'G', 'C', 'F', 'G', 'C', 'F', 'Dm7', 'G7', 'Cmaj7', 'Am7'].join(' | '));
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="play" />);
     click(q('[data-testid=play-changes-button]'));
     await flush();
     // The first part is the first eight bars; the range can be moved to the rest with the handles, never past eight bars.
@@ -995,13 +1032,13 @@ describe('Play the changes', () => {
   it('is not offered without a drill range (concert pitch) or without anything to start it', async () => {
     const noRange = withDrill(ALTO);
     await seedChart(noRange.charts, 'C7');
-    await render(noRange.svc, <ChartScreen id="c1" />);
+    await render(noRange.svc, <ChartScreen id="c1" mode="play" />);
     expect(document.querySelector('[data-testid=play-changes-button]')).toBeNull();
     current!.unmount();
     current = null;
     const noStart = setup(undefined, ALTO_DRILL);
     await seedChart(noStart.charts, 'C7');
-    await render(noStart.svc, <ChartScreen id="c1" />);
+    await render(noStart.svc, <ChartScreen id="c1" mode="play" />);
     expect(document.querySelector('[data-testid=play-changes-button]')).toBeNull();
   });
 });
@@ -1036,7 +1073,7 @@ describe('Reharmonize', () => {
     const prog = fakeProgression();
     s.svc.progression = prog.service;
     await seedChart(s.charts, text);
-    await render(s.svc, <ChartScreen id="c1" />);
+    await render(s.svc, <ChartScreen id="c1" mode="play" />);
     click(q('[data-testid=reharmonize-button]'));
     await flush();
     return { ...s, start, ...prog };
@@ -1055,7 +1092,14 @@ describe('Reharmonize', () => {
       el.dispatchEvent(new Event('change', { bubbles: true }));
     });
   };
-  const tones = (): string[] => [...document.querySelectorAll('[data-testid=tones-chord] .ch-tones-symbol')].map((e) => e.textContent!);
+  // Play shows the chart's chords as a bar, written for the instrument as Chord tones writes them (Charts shows the tones).
+  const tones = (): string[] => [...document.querySelectorAll('[data-testid=bar-chord]')].map((e) => e.textContent!);
+  /** The same chart, in Charts. */
+  const inCharts = async (svc: ChordsServices): Promise<void> => {
+    current!.unmount();
+    current = null;
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
+  };
 
   it('shows the bars as written and each suggestion with its rule, what changes and why, in concert pitch', async () => {
     await open('Dm7 | G7 | Cmaj7', CONCERT);
@@ -1089,7 +1133,7 @@ describe('Reharmonize', () => {
     const into = card('secondary-dominant', 'Bar 1');
     expect(into.querySelector('.ch-reharm-why')!.textContent).toContain('C♯7 is the dominant seventh of F♯-7');
     expect(into.querySelector('.ch-reharm-change')!.textContent).toBe('Bar 1: AΔ for 4 beats becomes AΔ for 2 beats, then C♯7 for 2 beats.');
-    // And once kept, the Chord tones view writes that chord the same way.
+    // And once kept, the chord bar writes that chord the same way.
     click(into.querySelector('[data-testid=reharm-keep]')!);
     await flush();
     expect(tones()).toEqual(['AΔ', 'C♯7', 'F♯-7', 'B-7', 'E7']);
@@ -1103,7 +1147,7 @@ describe('Reharmonize', () => {
     click(tritone.querySelector('[data-testid=reharm-keep]')!);
     await flush();
     expect(tones()).toEqual(['B-7', 'B♭7', 'AΔ']);
-    expect([...document.querySelectorAll('[data-testid=tones-chord]')][1]!.textContent).toContain('B♭');
+    expect([...document.querySelectorAll('[data-testid=bar-chord]')][1]!.textContent).toContain('B♭');
   });
 
   it('opens at the tempo the chart remembers for Play the changes, writes changes back, and Play the changes sees them', async () => {
@@ -1141,7 +1185,7 @@ describe('Reharmonize', () => {
     const doc = await seedChart(s.charts, 'Dm7 | G7 | Cmaj7');
     const base = { rule: 'tritone' as const, from: { id: 'gone', symbol: 'G7', beats: 4, bar: 2 }, target: { id: 'gone2', symbol: 'Cmaj7' }, to: [{ symbol: 'Db7', beats: 4 }] };
     await s.charts.save({ ...doc, version: 'reharm', reharm: [{ id: 'r1', ...base }, { id: 'r2', ...base, from: { id: 'gone', symbol: 'G7', beats: 4 } }] });
-    await render(s.svc, <ChartScreen id="c1" />);
+    await render(s.svc, <ChartScreen id="c1" mode="play" />);
     click(q('[data-testid=reharmonize-button]'));
     await flush();
     const texts = [...document.querySelectorAll('[data-testid=reharm-stale]')].map((e) => e.querySelector('.ch-note')!.textContent);
@@ -1214,7 +1258,7 @@ describe('Reharmonize', () => {
     expect(audio.playNotes).not.toHaveBeenCalled();
   });
 
-  it('stops the block chords when the panel closes, when the screen is left, and when a shape is strummed', async () => {
+  it('stops the block chords when the panel closes and when the screen is left', async () => {
     const { sound } = await open('Dm7 | G7 | Cmaj7', GUITAR);
     click(q('[data-testid=reharm-hear-original]'));
     await flush();
@@ -1228,21 +1272,13 @@ describe('Reharmonize', () => {
     await flush();
     click(q('[data-testid=reharm-hear-original]'));
     await flush();
-    const before = sound.stop.mock.calls.length;
-    // A guitarist strums a shape of the chart: the block chords give way.
-    click(q('.ch-play'));
-    await flush();
-    expect(sound.stop.mock.calls.length).toBeGreaterThan(before);
-
-    click(q('[data-testid=reharm-hear-original]'));
-    await flush();
     const atLeave = sound.stop.mock.calls.length;
     current!.unmount();
     current = null;
     expect(sound.stop.mock.calls.length).toBeGreaterThan(atLeave);
   });
 
-  it('keeps a suggestion in the chart, shows the reharmonized version in Chord tones, and removes it again', async () => {
+  it('keeps a suggestion in the chart, shows the reharmonized version in the chord bar, and removes it again', async () => {
     const { charts } = await open('Dm7 | G7 | Cmaj7', CONCERT);
     click(card('tritone').querySelector('[data-testid=reharm-keep]')!);
     await flush();
@@ -1252,11 +1288,9 @@ describe('Reharmonize', () => {
     expect(saved?.version).toBe('reharm');
     // The chart's own chords are untouched.
     expect(saved?.chords.map((c) => c.symbol)).toEqual(['Dm7', 'G7', 'Cmaj7']);
-    // The views follow: Chord tones shows D flat 7 with its tones, marked as new.
+    // The chord bar follows: D flat 7, marked as new.
     expect(tones()).toEqual(['D-7', 'D♭7', 'CΔ']);
-    const added = q('[data-testid=tones-chord][data-new=true]');
-    expect(added.querySelector('[data-testid=tones-new]')!.textContent).toBe('New: Tritone substitution');
-    expect([...added.querySelectorAll('.ch-tone-name')].map((e) => e.textContent)).toEqual(['D♭', 'F', 'A♭', 'C♭']);
+    expect([...document.querySelectorAll('[data-testid=bar-chord][data-new=true]')].map((e) => e.textContent)).toEqual(['D♭7']);
     // The panel lists it as kept, shows it in the new line and no longer suggests it.
     expect(q('[data-testid=reharm-kept-item]').textContent).toContain('Bar 2: G7 for 4 beats becomes D♭7 for 4 beats.');
     expect(strip('reharm-new')).toEqual(['D-7 4 beats', 'D♭7 4 beats', 'CΔ 4 beats']);
@@ -1285,6 +1319,21 @@ describe('Reharmonize', () => {
     expect(cards().map((c) => c.dataset['rule'])).toEqual(['secondary-dominant', 'ii-v', 'minor-iv', 'tritone']);
   });
 
+  it('shows a kept substitution in Charts too: Chord tones with its tones, marked as new, and the Version switch', async () => {
+    const { svc } = await open('Dm7 | G7 | Cmaj7', CONCERT);
+    click(card('tritone').querySelector('[data-testid=reharm-keep]')!);
+    await flush();
+    await inCharts(svc);
+    expect(document.querySelector('[data-testid=reharmonize]')).toBeNull();
+    expect([...document.querySelectorAll('[data-testid=tones-chord] .ch-tones-symbol')].map((e) => e.textContent)).toEqual(['D-7', 'D♭7', 'CΔ']);
+    const added = q('[data-testid=tones-chord][data-new=true]');
+    expect(added.querySelector('[data-testid=tones-new]')!.textContent).toBe('New: Tritone substitution');
+    expect([...added.querySelectorAll('.ch-tone-name')].map((e) => e.textContent)).toEqual(['D♭', 'F', 'A♭', 'C♭']);
+    click(byText('[role=radiogroup][aria-label="Version"] label', 'Original'));
+    await flush();
+    expect([...document.querySelectorAll('[data-testid=tones-chord] .ch-tones-symbol')].map((e) => e.textContent)).toEqual(['D-7', 'G7', 'CΔ']);
+  });
+
   it('opens a chart saved with a kept substitution in its reharmonized version, and Play the changes drills it', async () => {
     const s = setup(undefined, ALTO_DRILL);
     const start = vi.fn();
@@ -1295,7 +1344,7 @@ describe('Reharmonize', () => {
       version: 'reharm',
       reharm: [{ id: 'r1', rule: 'ii-v', from: { id: doc.chords[0]!.id, symbol: 'Cmaj7', beats: 4 }, target: { id: doc.chords[1]!.id, symbol: 'Am7' }, to: [{ symbol: 'Cmaj7', beats: 2 }, { symbol: 'Bm7b5', beats: 1 }, { symbol: 'E7b9', beats: 1 }] }],
     });
-    await render(s.svc, <ChartScreen id="c1" />);
+    await render(s.svc, <ChartScreen id="c1" mode="play" />);
     expect(tones()).toEqual(['AΔ', 'G♯ø', 'C♯7♭9', 'F♯-7', 'B-7', 'E7']);
     click(q('[data-testid=play-changes-button]'));
     await flush();
@@ -1358,7 +1407,7 @@ describe('Reharmonize', () => {
       version: 'reharm',
       reharm: [{ id: 'r1', rule: 'tritone', from: { id: doc.chords[1]!.id, symbol: 'G7', beats: 4 }, target: { id: doc.chords[2]!.id, symbol: 'Cmaj7' }, to: [{ symbol: 'Db7', beats: 4 }] }],
     });
-    await render(s.svc, <ChartScreen id="c1" />);
+    await render(s.svc, <ChartScreen id="c1" mode="play" />);
     expect(tones()).toEqual(['D-7', 'G7sus', 'CΔ']);
     expect(document.querySelector('[role=radiogroup][aria-label="Version"]')).toBeNull();
     click(q('[data-testid=reharmonize-button]'));
@@ -1373,11 +1422,12 @@ describe('Reharmonize', () => {
     expect(document.querySelector('[data-testid=reharm-stale]')).toBeNull();
   });
 
-  it('shows the chart as written on the page, where chords are edited, and gives way to Play the changes', async () => {
-    const { charts } = await open('Dm7 | G7 | Cmaj7', { ...GUITAR, drillRange: [52, 76] });
+  it('shows the chart as written on the page in Charts, where chords are edited; in Play one panel gives way to the other', async () => {
+    const { charts, svc } = await open('Dm7 | G7 | Cmaj7', { ...GUITAR, drillRange: [52, 76] });
     click(card('tritone').querySelector('[data-testid=reharm-keep]')!);
     await flush();
     expect((await charts.get('c1'))?.version).toBe('reharm');
+    await inCharts(svc);
     // The remembered view is the page: its list is the chart's own chords and there is no version switch.
     expect(q('[data-testid=version-page-note]').textContent).toContain('The page shows the chart as it was written');
     expect([...document.querySelectorAll('.ch-rows .ch-row-symbol')].length).toBeGreaterThan(0);
@@ -1387,7 +1437,13 @@ describe('Reharmonize', () => {
     await flush();
     expect([...document.querySelectorAll('[data-testid=chart-chord] .ch-cell-symbol')].map((e) => e.textContent)).toEqual(['D-7', 'D♭7', 'CΔ']);
     expect(document.querySelectorAll('[data-testid=chart-chord] svg').length).toBeGreaterThanOrEqual(3);
-    // One panel at a time.
+    // Charts has neither panel nor their buttons.
+    expect(document.querySelector('[data-testid=play-changes-button]')).toBeNull();
+    expect(document.querySelector('[data-testid=reharmonize-button]')).toBeNull();
+    // In Play: one panel at a time.
+    current!.unmount();
+    current = null;
+    await render(svc, <ChartScreen id="c1" mode="play" />);
     click(q('[data-testid=play-changes-button]'));
     await flush();
     expect(document.querySelector('[data-testid=reharmonize]')).toBeNull();
@@ -1406,7 +1462,7 @@ describe('Play all and Stop', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { svc, charts, audio } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('page');
     click(byText('button', 'Play all'));
     await flush();
@@ -1427,7 +1483,7 @@ describe('Play all and Stop', () => {
   it('cuts the notes again when Stop is pressed while they are still being scheduled', async () => {
     const { svc, charts, audio } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     let release!: () => void;
     audio.playNotes.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
     click(q('button[aria-label="Play chord 1, E half-diminished 7"]'));
@@ -1443,7 +1499,7 @@ describe('Play all and Stop', () => {
   it('puts Play all by the chords, not in the toolbar, in the list and over the grid', async () => {
     const { svc, charts } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     const inList = byText('button', 'Play all');
     expect(inList.closest('.ch-controls')).toBeNull();
     expect(inList.closest('.ch-listpane')).not.toBeNull();
@@ -1458,7 +1514,7 @@ describe('Play all and Stop', () => {
   it('keeps a Stop in a bar after the content while anything sounds, and it stops it', async () => {
     const { svc, charts, audio } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     expect(document.querySelector('[data-testid=playback-bar]')).toBeNull();
     click(q('button[aria-label="Play chord 2, A 7"]'));
     await flush();
@@ -1487,7 +1543,7 @@ describe('Play all and Stop', () => {
     const s = setup(undefined, { ...ALTO, drillRange: [58, 84] });
     s.svc.progression = { play: () => (set({ playing: true, index: 0, failed: false }), Promise.resolve()), stop, prepare: () => undefined, state: { get: () => state, subscribe: (l) => (listeners.add(l), () => void listeners.delete(l)) } };
     await seedChart(s.charts, 'Dm7 | G7 | Cmaj7');
-    await render(s.svc, <ChartScreen id="c1" />);
+    await render(s.svc, <ChartScreen id="c1" mode="play" />);
     click(q('[data-testid=reharmonize-button]'));
     await flush();
     click(q('[data-testid=reharm-hear-original]'));
@@ -1506,7 +1562,7 @@ describe('Play all for every instrument', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { svc, charts, audio } = setup(undefined, ALTO, null);
     await seedChart(charts, 'C7 Dm7 | Fmaj7');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('tones');
     const all = byText('button', 'Play all');
     expect(all.closest('.ch-chordbar')).not.toBeNull();
@@ -1539,7 +1595,7 @@ describe('Play all for every instrument', () => {
   it('has Play all in the Page view for an alto player, with no shape buttons', async () => {
     const { svc, charts } = setup(undefined, ALTO, null);
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(byText('label', 'Page'));
     await flush();
     expect(byText('button', 'Play all').closest('.ch-listpane')).not.toBeNull();
@@ -1554,7 +1610,7 @@ describe('guitar views are for a guitar', () => {
   it('offers a player on another instrument Chord tones and the Page only, with no Shapes control and no frets in the list', async () => {
     const { svc, charts } = setup(undefined, ALTO, null);
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     click(byText('label', 'Page'));
     await flush();
     expect([...document.querySelectorAll('[role=radiogroup] label')].map((e) => e.textContent)).not.toContain('Guitar shapes');
@@ -1569,14 +1625,14 @@ describe('guitar views are for a guitar', () => {
     const { svc, charts, kv } = setup(undefined, ALTO, null);
     await kv.set(KV_CHART_VIEW, 'chart');
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('tones');
   });
 
   it('shows a guitarist Guitar shapes, the Shapes control, and the shapes in the list', async () => {
     const { svc, charts } = setup();
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     expect([...document.querySelectorAll('[role=radiogroup] label')].map((e) => e.textContent).slice(0, 3)).toEqual(['Chord tones', 'Guitar shapes', 'Page']);
     click(byText('label', 'Guitar shapes'));
     await flush();
@@ -1591,7 +1647,7 @@ describe('what the chart screens no longer say', () => {
   it('has no line about concert pitch or how far the hand moves, and Symbols is in the Page view, not the toolbar', async () => {
     const { svc, charts } = setup(undefined, GUITAR, null);
     await seedChart(charts);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     expect(document.body.textContent).not.toMatch(/concert pitch|not transposed|hand moves|frets in total|biggest move/i);
     expect(document.querySelector('[data-testid=chart-summary]')).toBeNull();
     expect(document.querySelector('[data-testid=shapes-concert]')).toBeNull();
@@ -1604,7 +1660,7 @@ describe('what the chart screens no longer say', () => {
   it('has no concert-pitch line in Chord tones for a transposing instrument', async () => {
     const { svc, charts } = setup(undefined, ALTO);
     await seedChart(charts, 'C7 Dm7');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     expect(document.querySelector('[data-testid=tones-concert]')).toBeNull();
     expect(document.body.textContent).not.toMatch(/Concert C7/);
   });
@@ -1620,14 +1676,14 @@ describe('an empty slot is not a chord', () => {
 
   it('is left out of Chord tones, with no "Not set"', async () => {
     const { svc } = await withEmptySlot(ALTO, null);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     expect(document.querySelectorAll('[data-testid=tones-chord]')).toHaveLength(2);
     expect(document.body.textContent).not.toContain('Not set');
   });
 
   it('is left out of Guitar shapes, and from Play all', async () => {
     const { svc } = await withEmptySlot(GUITAR, null);
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     expect(q('[data-testid=screen-chords-chart]').getAttribute('data-view')).toBe('chart');
     expect(document.querySelectorAll('[data-testid=chart-chord]')).toHaveLength(2);
     expect(document.body.textContent).not.toContain('Not set');
@@ -1635,7 +1691,7 @@ describe('an empty slot is not a chord', () => {
 
   it('stays in the Page view as an empty slot with a clear way to add a chord', async () => {
     const { svc } = await withEmptySlot(GUITAR, 'page');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     const row = document.querySelectorAll('[data-testid=chord-row]')[0]!;
     expect(row.querySelector('[data-testid=chord-symbol]')!.textContent).toBe('Empty slot');
     expect(row.textContent).toContain('Add a chord to fill this slot');
@@ -1649,7 +1705,7 @@ describe('spelling in the Chord tones view', () => {
     const PIANO: ChartInstrument = { id: 'piano', label: 'Piano', written: { diatonic: 0, chromatic: 0 }, guitar: false };
     const { svc, charts } = setup(undefined, PIANO);
     await seedChart(charts, 'Db7sus');
-    await render(svc, <ChartScreen id="c1" />);
+    await render(svc, <ChartScreen id="c1" mode="charts" />);
     expect([...document.querySelectorAll('[data-testid=tone] .ch-tone-name')].map((e) => e.textContent)).toEqual(['D♭', 'G♭', 'A♭', 'C♭']);
   });
 });
@@ -1662,7 +1718,7 @@ describe('Play the changes: what it starts from and what it says', () => {
     if (kept !== undefined) await s.kv.set(KV_CHART_TEMPO_PREFIX + 'c1', kept);
     const doc = await seedChart(s.charts, text);
     if (tempo !== undefined) await s.charts.save({ ...doc, tempo });
-    await render(s.svc, <ChartScreen id="c1" />);
+    await render(s.svc, <ChartScreen id="c1" mode="play" />);
     click(q('[data-testid=play-changes-button]'));
     await flush();
     return s;
@@ -1716,5 +1772,88 @@ describe('Play the changes: what it starts from and what it says', () => {
     await flush();
     expect(q('[data-testid=changes-range-open]').textContent).toBe('Bars 1 to 5');
     expect(q('[data-testid=changes-range-to]').getAttribute('aria-valuetext')).toBe('Bar 5');
+  });
+});
+
+describe('a chart in Charts and in Play (owner, 2026-12-11)', () => {
+  const ALTO_DRILL: ChartInstrument = { ...ALTO, drillRange: [58, 84] };
+  const seeded = async (mode: 'charts' | 'play', view: 'page' | null = null) => {
+    const s = setup(undefined, ALTO_DRILL, view);
+    s.svc.startChanges = vi.fn();
+    await seedChart(s.charts, 'Dm7 | G7 | Cmaj7');
+    await render(s.svc, <ChartScreen id="c1" mode={mode} />);
+    return s;
+  };
+
+  it('Charts: views, editing, Print, Play all and a clear "Play over this chart" to /play/:id; no Play the changes or Reharmonize', async () => {
+    await seeded('charts');
+    expect(q('[data-testid=screen-chords-chart]').getAttribute('data-mode')).toBe('charts');
+    expect(document.querySelector('[role=radiogroup][aria-label="View"]')).not.toBeNull();
+    byText('button', 'Print the chart');
+    byText('button', 'Play all');
+    const over = q<HTMLAnchorElement>('[data-testid=play-over-chart]');
+    expect(over.textContent).toBe('Play over this chart');
+    expect(over.getAttribute('href')).toBe('#/play/c1');
+    expect(document.querySelector('[data-testid=play-changes-button]')).toBeNull();
+    expect(document.querySelector('[data-testid=reharmonize-button]')).toBeNull();
+    expect(document.querySelector('[data-testid=play-chord-bar]')).toBeNull();
+    expect(q<HTMLAnchorElement>('.ch-back').getAttribute('href')).toBe('#/charts');
+  });
+
+  it('Charts: a chart with no chords has no "Play over this chart" yet', async () => {
+    const s = setup(undefined, ALTO_DRILL);
+    const { emptyChart } = await import('./model.ts');
+    await s.charts.save(emptyChart({ id: 'c1', title: 'Empty', now: '2026-03-01T00:00:00.000Z' }));
+    await render(s.svc, <ChartScreen id="c1" mode="charts" />);
+    expect(document.querySelector('[data-testid=play-over-chart]')).toBeNull();
+  });
+
+  it('Play: the chord bar as written for the instrument, Play the changes and Reharmonize as the two actions, and a link back to the chart in Charts', async () => {
+    await seeded('play');
+    expect(q('[data-testid=screen-chords-chart]').getAttribute('data-mode')).toBe('play');
+    expect(q('[data-testid=play-title]').textContent).toBe('Seed');
+    expect([...document.querySelectorAll('[data-testid=bar-chord]')].map((e) => e.textContent)).toEqual(['B-7', 'E7', 'AΔ']);
+    expect(q('[data-testid=play-chord-bar] h2').textContent).toBe('Chords in this chart, written for Alto saxophone');
+    expect(byText('button', 'Play the changes')).toBe(q('[data-testid=play-changes-button]'));
+    expect(byText('button', 'Reharmonize')).toBe(q('[data-testid=reharmonize-button]'));
+    expect(q<HTMLAnchorElement>('[data-testid=open-in-charts]').getAttribute('href')).toBe('#/charts/c1');
+    expect(q<HTMLAnchorElement>('.ch-back').getAttribute('href')).toBe('#/play');
+    // None of the reading and editing controls.
+    expect(document.querySelector('[role=radiogroup][aria-label="View"]')).toBeNull();
+    expect(document.querySelector('#ch-title')).toBeNull();
+    expect([...document.querySelectorAll('button')].some((b) => ['Print the chart', 'Play all'].includes(b.textContent ?? ''))).toBe(false);
+    expect(document.querySelector('[data-testid=chord-tones]')).toBeNull();
+  });
+
+  it('Play: each button opens its panel, one at a time', async () => {
+    await seeded('play');
+    click(q('[data-testid=play-changes-button]'));
+    await flush();
+    expect(document.querySelector('[data-testid=play-changes]')).not.toBeNull();
+    click(q('[data-testid=reharmonize-button]'));
+    await flush();
+    expect(document.querySelector('[data-testid=reharmonize]')).not.toBeNull();
+    expect(document.querySelector('[data-testid=play-changes]')).toBeNull();
+  });
+
+  it('Play: a chart with no chords says so and points to Charts', async () => {
+    const s = setup(undefined, ALTO_DRILL);
+    const { emptyChart } = await import('./model.ts');
+    await s.charts.save(emptyChart({ id: 'c1', title: 'Empty', now: '2026-03-01T00:00:00.000Z' }));
+    await render(s.svc, <ChartScreen id="c1" mode="play" />);
+    expect(q('[data-testid=play-no-chords]').textContent).toContain('This chart has no chords to play over yet.');
+    expect(q<HTMLAnchorElement>('[data-testid=play-no-chords] a').getAttribute('href')).toBe('#/charts/c1');
+    expect(document.querySelector('[data-testid=play-changes-button]')).toBeNull();
+  });
+
+  it('Play: a missing chart goes back to the Play list, not to Charts', async () => {
+    const s = setup(undefined, ALTO_DRILL);
+    await render(s.svc, <ChartScreen id="nope" mode="play" />);
+    expect(q<HTMLAnchorElement>('.ch-back').getAttribute('href')).toBe('#/play');
+  });
+
+  it('a drill started from Play comes back to /play/:id (Back to chart and results Next)', async () => {
+    const { chartPathOf } = await import('../scales/index.ts');
+    expect(chartPathOf({ changes: { chartId: 'c 1' } } as never)).toBe('/play/c%201');
   });
 });

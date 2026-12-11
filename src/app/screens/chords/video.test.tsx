@@ -119,7 +119,7 @@ async function render(svc: ChordsServices): Promise<void> {
   current = mount(
     <RouterProvider table={routeTable} source={source} dev={false}>
       <ChordsServicesContext.Provider value={svc}>
-        <ChartScreen id="c1" />
+        <ChartScreen id="c1" mode="charts" />
       </ChordsServicesContext.Provider>
     </RouterProvider>,
   );

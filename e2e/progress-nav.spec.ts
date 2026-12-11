@@ -46,10 +46,14 @@ async function seedProfile(page: Page): Promise<void> {
 
 const bar = (page: Page) => page.locator('.app-bar');
 
-test('the bar holds Learn and Charts, then the Progress bubble, the Tuner, the Metronome and the gear, in that order', async ({ page }) => {
+test('the bar holds the instrument chip, Learn, Charts and Play, then the Progress bubble, the Tuner, the Metronome and the gear, in that order', async ({ page }) => {
   await seedBaritone(page, { instrumentId: 'sax-alto' });
   const nav = page.getByRole('navigation', { name: 'Sightread' });
-  await expect(nav.getByRole('link')).toHaveText(['Learn', 'Charts'], { timeout: 15_000 });
+  await expect(nav.getByRole('link')).toHaveText(['Learn', 'Charts', 'Play'], { timeout: 15_000 });
+  const chip = page.getByRole('button', { name: 'Instrument: Alto saxophone. Change' });
+  await expect(chip).toBeVisible();
+  await expect(chip).toContainText('Alto saxophone');
+  expect((await chip.boundingBox())!.x).toBeLessThan((await nav.boundingBox())!.x);
   await expect(page.getByRole('heading', { level: 1, name: 'Learn' })).toBeVisible();
   // A new player: a plain empty ring, named in words.
   const bubble = page.getByTestId('progress-bubble');
@@ -97,7 +101,7 @@ test('a player part way shows the rank in the ring and says how far to the next,
 });
 
 for (const width of [1280, 390, 320]) {
-  test(`at ${width} px wide the bar fits Learn, Charts and four round buttons on one row, with nothing clipped`, async ({ page }) => {
+  test(`at ${width} px wide the bar fits the instrument chip, Learn, Charts, Play and four round buttons on one row, with nothing clipped`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await seedBaritone(page, { instrumentId: 'sax-alto' });
     await expect(page.getByTestId('progress-bubble')).toBeVisible({ timeout: 15_000 });
@@ -115,6 +119,8 @@ for (const width of [1280, 390, 320]) {
         gear: bar(page).getByRole('link', { name: 'Settings' }),
         learn: page.getByRole('navigation', { name: 'Sightread' }).getByRole('link', { name: 'Learn' }),
         charts: page.getByRole('navigation', { name: 'Sightread' }).getByRole('link', { name: 'Charts' }),
+        play: page.getByRole('navigation', { name: 'Sightread' }).getByRole('link', { name: 'Play' }),
+        chip: page.getByRole('button', { name: 'Instrument: Alto saxophone. Change' }),
       };
       const boxes: Record<string, { x: number; y: number; width: number; height: number }> = {};
       for (const [k, l] of Object.entries(items)) {
@@ -123,15 +129,24 @@ for (const width of [1280, 390, 320]) {
         expect(boxes[k]!.x, `${k} starts inside`).toBeGreaterThanOrEqual(0);
         expect(boxes[k]!.x + boxes[k]!.width, `${k} ends inside`).toBeLessThanOrEqual(width);
       }
-      // One row: the brand and the four buttons share the top bar; none overlaps the next.
-      const row = ['brand', 'bubble', 'tuner', 'metronome', 'gear'] as const;
+      // One row: the brand, the instrument chip and the four buttons share the top bar; none overlaps the next. (On the top bar
+      // the tabs sit between the chip and the bubble; on a phone they are the bottom bar.)
+      const row = ['brand', 'chip', 'bubble', 'tuner', 'metronome', 'gear'] as const;
       const mid = (k: string): number => boxes[k]!.y + boxes[k]!.height / 2;
       for (const k of row) expect(Math.abs(mid(k) - mid('brand')), `${k} on the brand's row`).toBeLessThan(8);
       for (let i = 1; i < row.length; i++) expect(boxes[row[i - 1]!]!.x + boxes[row[i - 1]!]!.width, `${row[i - 1]} clear of ${row[i]}`).toBeLessThanOrEqual(boxes[row[i]!]!.x + 0.5);
       for (const k of ['bubble', 'tuner', 'metronome', 'gear']) expect(boxes[k]!.width, `${k} is round`).toBeCloseTo(boxes[k]!.height, 0);
       // The tabs share their row (the bar's centre, or the bottom bar on a phone) without overlap.
       expect(boxes['learn']!.x + boxes['learn']!.width).toBeLessThanOrEqual(boxes['charts']!.x + 0.5);
+      expect(boxes['charts']!.x + boxes['charts']!.width).toBeLessThanOrEqual(boxes['play']!.x + 0.5);
       expect(Math.abs(boxes['learn']!.y - boxes['charts']!.y)).toBeLessThan(2);
+      expect(Math.abs(boxes['charts']!.y - boxes['play']!.y)).toBeLessThan(2);
+      if (width >= 1024) {
+        // The top bar: the tabs sit between the chip and the bubble, in the same row.
+        expect(boxes['chip']!.x + boxes['chip']!.width, 'chip clear of the tabs').toBeLessThanOrEqual(boxes['learn']!.x + 0.5);
+        expect(boxes['play']!.x + boxes['play']!.width, 'tabs clear of the bubble').toBeLessThanOrEqual(boxes['bubble']!.x + 0.5);
+        expect(Math.abs(boxes['learn']!.y + boxes['learn']!.height / 2 - mid('brand'))).toBeLessThan(8);
+      }
       // Nothing makes the page scroll sideways.
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }

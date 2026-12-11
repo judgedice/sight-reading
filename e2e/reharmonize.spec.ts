@@ -35,6 +35,8 @@ async function typeChart(page: Page, title: string, chords: string): Promise<voi
 
 const symbols = (strip: Locator): Promise<string[]> => strip.locator('.ch-reharm-symbol').allTextContents();
 const toneSymbols = (page: Page): Promise<string[]> => page.getByTestId('tones-symbol').allTextContents();
+/** The chord bar of Play: the chart's chords as the alto writes them. */
+const barSymbols = (page: Page): Promise<string[]> => page.getByTestId('bar-chord').allTextContents();
 
 test('reharmonize a chart as an alto saxophonist: try, hear both, keep, switch versions, practise the new changes', async ({ page }) => {
   test.setTimeout(150_000);
@@ -42,8 +44,13 @@ test('reharmonize a chart as an alto saxophonist: try, hear both, keep, switch v
   await onboardAlto(page);
   await typeChart(page, 'Autumn changes', 'Dm7 | G7 | Cmaj7');
   await page.getByRole('radio', { name: 'Chord tones' }).check({ force: true });
-  const chartUrl = page.url();
   expect(await toneSymbols(page)).toEqual(['B-7', 'E7', 'AΔ']);
+  // Reharmonize is under Play: Charts has no button for it, and "Play over this chart" leads there.
+  await expect(page.getByTestId('reharmonize-button')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Play over this chart' }).click();
+  await expect(page).toHaveURL(/#\/play\/.+/);
+  const chartUrl = page.url();
+  expect(await barSymbols(page)).toEqual(['B-7', 'E7', 'AΔ']);
 
   // The panel: the bars as written, the key it worked out, and what each rule suggests, in the alto's names.
   await page.getByTestId('reharmonize-button').click();
@@ -68,7 +75,7 @@ test('reharmonize a chart as an alto saxophonist: try, hear both, keep, switch v
   await tritone.getByTestId('reharm-try').click();
   expect(await symbols(fresh)).toEqual(['B-7', 'B♭7', 'AΔ']);
   expect(await symbols(original)).toEqual(['B-7', 'E7', 'AΔ']);
-  expect(await toneSymbols(page)).toEqual(['B-7', 'E7', 'AΔ']);
+  expect(await barSymbols(page)).toEqual(['B-7', 'E7', 'AΔ']);
   await shot(page, '2-trying', true);
 
   // Hear original, then Hear new: one sounds at a time, the chord sounding is marked, and Stop stops it.
@@ -93,20 +100,28 @@ test('reharmonize a chart as an alto saxophonist: try, hear both, keep, switch v
   await expect(panel.locator('[data-testid=reharm-suggestion][data-rule=tritone]')).toHaveCount(0);
   const versions = page.getByRole('radiogroup', { name: 'Version' });
   await expect(versions.getByRole('radio', { name: 'Reharmonized' })).toBeChecked();
-  expect(await toneSymbols(page)).toEqual(['B-7', 'B♭7', 'AΔ']);
-  await expect(page.getByTestId('tones-new')).toHaveText('New: Tritone substitution');
+  expect(await barSymbols(page)).toEqual(['B-7', 'B♭7', 'AΔ']);
+  await expect(page.locator('[data-testid=bar-chord][data-new=true]')).toHaveText(['B♭7']);
   await shot(page, '4-kept', true);
 
   // Toggle: the original is still there, untouched, and the choice survives a reload.
   await versions.getByRole('radio', { name: 'Original' }).check({ force: true });
-  expect(await toneSymbols(page)).toEqual(['B-7', 'E7', 'AΔ']);
+  expect(await barSymbols(page)).toEqual(['B-7', 'E7', 'AΔ']);
   await versions.getByRole('radio', { name: 'Reharmonized' }).check({ force: true });
-  expect(await toneSymbols(page)).toEqual(['B-7', 'B♭7', 'AΔ']);
+  expect(await barSymbols(page)).toEqual(['B-7', 'B♭7', 'AΔ']);
   await page.reload();
   await expect(page.getByTestId('screen-chords-chart')).toBeVisible();
   await expect(page.getByRole('radiogroup', { name: 'Version' }).getByRole('radio', { name: 'Reharmonized' })).toBeChecked();
+  expect(await barSymbols(page)).toEqual(['B-7', 'B♭7', 'AΔ']);
+  await shot(page, '5-reharmonized-chord-bar', true);
+  // Charts shows the same version, as Chord tones with the new chord marked.
+  await page.getByRole('link', { name: 'Open this chart in Charts' }).click();
+  await expect(page).toHaveURL(/#\/charts\/.+/);
+  await page.getByRole('radio', { name: 'Chord tones' }).check({ force: true });
   expect(await toneSymbols(page)).toEqual(['B-7', 'B♭7', 'AΔ']);
-  await shot(page, '5-reharmonized-chord-tones', true);
+  await expect(page.getByTestId('tones-new')).toHaveText('New: Tritone substitution');
+  await page.getByRole('link', { name: 'Play over this chart' }).click();
+  await expect(page).toHaveURL(chartUrl);
 
   // Practise it: Play the changes drills the reharmonized chords, and the try says so.
   await page.getByTestId('play-changes-button').click();
@@ -132,7 +147,7 @@ test('reharmonize a chart as an alto saxophonist: try, hear both, keep, switch v
   await page.getByTestId('reharm-remove').click();
   await expect(page.getByTestId('reharm-kept-none')).toBeVisible();
   await expect(page.getByRole('radiogroup', { name: 'Version' })).toHaveCount(0);
-  expect(await toneSymbols(page)).toEqual(['B-7', 'E7', 'AΔ']);
+  expect(await barSymbols(page)).toEqual(['B-7', 'E7', 'AΔ']);
   await expect(page.locator('[data-testid=reharm-suggestion][data-rule=tritone]')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
@@ -142,7 +157,8 @@ test('a longer chart: a bar range, a ii-V that takes time from the chord before,
   const errors = watchErrors(page);
   await onboardAlto(page);
   await typeChart(page, 'Turnaround', ['Cmaj7', 'Am7', 'Dm7', 'G7', 'Cmaj7', 'Fmaj7', 'Dm7', 'G7', 'Cmaj7', 'Cmaj7'].join(' | '));
-  await page.getByRole('radio', { name: 'Chord tones' }).check({ force: true });
+  await page.getByRole('link', { name: 'Play over this chart' }).click();
+  await expect(page).toHaveURL(/#\/play\/.+/);
   await page.getByTestId('reharmonize-button').click();
   const panel = page.getByTestId('reharmonize');
   // The panel opens on the first eight bars of ten.
@@ -177,6 +193,6 @@ test('a longer chart: a bar range, a ii-V that takes time from the chord before,
   // Eight bars of four beats, one note a beat, with the two new chords one beat each.
   await expect(scan.locator('[data-expected-idx]')).toHaveCount(32, { timeout: 30_000 });
   await scan.getByRole('button', { name: 'Back to chart' }).click();
-  await expect(page).toHaveURL(/#\/charts\/.+/);
+  await expect(page).toHaveURL(/#\/play\/.+/);
   expect(errors).toEqual([]);
 });

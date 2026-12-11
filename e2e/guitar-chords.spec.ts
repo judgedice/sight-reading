@@ -11,8 +11,7 @@ test.beforeEach(() => {
 });
 
 /**
- * Setup without the microphone, then Guitar is chosen the way a player can today: Settings "Show more instruments (less
- * tested)", then Home, "Change instrument", the Guitar card, Done. Guitar is the instrument these tests are about (shapes, frets, strums).
+ * Setup without the microphone, then Guitar is chosen the way a player does: Home, "Change instrument", the Guitar card, Done. Guitar is the instrument these tests are about (shapes, frets, strums).
  */
 async function onboard(page: Page): Promise<void> {
   // Setup, Settings and the picker come before the test proper.
@@ -24,12 +23,7 @@ async function onboard(page: Page): Promise<void> {
 }
 
 async function chooseGuitar(page: Page): Promise<void> {
-  // Guitar is "less tested": Settings > "Show more instruments" lists it, and only a listed instrument can be kept.
-  // The hash changes in place: a new address would drop ?testClock=1.
-  await page.evaluate(() => (window.location.hash = '#/settings/practice'));
-  // The switch's input is covered by its own track, so it is clicked in the page.
-  await page.getByRole('switch', { name: 'Show more instruments (less tested)' }).evaluate((el) => (el as HTMLInputElement).click());
-  await page.evaluate(() => (window.location.hash = '#/'));
+  // Guitar is in the normal picker (owner, 2026-12-11): no Settings switch first.
   await page.getByTestId('screen-home').getByRole('button', { name: /Change instrument/ }).first().click();
   await page.locator('[role="radio"][data-instrument="guitar"]').click();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
@@ -86,7 +80,7 @@ test('type the chords, see seven diagrams, swap a shape, and the chart is still 
 
   // The entry sits beside the others in the navigation and opens its own section.
   const nav = page.getByRole('navigation', { name: 'Sightread' });
-  await expect(nav.getByRole('link')).toHaveText(['Learn', 'Charts']);
+  await expect(nav.getByRole('link')).toHaveText(['Learn', 'Charts', 'Play']);
   await nav.getByRole('link', { name: 'Charts' }).click();
   await expect(page).toHaveURL(/#\/charts$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Charts' })).toBeVisible();
