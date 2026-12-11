@@ -72,7 +72,7 @@ test('type the chords, see seven diagrams, swap a shape, and the chart is still 
   await expect(page).toHaveURL(/#\/charts$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Charts' })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Charts' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByTestId('chords-privacy')).toHaveText('The page stays on this device. Nothing is uploaded.');
+  await expect(page.getByText('Nothing is uploaded')).toHaveCount(0);
   expect(await axeSeriousViolations(page)).toEqual([]);
 
   await page.getByRole('button', { name: 'Type the chords instead' }).click();
@@ -358,7 +358,7 @@ test('on a phone the panel is a sheet over the lower half, with the chord box ab
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
-test('chord tones: written for an alto saxophone, the chart shows A7 as A, C sharp, E, G with the concert symbol beside it', async ({ page }) => {
+test('chord tones: written for an alto saxophone, the chart shows A7 as A, C sharp, E, G, with no Guitar shapes', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('./?testClock=1');
   await walkWizard(page, { mic: 'decline', instrument: /Alto sax/ });
@@ -371,7 +371,8 @@ test('chord tones: written for an alto saxophone, the chart shows A7 as A, C sha
   await expect(page.getByRole('radio', { name: 'Chord tones' })).toBeChecked();
   const first = page.getByTestId('tones-chord').first();
   await expect(first.getByTestId('tones-symbol')).toHaveText('A7');
-  await expect(first.getByTestId('tones-concert')).toHaveText('Concert C7');
+  await expect(first.getByTestId('tones-concert')).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Guitar shapes' })).toHaveCount(0);
   await expect(first.locator('.ch-tone-name')).toHaveText(['A', 'C♯', 'E', 'G']);
   await expect(first.locator('[data-guide=true]')).toHaveCount(2);
   await expect(first.locator('[data-guide=true]').first()).toContainText('guide tone');

@@ -107,8 +107,12 @@ test('a long chart is drilled a part at a time, and roots start the roots drill'
   await page.getByRole('radio', { name: 'Chord tones' }).check({ force: true });
   await page.getByTestId('play-changes-button').click();
   const panel = page.getByTestId('play-changes');
-  await expect(panel.getByRole('radiogroup', { name: 'Part of the chart' }).getByRole('radio')).toHaveCount(2);
-  await panel.getByText('Bars 9 to 12').click();
+  await expect(panel.getByTestId('changes-range-open')).toHaveText('Bars 1 to 8');
+  // Never more than eight bars: moving the last handle to bar 12 draws the first in to bar 5, then the first moves on to 9.
+  await panel.getByRole('slider', { name: 'Last bar' }).fill('11');
+  await expect(panel.getByTestId('changes-range-open')).toHaveText('Bars 5 to 12');
+  await panel.getByRole('slider', { name: 'First bar' }).fill('8');
+  await expect(panel.getByTestId('changes-range-open')).toHaveText('Bars 9 to 12');
   await panel.getByText('Roots', { exact: true }).click();
   await shot(page, '6-long-chart-panel');
   await panel.getByTestId('changes-start').click();
