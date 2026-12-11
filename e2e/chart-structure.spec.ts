@@ -25,13 +25,13 @@ for (const [w, h] of [[1280, 800], [390, 844]] as const) {
     // Tile text stays inside its tile: no label is wider than the room the tile leaves it.
     const overflowing = await page.evaluate(() => {
       const bad: string[] = [];
-      for (const tile of document.querySelectorAll<HTMLElement>('.ch-tone')) {
+      for (const tile of Array.from(document.querySelectorAll<HTMLElement>('.ch-tone'))) {
         const t = tile.getBoundingClientRect();
         const pad = Number.parseFloat(getComputedStyle(tile).paddingLeft);
-        for (const label of tile.querySelectorAll<HTMLElement>('.ch-tone-degree, .ch-tone-name')) {
+        for (const label of Array.from(tile.querySelectorAll<HTMLElement>('.ch-tone-degree, .ch-tone-name'))) {
           const range = document.createRange();
           range.selectNodeContents(label);
-          for (const r of range.getClientRects()) if (r.left < t.left + pad - 0.5 || r.right > t.right - pad + 0.5) bad.push(label.textContent ?? '');
+          for (const r of Array.from(range.getClientRects())) if (r.left < t.left + pad - 0.5 || r.right > t.right - pad + 0.5) bad.push(label.textContent ?? '');
         }
       }
       return bad;
