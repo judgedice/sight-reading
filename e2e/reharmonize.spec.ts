@@ -50,7 +50,8 @@ test('reharmonize a chart as an alto saxophonist: try, hear both, keep, switch v
   await page.getByRole('link', { name: 'Play over this chart' }).click();
   await expect(page).toHaveURL(/#\/play\/.+/);
   const chartUrl = page.url();
-  expect(await barSymbols(page)).toEqual(['B-7', 'E7', 'AΔ']);
+  // The chart loads after the route changes, so wait for its chord bar.
+  await expect.poll(() => barSymbols(page)).toEqual(['B-7', 'E7', 'AΔ']);
 
   // The panel: the bars as written, the key it worked out, and what each rule suggests, in the alto's names.
   await page.getByTestId('reharmonize-button').click();

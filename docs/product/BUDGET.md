@@ -54,6 +54,8 @@ Day total for 2026-12-07: 885 in agents, plus the main session's own use (not vi
 | 2026-12-11 | Owner's Mac feedback: chart screens (Play all, floating Stop, spelling, range slider, guitar views, cuts) | 419 | 350 to 450, plus 120 follow-up |
 | 2026-12-11 | Product owner: decisions D-055 to D-088, structure plan, review | 243 | 150 |
 | 2026-12-11 | QA of the Mac feedback round, with the two standing rules | 217 | 250 |
+| 2026-12-12 | Fixes from QA round 3: bar strip and boxes, key, Held short, wording, setup output device, Metronome on phones | 397 | 300 to 400 |
+| 2026-12-12 | Structure: guitar listed, instrument chip, Learn, Charts, Play, chart modes | 378 | 550 to 750 |
 
 Day total for 2026-12-08 (one working stretch, afternoon through overnight): at least 3,291 in agents (2,503 overnight, then 788 on the owner's Mac feedback, started at the owner's request with the budget already spent), plus the main session's own use (not visible). Over the 2,000,000 budget by at least 1,291. The four planned pieces cost 636 against 960 to 2,120 estimated; the overrun is the owner's changes (583), QA (438), and QA fixes (846), none of which had an estimate.
 
