@@ -21,8 +21,7 @@ import {
   type EligibleFn,
   type SetupContext,
   type SetupModel,
-  type SetupText,
-} from './model.ts';
+  type SetupText, listedInstruments } from './model.ts';
 
 const cfg: Configs = configs();
 const manifest = shippedManifest((f) => readFileSync(new URL(`../../../../public/corpus/v1/${f}`, import.meta.url), 'utf8'));
@@ -323,4 +322,12 @@ describe('time Any draws only meters the setup shows', () => {
       }
     }, 120_000);
   }
+
+  it('keeps a chosen less-tested instrument while "Show more instruments" is off; only an unknown one falls back', () => {
+    const ctx = ctxWith();
+    const beta = cfg.instruments.instruments.find((x) => x.status !== 'launch')!;
+    expect(ctx.showBeta).toBe(false);
+    expect(normalize(base({ instrumentId: beta.id }), ctx).instrumentId).toBe(beta.id);
+    expect(normalize(base({ instrumentId: 'no-such-instrument' }), ctx).instrumentId).toBe(listedInstruments(cfg, false)[0]!.id);
+  });
 });

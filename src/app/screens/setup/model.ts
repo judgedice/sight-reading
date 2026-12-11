@@ -199,7 +199,9 @@ export function randomBonusPercent(cfg: Configs, p: PracticeSettings): number {
 export function normalize(p: PracticeSettings, ctx: SetupContext): PracticeSettings {
   const listed = listedInstruments(ctx.cfg, ctx.showBeta);
   const next: PracticeSettings = { ...p };
-  if (!listed.some((i) => i.id === next.instrumentId)) {
+  // An instrument the player has chosen stays chosen while the app knows it, whether or not "Show more instruments"
+  // is on: the switch decides what the picker lists, never what is already picked. Only an unknown id falls back.
+  if (!ctx.cfg.instruments.instruments.some((i) => i.id === next.instrumentId)) {
     next.instrumentId = listed[0]?.id ?? next.instrumentId;
   }
   // "Follow my progress" is withdrawn (R76): a stored 'random' reads as the player's difficulty.
