@@ -6,7 +6,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { LOOP_T0_SEC, raiseDifficulty, storeCalibration } from './loop/flow.ts';
+import { LOOP_T0_SEC, raiseDifficulty, startFromReadyThenHome, storeCalibration } from './loop/flow.ts';
 import { writeToneWav } from './loop/trail.ts';
 
 test.skip(process.env['E2E_HOME_SHOTS'] !== '1', 'set E2E_HOME_SHOTS=1');
@@ -90,7 +90,7 @@ for (const look of LOOKS) {
     await expect(page.getByTestId('calibration-card')).toBeVisible({ timeout: 15_000 });
     await page.getByRole('button', { name: 'Skip for now' }).click();
     await expect(page.getByTestId('ob-ready')).toBeVisible();
-    await page.getByRole('button', { name: 'Go to Learn' }).click();
+    await startFromReadyThenHome(page);
     await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
     await shot('difficulty-1-not-calibrated');
     // R91: "Skip scales" goes straight to the next difficulty, with nothing to confirm. From 1 to 2 (harder scales)...

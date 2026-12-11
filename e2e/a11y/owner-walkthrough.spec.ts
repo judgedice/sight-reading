@@ -5,7 +5,7 @@
 // is the manual run recorded in docs/redesign/09-qa-report.md.
 //   pnpm exec playwright test -c e2e/a11y/playwright.a11y.config.ts owner-walkthrough.spec.ts --project=d1440-light
 import { expect, test } from '@playwright/test';
-import { LOOP_T0_SEC } from '../loop/flow.ts';
+import { LOOP_T0_SEC, startFromReadyThenHome } from '../loop/flow.ts';
 
 test.skip(process.env['E2E_A11Y'] !== '1', 'run with -c e2e/a11y/playwright.a11y.config.ts');
 test.beforeEach(({ browserName: _b }, info) => {
@@ -37,7 +37,7 @@ test('a baritone picks a voice, sees the range, sets key and time, hears the pit
   await page.getByRole('button', { name: 'Skip this check' }).click();
   await expect(page.getByTestId('calibration-card')).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Skip for now' }).click();
-  await page.getByRole('button', { name: 'Go to Learn' }).click();
+  await startFromReadyThenHome(page);
   await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
 
   // Difficulties 1 and 2 are scales (R89, R91): raise the difficulty first, so the piece options exist, then open "More options" (R90).

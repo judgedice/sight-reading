@@ -7,6 +7,7 @@ import { CalibrationCard } from '../calibration/CalibrationCard.tsx';
 import { deniedStepsKey, micProblemKey, type MicProblem } from '../states/mic.ts';
 import { text } from '../states/text.ts';
 import { SOUND_STAGES, stageStatuses, type OnboardingEvent, type OnboardingState, type SoundStage, type StageStatus } from './flow.ts';
+import { DevicePickers } from './DevicePickers.tsx';
 import { HearPanel, useHear } from './HearStep.tsx';
 import { actWord } from './hear-model.ts';
 import type { OnboardingServices } from './services.ts';
@@ -104,6 +105,8 @@ export function SoundCheckStep({ services, cfg, state, dispatch, instrument, pho
           {copy('onboarding.mic.title')}
         </h2>
         <p className="ob-text">{copy(services.capabilities.platform === 'web' ? 'onboarding.mic.body' : 'onboarding.mic.body.kept', { act: actWord(voice).toLowerCase() })}</p>
+        <p className="ob-text">{copy('onboarding.mic.devices')}</p>
+        <DevicePickers calibration={services.calibration} />
         {problem ? (
           <MicProblemBlock problem={problem} browser={services.micBrowser} />
         ) : (

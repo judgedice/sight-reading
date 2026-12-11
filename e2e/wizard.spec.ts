@@ -5,7 +5,7 @@
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { axeSeriousViolations } from './design/helpers.ts';
-import { LOOP_T0_SEC, chooseOutput, setDifficulty, watchErrors } from './loop/flow.ts';
+import { LOOP_T0_SEC, chooseOutput, setDifficulty, startFromReadyThenHome, watchErrors } from './loop/flow.ts';
 import { writeToneWav } from './loop/trail.ts';
 
 const WAV = join(process.cwd(), 'test-results', 'wizard-e2e', 'g3.wav');
@@ -69,6 +69,8 @@ test('the wizard: three named steps, a fixed footer, Hear you hears a voice, ski
   // 2. Sound check, Microphone.
   await stepperSays(page, 2, 'Sound check');
   await expect(page.getByTestId('ob-mic')).toBeVisible();
+  // The devices are chosen here, before anything is measured.
+  await expect(page.getByTestId('ob-devices').getByRole('combobox', { name: 'Sound comes out of' })).toBeVisible();
   await expectPrimaryRightmost(page, 'Allow microphone');
   expect(await axeSeriousViolations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Allow microphone' }).click();
@@ -86,6 +88,8 @@ test('the wizard: three named steps, a fixed footer, Hear you hears a voice, ski
   // Timing: skip it. The footer says what it costs.
   await expect(page.getByTestId('calibration-card')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('If you skip, your tries are practice until you run it.')).toBeVisible();
+  await expect(page.getByTestId('cal-once')).toContainText('only do this once');
+  await expect(page.getByTestId('cal-io')).toHaveCount(0);
   await expectPrimaryRightmost(page, 'Start calibration');
   expect(await axeSeriousViolations(page)).toEqual([]);
 
@@ -101,12 +105,13 @@ test('the wizard: three named steps, a fixed footer, Hear you hears a voice, ski
 
   // 3. Ready.
   await stepperSays(page, 3, 'Ready');
+  // Ready is one large check and one action (owner request 2026-12-11): nothing technical, no table.
   const ready = page.getByTestId('ob-ready');
-  await expect(ready.locator('[data-row="hear"]')).toContainText('We hear you clearly');
-  await expect(ready.locator('[data-row="timing"]')).toContainText('Not measured yet');
+  await expect(ready.getByTestId('ob-ready-check')).toBeVisible();
+  await expect(ready.locator('[data-row], table, li, button')).toHaveCount(0);
+  await expect(ready).not.toContainText(/difficulty|XP|\bms\b/i);
+  await expect(page.getByTestId('mode-pill')).toHaveCount(0);
   // R91, the owner: difficulty 1 is simple scales, and the first try after setup is a scale.
-  await expect(ready.locator('[data-row="difficulty"]')).toContainText('1 Simple scales');
-  await expect(ready.getByTestId('mode-pill')).toHaveAttribute('data-mode', 'practice');
   await expect(page.getByRole('button', { name: 'Start my first piece' })).toHaveCount(0);
   await expectPrimaryRightmost(page, 'Start my first scale');
   expect(await axeSeriousViolations(page)).toEqual([]);
@@ -134,10 +139,9 @@ test('skips: "Not now" leaves the microphone off and Ready says what that means'
   await page.getByRole('button', { name: 'Next: sound check' }).click();
   await page.getByRole('button', { name: 'Not now' }).click();
   const ready = page.getByTestId('ob-ready');
-  await expect(ready.locator('[data-row="microphone"]')).toContainText("Off: tries won't be graded");
-  await expect(ready.locator('[data-row="hear"]')).toContainText('Needs the microphone');
-  await expect(ready.locator('[data-row="timing"]')).toContainText('Needs the microphone');
-  await page.getByRole('button', { name: 'Go to Learn' }).click();
+  await expect(ready.getByTestId('ob-ready-mic-off')).toContainText('The microphone is off.');
+  await expect(ready).not.toContainText(/score|rank|graded|timed|XP/i);
+  await startFromReadyThenHome(page);
   await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
 });
 
@@ -151,7 +155,7 @@ test('Home: the tab is Home, headphones without calibration never keep the score
   await page.getByRole('button', { name: 'Allow microphone' }).click();
   await page.getByRole('button', { name: 'Skip this check' }).click();
   await page.getByRole('button', { name: 'Skip for now' }).click();
-  await page.getByRole('button', { name: 'Go to Learn' }).click();
+  await startFromReadyThenHome(page);
   const home = page.getByTestId('screen-home');
   await expect(home).toBeVisible({ timeout: 15_000 });
 

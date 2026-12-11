@@ -728,99 +728,77 @@
   padding-block-start: var(--space-3);
 }
 
-/* ---- Ready: one row per item, a fix link where one exists ---- */
+/* ---- Ready: one large check and one action ---- */
 
-.ob-ready-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-5);
-  border: 0.0625rem solid var(--border);
-  border-radius: var(--radius-l);
-  background: var(--surface);
-}
-
-.ob-ready-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.ob-ready-row {
-  display: grid;
-  grid-template-columns: 1.5rem minmax(6rem, 10rem) minmax(0, 1fr) auto;
+.ob-ready {
   align-items: center;
-  gap: var(--space-3);
-  min-block-size: var(--target-min);
-  padding-block: var(--space-3);
-  border-block-end: 0.0625rem solid var(--border);
+  justify-content: center;
+  gap: var(--space-4);
+  min-block-size: 50vh;
+  text-align: center;
 }
 
-.ob-ready-mark {
+.ob-ready-check {
+  display: grid;
+  place-items: center;
+  inline-size: clamp(7rem, 30vmin, 11rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--surface-2);
   color: var(--correct);
 }
 
-.ob-ready-row[data-ok='false'] .ob-ready-mark {
-  color: var(--text-muted);
+.ob-ready-check svg {
+  inline-size: 56%;
+  block-size: 56%;
 }
 
-.ob-ready-label {
-  color: var(--text-muted);
+.ob-ready-title,
+.ob-ready-body,
+.ob-ready-off {
+  margin: 0;
+  max-inline-size: 32rem;
 }
 
-.ob-ready-value {
+/* ---- Microphone step: where sound comes out and where it comes in, chosen before anything is measured ---- */
+
+.ob-devices {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-3);
 }
 
-.ob-ready-main {
+.ob-devices-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.ob-devices-row {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ob-devices-label {
+  color: var(--text-muted);
   font-weight: 600;
 }
 
-.ob-ready-detail {
-  color: var(--text-muted);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
-}
-
-.ob-ready-action {
-  min-block-size: var(--target-min);
-}
-
-.ob-ready-mode {
+.ob-devices-value {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
   gap: var(--space-2);
+  min-inline-size: 0;
   margin: 0;
-  padding: var(--space-4);
-  border-radius: var(--radius-m);
-  background: var(--surface-2);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
 }
 
 @media (max-width: 43.6875rem) {
-  .ob-ready-card {
-    padding: var(--space-4);
-  }
-
-  .ob-ready-row {
-    grid-template-columns: 1.5rem minmax(0, 1fr) auto;
-  }
-
-  .ob-ready-label,
-  .ob-ready-value {
-    grid-column: 2;
-  }
-
-  .ob-ready-mark {
-    grid-row: span 2;
-  }
-
-  .ob-ready-row > :last-child {
-    grid-area: 1 / 3 / span 2;
+  .ob-devices-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
   }
 
   .ob-heard {

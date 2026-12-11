@@ -4,7 +4,7 @@
 //   pnpm exec playwright test -c e2e/a11y/playwright.a11y.config.ts keyboard.spec.ts
 import { expect, test, type Page } from '@playwright/test';
 import { isPhone } from './helpers.ts';
-import { setDifficulty } from '../loop/flow.ts';
+import { setDifficulty, startFromReadyThenHome } from '../loop/flow.ts';
 import { onboardWithVisits } from './onboard.ts';
 import { go } from './routes.ts';
 
@@ -124,7 +124,7 @@ test('radio groups: one Tab stop, arrows, Home and End (onboarding, Practice, se
   await page.getByRole('button', { name: 'Skip for now' }).click();
   await expect(page.getByTestId('ob-ready')).toBeVisible();
   await expectRadioGroups(page, 'onboarding ready', 0);
-  await page.getByRole('button', { name: 'Go to Learn' }).click();
+  await startFromReadyThenHome(page);
   await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
 
   if (!isPhone(info.project.name)) {

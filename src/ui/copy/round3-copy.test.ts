@@ -21,8 +21,10 @@ describe('round 3 copy', () => {
     expect(copy('onboarding.step', { n: 1, total: 3 })).toBe('Step 1 of 3');
     expect(copy('onboarding.timing.skipNote')).toBe('If you skip, your tries are practice until you run it.');
     expect(copy('onboarding.timing.failFew', { found: 2, total: 10 })).toBe('We heard 2 of 10 clicks, not enough to time them.');
-    // An instrument without scales starts on pieces: the ladder has eleven difficulties since R91.
-    expect(copy('onboarding.ready.difficulty', { level: 1, max: 11 })).toBe('1 of 11, the simplest');
+    // Ready is one check and one action (owner request 2026-12-11): its difficulty, delay and mode rows are gone.
+    for (const gone of ['onboarding.ready.difficulty', 'onboarding.ready.timing.ok', 'onboarding.ready.mode.ranked', 'onboarding.ready.home']) {
+      expect(isCopyKey(gone), gone).toBe(false);
+    }
     for (const gone of ['onboarding.level.title', 'onboarding.level.placement', 'onboarding.calibration.title', 'setup.difficulty.follow', 'match.onboarding.lead']) {
       expect(isCopyKey(gone), gone).toBe(false);
     }

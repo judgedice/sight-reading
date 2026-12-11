@@ -6,9 +6,8 @@ import { createRouteTable } from '../../routes.tsx';
 import { CalibrationCard, shownWarnings, type CalFooter } from './CalibrationCard.tsx';
 import { calibrateReferrer } from './CalibrationScreen.tsx';
 import { MAC_BUILT_IN } from '../../../core/bluetooth-evidence.fixtures.ts';
-import { calReducer, calibrationIsMandatoryPath, diagnosticsWithResult, initialCalState, methodFor, offsetTick, stageStatuses, warningsFor } from './flow.ts';
-import type { CalProgress, LoopbackOutcome } from './services.ts';
-import { fakePicker } from '../../input-picker-fake.ts';
+import { calReducer, calibrationIsMandatoryPath, diagnosticsWithResult, initialCalState, methodFor, offsetTick, passProgress, stageStatuses, warningsFor } from './flow.ts';
+import type { CalPlan, CalProgress, LoopbackOutcome } from './services.ts';
 import { checksSpeakers, fakeServices, headphonePlan, loopbackBad, loopbackOk, playAlongBad, playAlongOk, route, speakerPlan } from './test-services.ts';
 
 const source: LocationSource = { getHash: () => '#/calibrate', subscribe: () => () => undefined, navigate: () => undefined };
@@ -245,19 +244,15 @@ describe('CalibrationCard', () => {
         ),
       );
     };
-    it('idle: two plain rows (out and in), the preview, Start calibration and Skip for now in the footer, no click preview', async () => {
+    it('idle: the preview, Start calibration and Skip for now in the footer, no click preview and no device rows (chosen on the Microphone step)', async () => {
       mountWizard(fakeServices());
       await act(async () => {
         await Promise.resolve();
       });
       expect(document.querySelector('.ob-stage-title')?.textContent).toBe('Calibrate timing');
       expect(document.querySelector('.ob-text')?.textContent).toBe('We measure how long sound needs to get from your speakers into the microphone, so the marks on your notes are fair.');
-      const rows = [...document.querySelectorAll('[data-testid="cal-io"] .cal-io-row')].map((row) => row.querySelector('dt')?.textContent);
-      expect(rows).toEqual(['Sound comes out of', 'Sound comes in from']);
-      // Output is a choice (speakers, wired headphones, Bluetooth); one microphone is a name, not a select (calibration-mic.test.tsx).
-      expect(document.querySelector('select[aria-label="Sound comes out of"]')).not.toBeNull();
-      expect(document.querySelectorAll('select')).toHaveLength(1);
-      expect(document.querySelector('[data-testid="cal-mic"]')?.textContent).toBe('Built-in mic');
+      expect(document.querySelector('[data-testid="cal-io"]')).toBeNull();
+      expect(document.querySelectorAll('select')).toHaveLength(0);
       expect(footer.current?.primary?.label).toBe('Start calibration');
       expect(footer.current?.skip?.label).toBe('Skip for now');
       expect(footer.current?.note).toBe('If you skip, your tries are practice until you run it.');
@@ -276,13 +271,13 @@ describe('CalibrationCard', () => {
       expect(document.querySelector('[data-testid="cal-result"]')).not.toBeNull();
       expect(footer.current?.note).toBeNull();
     });
-    it('a microphone with no reported name reads as the default microphone', async () => {
-      const svc = fakeServices({ inputs: fakePicker({ named: false }) });
-      mountWizard(svc);
-      await act(async () => {
-        await Promise.resolve();
-      });
-      expect(document.querySelector('[data-testid="cal-mic"]')?.textContent).toBe('Your default microphone');
+    it('says once that the check is done once for this setup and not repeated each session', async () => {
+      mountWizard(fakeServices());
+      expect(document.querySelector('[data-testid="cal-once"]')?.textContent).toBe("You only do this once for this microphone and speaker setup. It isn't repeated each session.");
+      // The calibration screen and Settings repeat it on purpose: they do not say that.
+      current?.unmount();
+      current = mount(wrap(<CalibrationCard services={fakeServices()} onDone={() => undefined} />));
+      expect(document.querySelector('[data-testid="cal-once"]')).toBeNull();
     });
     it('a pass says the measured number and Next finishes with it', async () => {
       const done = vi.fn();
@@ -303,6 +298,147 @@ describe('CalibrationCard', () => {
     it('the mandatory path (R16) has no skip', () => {
       mountWizard(fakeServices({ caps: { osFamily: 'ios', outputLatencyReported: false }, output: 'wired', playAlong: [playAlongOk()] }));
       expect(footer.current?.skip).toBeNull();
+    });
+
+    // The owner saw "six" passes: on the native engine a speaker run names six steps (Quick check, Measuring, Your click
+    // sound, Test tone, Double-checking, Final check), each with its own list row, marks and "n of 6" line. The setup
+    // shows that run as one check: one start, one bar, one result. The run itself (clicks, thresholds) is unchanged.
+    const sixSteps = (): CalPlan => ({
+      stages: [
+        { id: 'quick', sounds: 8, accented: 0 },
+        { id: 'timing', sounds: 10, accented: 0 },
+        { id: 'template', sounds: 6, accented: 0 },
+        { id: 'pitch', sounds: 1, accented: 0 },
+        { id: 'count-in', sounds: 4, accented: 1 },
+        { id: 'confirm', sounds: 8, accented: 0 },
+      ],
+      skipped: [],
+      seconds: 19,
+    });
+    it('one pass: a six-step run shows one progress bar and one line, never a step list or "n of 6"', async () => {
+      const svc = fakeServices();
+      svc.plan = () => sixSteps();
+      const seen: { bars: number; list: boolean; steps: boolean; now: number[]; line: string }[] = [];
+      const snap = (): void => {
+        const bar = document.querySelectorAll('[role="progressbar"]');
+        seen.push({
+          bars: bar.length,
+          list: document.querySelector('[data-testid="cal-stages"]') !== null,
+          steps: document.querySelector('.cal-stage-row') !== null,
+          now: [...bar].map((b) => Number(b.getAttribute('aria-valuenow'))),
+          line: document.querySelector('[data-testid="cal-pass"]')?.textContent ?? '',
+        });
+      };
+      let progress: CalProgress | null = null;
+      let release: (v: LoopbackOutcome) => void = () => undefined;
+      let runs = 0;
+      svc.runLoopback = (x) =>
+        new Promise((r) => {
+          runs++;
+          progress = x;
+          release = r;
+        });
+      mountWizard(svc);
+      act(() => button('Start calibration').click());
+      await act(async () => {
+        await Promise.resolve();
+      });
+      const play = async (f: (x: CalProgress) => void): Promise<void> => {
+        await act(async () => {
+          f(progress as unknown as CalProgress);
+          await Promise.resolve();
+        });
+        snap();
+      };
+      await play((x) => {
+        x.onStage('quick');
+        x.onSound('quick', 0);
+      });
+      await play((x) => {
+        x.onStage('timing');
+        for (let i = 0; i < 10; i++) x.onSound('timing', i);
+      });
+      await play((x) => {
+        x.onStage('template');
+        x.onSound('template', 0);
+      });
+      await play((x) => {
+        x.onStage('count-in');
+        x.onSound('count-in', 3);
+      });
+      await play((x) => x.onStage('confirm'));
+      await act(async () => {
+        release(loopbackOk());
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(seen).toHaveLength(5);
+      for (const f of seen) {
+        expect(f.bars).toBe(1);
+        expect(f.list).toBe(false);
+        expect(f.steps).toBe(false);
+        expect(f.line).toContain('Measuring. Stay quiet until it ends.');
+        expect(f.line).not.toMatch(/\d of \d/);
+      }
+      const values = seen.map((f) => f.now[0] ?? -1);
+      expect(values).toEqual([...values].sort((a, b) => a - b));
+      expect(values[0]).toBe(0);
+      expect(values.at(-1)).toBeGreaterThan(70);
+      expect(values.at(-1)).toBeLessThan(100);
+      // The whole run was asked for once, and the result is one line with no step list after it.
+      expect(runs).toBe(1);
+      expect(document.querySelector('[data-testid="cal-stages"]')).toBeNull();
+      expect(document.querySelector('[role="progressbar"]')).toBeNull();
+      expect(document.querySelectorAll('[data-testid="cal-result"]')).toHaveLength(1);
+      expect(names()).not.toContain('Calibrate again');
+    });
+    it('the calibration screen keeps its step list (the setup shows one pass, the screen shows every sound)', async () => {
+      const svc = fakeServices();
+      svc.plan = () => sixSteps();
+      current = mount(wrap(<CalibrationCard services={svc} onDone={() => undefined} />));
+      await press('Start calibration');
+      expect(document.querySelectorAll('[data-testid="cal-stages"] .cal-stage-row')).toHaveLength(6);
+      expect(document.querySelector('[role="progressbar"]')).toBeNull();
+    });
+    it('the progress of a pass only goes forward and reaches the end with the run (passProgress)', () => {
+      const plan = sixSteps();
+      let s = calReducer(initialCalState(), { type: 'start-loopback', plan });
+      const at: number[] = [passProgress(s)];
+      for (const e of [
+        { type: 'stage', stage: 'quick' },
+        { type: 'stage', stage: 'timing' },
+        { type: 'sound', stage: 'timing', index: 0 },
+        { type: 'sound', stage: 'timing', index: 9 },
+        { type: 'stage', stage: 'template' },
+        { type: 'sound', stage: 'template', index: 2 },
+        { type: 'stage', stage: 'pitch' },
+        { type: 'sound', stage: 'pitch', index: 0 },
+        { type: 'stage', stage: 'count-in' },
+        { type: 'stage', stage: 'confirm' },
+      ] as const) {
+        s = calReducer(s, e);
+        at.push(passProgress(s));
+      }
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+      expect(at[0]).toBe(0);
+      expect(at.at(-1)).toBeCloseTo(29 / 37, 5);
+      s = calReducer(s, { type: 'loopback-done', outcome: loopbackOk(), warnings: [] });
+      expect(passProgress(s)).toBe(1);
+      expect(passProgress(initialCalState())).toBe(0);
+    });
+    it('on failure there is one clear retry: the footer\'s Try again, no second Calibrate again', async () => {
+      const svc = fakeServices({ loopback: [loopbackBad(), loopbackOk()] });
+      mountWizard(svc);
+      await press('Start calibration');
+      expect(footer.current?.primary?.label).toBe('Try again');
+      expect(names()).not.toContain('Calibrate again');
+      expect(document.querySelector('[data-testid="cal-stages"]')).toBeNull();
+      expect(document.querySelector('.cal-fail-stage')).toBeNull();
+      footer.current?.primary?.onClick();
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(document.querySelector('[data-testid="cal-result"]')).not.toBeNull();
+      expect(svc.calls.filter((c) => c === 'loopback')).toHaveLength(2);
     });
   });
   it('iOS: beta label, XP note, no Skip control (R16), and a failed run never traps the player', async () => {

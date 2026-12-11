@@ -543,3 +543,42 @@
 .cal-stage-row {
   scroll-margin-block: var(--space-5) 7rem;
 }
+
+/* ---- The setup's one pass: one line and one bar (the engine's steps are not shown) ---- */
+
+.cal-pass {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cal-pass-line {
+  margin: 0;
+  font-weight: 600;
+}
+
+.cal-pass-bar {
+  display: block;
+  block-size: 0.75rem;
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.cal-pass-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--brass);
+  transition: inline-size var(--dur-base) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cal-pass-fill {
+    transition: none;
+  }
+}
+
+:root[data-motion='reduced'] .cal-pass-fill {
+  transition: none;
+}

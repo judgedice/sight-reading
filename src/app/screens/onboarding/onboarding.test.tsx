@@ -5,6 +5,7 @@ import type { Instrument } from '../../../core/types.ts';
 import { act, mount, type Mounted } from '../../../ui/primitives/test-render.ts';
 import { RouterProvider, type LocationSource } from '../../router.tsx';
 import { createRouteTable } from '../../routes.tsx';
+import { fakePicker } from '../../input-picker-fake.ts';
 import { fakeServices, playAlongOk } from '../calibration/test-services.ts';
 import {
   initialOnboarding,
@@ -296,6 +297,8 @@ describe('OnboardingScreen', () => {
     expect($('nav.ob-stepper').getAttribute('aria-label')).toBe('Setup, step 2 of 3: Sound check');
     expect($('[data-testid="ob-stages"] [aria-current="step"]').getAttribute('data-stage')).toBe('mic');
     expect(text()).toContain('Your browser will ask next. Choose Allow.');
+    // The devices are chosen here, before anything is measured (owner request 2026-12-11).
+    expect([...document.querySelectorAll('[data-testid="ob-devices"] dt')].map((n) => n.textContent)).toEqual(['Sound comes out of', 'Sound comes in from']);
     expect([...$('[data-testid="wizard-footer"]').querySelectorAll('button')].at(-1)?.textContent).toBe('Allow microphone');
     await press('Allow microphone');
     expect(requestMic).toHaveBeenCalledOnce();
@@ -319,16 +322,12 @@ describe('OnboardingScreen', () => {
     // Timing.
     expect($('[data-testid="ob-sound"]').getAttribute('data-stage')).toBe('timing');
     expect($('[data-stage="hear"]').getAttribute('data-status')).toBe('done');
-    expect(text()).toContain('Sound comes out of');
+    // The devices were chosen on the Microphone stage: Timing does not ask again.
+    expect(text()).not.toContain('Sound comes out of');
     expect(text()).toContain('If you skip, your tries are practice until you run it.');
     await press('Skip for now');
-    // Step 3: Ready.
+    // Step 3: Ready is one check and one action.
     expect(text()).toContain('Step 3 of 3');
-    expect($('[data-row="hear"]').textContent).toContain('We hear you clearly');
-    expect($('[data-row="timing"]').textContent).toContain('Not measured yet');
-    expect($('[data-row="difficulty"]').textContent).toContain('1 of 10, the simplest');
-    expect($('[data-testid="ob-ready-mode"]').textContent).toContain('Your first tries will be in Practice mode');
-    expect($('[data-testid="ob-ready-mode"] [data-testid="mode-pill"]').getAttribute('data-mode')).toBe('practice');
     expect([...$('[data-testid="wizard-footer"]').querySelectorAll('button')].at(-1)?.textContent).toBe('Start my first piece');
     await press('Start my first piece');
     expect(finished[0]).toMatchObject({ displayName: 'Player', instrumentId: 'voice-baritone', micAllowed: true, calibration: 'skipped', hear: 'heard', start: 'first-piece' });
@@ -348,12 +347,11 @@ describe('OnboardingScreen', () => {
     await press('Start calibration');
     expect(text()).toContain('Delay measured:');
     await press('Next');
-    expect($('[data-row="timing"]').textContent).toMatch(/Delay measured, \d+ ms/);
-    expect($('[data-row="hear"]').textContent).toContain('Skipped');
-    expect($('[data-testid="ob-ready-mode"] [data-testid="mode-pill"]').getAttribute('data-mode')).toBe('ranked');
-    await press('Go to Learn');
-    expect(finished[0]).toMatchObject({ calibration: 'calibrated', hear: 'skipped', start: 'home' });
-    expect(nav).toHaveBeenCalledWith('/', true);
+    // The measured number stays in the calibration, not on Ready.
+    expect(text()).not.toMatch(/\d+ ms/);
+    await press('Start my first piece');
+    expect(finished[0]).toMatchObject({ calibration: 'calibrated', hear: 'skipped', start: 'first-piece' });
+    expect(nav).toHaveBeenCalledWith('/practice/scan', true);
   });
 
   // PLAN R91, the owner: "yes, 'Start my first piece' starts a scale."
@@ -366,15 +364,14 @@ describe('OnboardingScreen', () => {
     pick('flute');
     await press('Next: sound check');
     await press('Not now');
-    expect($('[data-row="difficulty"]').textContent).toContain('1 Simple scales');
-    expect($('[data-row="difficulty"]').textContent).not.toContain('the simplest');
+    expect(text()).not.toContain('Simple scales');
     expect(names()).not.toContain('Start my first piece');
     expect([...$('[data-testid="wizard-footer"]').querySelectorAll('button')].at(-1)?.textContent).toBe('Start my first scale');
     await press('Start my first scale');
     expect(finished[0]).toMatchObject({ instrumentId: 'flute', start: 'first-piece' });
   });
 
-  it('an instrument without scales keeps "Start my first piece" and reads "1 of 11, the simplest"', async () => {
+  it('an instrument without scales keeps "Start my first piece"', async () => {
     const { svc } = services();
     svc.startsWithScale = () => false;
     svc.levelCount = 11;
@@ -383,12 +380,12 @@ describe('OnboardingScreen', () => {
     pick('flute');
     await press('Next: sound check');
     await press('Not now');
-    expect($('[data-row="difficulty"]').textContent).toContain('1 of 11, the simplest');
+    expect(text()).not.toContain('the simplest');
     expect(names()).toContain('Start my first piece');
     expect(names()).not.toContain('Start my first scale');
   });
 
-  it('"Not now" opens Ready: microphone off, Hear you and Timing need it, tries are practice', async () => {
+  it('"Not now" opens Ready: one check, the microphone is off and a plain line says what that means', async () => {
     const { svc, finished, engine } = services();
     render(svc);
     await press('Get started');
@@ -397,9 +394,7 @@ describe('OnboardingScreen', () => {
     expect(text()).toContain("Not now? You can still read and play or sing along, but tries won't be graded.");
     await press('Not now');
     expect(engine.listens).toEqual([]);
-    expect($('[data-row="microphone"]').textContent).toContain("Off: tries won't be graded");
-    expect($('[data-row="hear"]').textContent).toContain('Needs the microphone');
-    expect($('[data-row="timing"]').textContent).toContain('Needs the microphone');
+    expect($('[data-testid="ob-ready-mic-off"]').textContent).toBe('The microphone is off. You can turn it on later in Settings.');
     expect(names()).not.toContain('Calibrate timing');
     await press('Start my first piece');
     expect(finished[0]).toMatchObject({ micAllowed: false, calibration: null, hear: 'n/a' });
@@ -472,7 +467,7 @@ describe('OnboardingScreen', () => {
     expect(engine.listens.at(-1)).toBe('voice-tenor');
     await press('Next');
     await press('Skip for now');
-    await press('Go to Learn');
+    await press('Start my first piece');
     expect(finished[0]).toMatchObject({ instrumentId: 'voice-tenor' });
   });
 
@@ -512,6 +507,109 @@ describe('OnboardingScreen', () => {
     expect(text()).toContain('Step 2 of 3');
     await press('Allow microphone');
     expect(text()).toContain('Step 3 of 3');
-    expect($('[data-row="hear"]').textContent).toContain('We hear you clearly');
+    expect($('[data-testid="ob-ready-check"]')).not.toBeNull();
+  });
+});
+
+describe('the Microphone step chooses the devices (owner request 2026-12-11)', () => {
+  const toMic = async (svc: OnboardingServices): Promise<void> => {
+    render(svc);
+    await press('Get started');
+    pick('flute');
+    await press('Next: sound check');
+  };
+
+  it('shows where sound comes out and where it comes in on the Microphone step itself, before anything is measured', async () => {
+    const { svc, cal } = services({ caps: { output: 'speakers', inputs: fakePicker({ devices: [{ id: 'mic1', label: 'Built-in mic' }] }) } });
+    await toMic(svc);
+    const rows = [...document.querySelectorAll('[data-testid="ob-mic"] [data-testid="ob-devices"] dt')].map((n) => n.textContent);
+    expect(rows).toEqual(['Sound comes out of', 'Sound comes in from']);
+    const out = $('[data-testid="ob-mic"] select[aria-label="Sound comes out of"]') as HTMLSelectElement;
+    expect(out.value).toBe('speakers');
+    expect($('[data-testid="ob-mic-choice"]').textContent).toBe('Built-in mic');
+    // Nothing has played or been measured yet.
+    expect(cal.calls).not.toContain('loopback');
+    expect(cal.calls).not.toContain('unlock');
+  });
+
+  it('choosing the output saves the existing output setting; the next stages do not ask again', async () => {
+    const { svc, cal } = services({ caps: { output: 'speakers' } });
+    await toMic(svc);
+    const out = $('select[aria-label="Sound comes out of"]') as HTMLSelectElement;
+    await act(async () => {
+      out.value = 'wired';
+      out.dispatchEvent(new Event('change', { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(cal.calls).toContain('prefs:{"outputMode":"wired"}');
+    expect(cal.prefs().outputMode).toBe('wired');
+    await press('Allow microphone');
+    await press('Skip this check');
+    // Timing measures the chosen setup and shows no picker of its own.
+    expect($('[data-testid="ob-sound"]').getAttribute('data-stage')).toBe('timing');
+    expect(document.querySelector('select')).toBeNull();
+    expect(document.querySelector('[data-testid="cal-io"]')).toBeNull();
+    expect(document.querySelector('[data-testid="mic-picker"]')).toBeNull();
+  });
+
+  it('two microphones are a choice on this step, and the choice is the picker\'s own', async () => {
+    const picker = fakePicker({ devices: [{ id: 'a', label: 'Built-in mic' }, { id: 'b', label: 'USB mic' }] });
+    const { svc } = services({ caps: { inputs: picker } });
+    await toMic(svc);
+    const sel = $('select[aria-label="Sound comes in from"]') as HTMLSelectElement;
+    await act(async () => {
+      sel.value = 'b';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(picker.chosen).toEqual(['b']);
+  });
+
+  it('the timing stage says once that the check is done once for this setup and is not repeated', async () => {
+    const { svc } = services();
+    await toMic(svc);
+    await press('Allow microphone');
+    await press('Skip this check');
+    expect($('[data-testid="cal-once"]').textContent).toBe("You only do this once for this microphone and speaker setup. It isn't repeated each session.");
+  });
+});
+
+describe('Ready is one check and one start (owner request 2026-12-11)', () => {
+  const toReady = async (o: { mic?: boolean } = {}): Promise<ReturnType<typeof services>> => {
+    const r = services();
+    render(r.svc);
+    await press('Get started');
+    pick('flute');
+    await press('Next: sound check');
+    if (o.mic === false) await press('Not now');
+    else {
+      await press('Allow microphone');
+      await press('Skip this check');
+      await press('Start calibration');
+      await press('Next');
+    }
+    return r;
+  };
+
+  it('shows one large check mark, the title and one Start action: no difficulty, XP, milliseconds or table', async () => {
+    await toReady();
+    expect($('[data-testid="ob-ready-check"]')).not.toBeNull();
+    const ready = $('[data-testid="ob-ready"]');
+    expect(ready.querySelector('h1')?.textContent).toBe("You're ready");
+    expect(ready.querySelectorAll('button')).toHaveLength(0);
+    expect(ready.querySelector('table, ul, ol, dl, [data-row]')).toBeNull();
+    expect(ready.textContent).not.toMatch(/difficulty|XP|\bms\b|\d/i);
+    // It promises nothing about the score: the scale that follows is practice, so "score kept" would contradict it.
+    expect(ready.textContent).not.toMatch(/score|rank|graded|timed|practice|points/i);
+    const footer = [...$('[data-testid="wizard-footer"]').querySelectorAll('button')].map((b) => b.textContent);
+    expect(footer).toEqual(['Back', 'Start my first piece']);
+    expect(document.querySelector('[data-testid="mode-pill"]')).toBeNull();
+  });
+
+  it('with the microphone off the only addition is one plain line', async () => {
+    await toReady({ mic: false });
+    expect($('[data-testid="ob-ready"]').querySelectorAll('p')).toHaveLength(2);
+    expect($('[data-testid="ob-ready-mic-off"]')).not.toBeNull();
+    expect([...$('[data-testid="wizard-footer"]').querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Back', 'Start my first piece']);
   });
 });

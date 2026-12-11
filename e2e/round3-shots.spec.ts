@@ -4,7 +4,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { LOOP_T0_SEC, raiseDifficulty } from './loop/flow.ts';
+import { LOOP_T0_SEC, raiseDifficulty, startFromReadyThenHome } from './loop/flow.ts';
 import { writeToneWav } from './loop/trail.ts';
 
 test.skip(process.env['E2E_ROUND3_SHOTS'] !== '1', 'set E2E_ROUND3_SHOTS=1');
@@ -78,7 +78,7 @@ for (const look of LOOKS.filter((l) => !process.env['E2E_LOOK'] || l.name === pr
     await page.getByRole('button', { name: 'Skip for now' }).click();
     await expect(page.getByTestId('ob-ready')).toBeVisible();
     await shot('wizard-3-ready');
-    await page.getByRole('button', { name: 'Go to Learn' }).click();
+    await startFromReadyThenHome(page);
     const home = page.getByTestId('screen-home');
     await expect(home).toBeVisible({ timeout: 15_000 });
     await shot('home-practice');

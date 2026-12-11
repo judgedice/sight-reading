@@ -31,7 +31,12 @@ async function toPractice(page: Page): Promise<void> {
     if (await offered('Get started')) continue;
     const flute = page.getByRole('radio', { name: /^Flute/ }).first();
     if ((await flute.isVisible().catch(() => false)) && !(await flute.isChecked().catch(() => true))) await flute.check().catch(() => undefined);
-    if (await offered('Go to Learn')) continue;
+    if (await offered(/^Start my first (scale|piece)$/)) {
+      // Ready has one action: it opens the first try; Home is the next stop.
+      await page.waitForTimeout(500);
+      await page.evaluate(() => (location.hash = '#/'));
+      continue;
+    }
     if (await offered('Allow microphone')) continue;
     if (await offered('Skip this check')) continue;
     if (await offered('Skip for now')) continue;

@@ -17,6 +17,17 @@ export function watchErrors(page: Page): string[] {
   return errors;
 }
 
+/**
+ * Ready has one action (owner request 2026-12-11): "Start my first scale" (or piece). Specs that want Home start it, wait
+ * for the first try's screen, and open Home from there (the tab bar is not drawn while a try is being read).
+ */
+export async function startFromReadyThenHome(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^Start my first (scale|piece)$/ }).click();
+  await expect(page.getByTestId(/^screen-practice\./)).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => (location.hash = '#/'));
+  await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
+}
+
 export interface WizardWalk {
   /** Allow the microphone (fake device) or decline it with Not now. */
   mic: 'allow' | 'decline';
@@ -26,7 +37,7 @@ export interface WizardWalk {
   visit?: (name: string) => Promise<void>;
   /**
    * Ready's main button opens the first try (R91: a difficulty 1 scale, straight on its read-through, for an instrument
-   * with scales); the default, "Go to Learn", opens Home.
+   * with scales); the default starts it too and then opens Home.
    */
   finish?: 'home' | 'first-scale';
   /**
@@ -81,8 +92,7 @@ export async function walkWizard(page: Page, o: WizardWalk): Promise<void> {
     // A scale has no cover (R68): the read-through opens at once.
     await expect(page.getByTestId('screen-practice.scan')).toHaveAttribute('data-state', 'scanning', { timeout: 30_000 });
   } else {
-    await page.getByRole('button', { name: 'Go to Learn' }).click();
-    await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
+    await startFromReadyThenHome(page);
     const level = o.level ?? FIRST_PIECE_DIFFICULTY;
     if (level > 1) {
       await chooseMode(page, 'practice');

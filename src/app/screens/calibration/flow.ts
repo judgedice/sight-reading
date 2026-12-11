@@ -263,3 +263,26 @@ export function stageStatuses(s: CalState): StageStatus[] {
   const measuredOk = (s.step === 'measured' || s.step === 'finished') && !s.estimate;
   return ids.map((id) => (unplayed(id) ? 'skipped' : isMeasuredStage(id) ? (measuredOk ? 'passed' : 'failed') : id === 'pitch' ? item('sanity-tone') : id === 'count-in' ? item('recheck') : 'done'));
 }
+
+/**
+ * How far one calibration pass is, 0 to 1, as a single number for the setup's one progress bar. Every sound of every
+ * stage counts once (the plan's `sounds`), so a six-step native run and a four-step web run both read as one pass:
+ * the sounds of the stages already played, plus the marks of the stage playing now that have sounded. A native
+ * phase reports no per-click marks, so it adds its sounds when the next stage starts. Never goes backwards within a
+ * run; 1 once the run has ended (measured, or failed: the bar then gives way to the result or the retry).
+ */
+export function passProgress(s: CalState): number {
+  const plan = s.plan;
+  if (!plan) return 0;
+  const running = s.step === 'loopback-running' || s.step === 'playalong-running';
+  if (!running) return 1;
+  const total = plan.stages.reduce((n, st) => n + st.sounds, 0);
+  if (total <= 0) return 0;
+  const cur = s.stage === null ? -1 : plan.stages.findIndex((st) => st.id === s.stage);
+  let done = plan.stages.slice(0, Math.max(0, cur)).reduce((n, st) => n + st.sounds, 0);
+  if (cur >= 0 && !isStepLevelStage(plan.stages[cur]?.id ?? 'timing')) {
+    const marks = isMeasuredStage(plan.stages[cur]?.id ?? 'timing') ? s.dots : (s.marks[plan.stages[cur]?.id ?? 'timing'] ?? []);
+    done += marks.filter((d) => d !== 'pending').length;
+  }
+  return Math.max(0, Math.min(1, done / total));
+}

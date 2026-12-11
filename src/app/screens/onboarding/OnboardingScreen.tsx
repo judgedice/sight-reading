@@ -200,19 +200,7 @@ function Onboarding({ services }: { services: OnboardingServices }) {
       ) : null}
 
       {step === 'ready' && selected ? (
-        <ReadyStep
-          headingRef={headingRef}
-          state={state}
-          instrument={selected}
-          served={served}
-          saving={saving}
-          scale={services.startsWithScale?.(selected.id) ?? false}
-          levelCount={services.levelCount}
-          onChangeInstrument={() => dispatch({ type: 'goto-step', step: 'instrument' })}
-          onRunTiming={() => dispatch({ type: 'goto-timing' })}
-          onBack={goBack}
-          onFinish={finish}
-        />
+        <ReadyStep headingRef={headingRef} state={state} saving={saving} scale={services.startsWithScale?.(selected.id) ?? false} onBack={goBack} onFinish={finish} />
       ) : null}
     </div>
   );

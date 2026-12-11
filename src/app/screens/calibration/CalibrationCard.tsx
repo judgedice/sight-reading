@@ -15,6 +15,7 @@ import {
   isStepLevelStage,
   methodFor,
   offsetTick,
+  passProgress,
   stageStatuses,
   warningsFor,
   type CalState,
@@ -324,6 +325,22 @@ function Checks({ checks, plan }: { checks: SelfTestOutcome; plan: CalPlan }) {
   );
 }
 
+/**
+ * The setup's whole timing check as one thing (the owner saw it as six): one line and one bar that fills from the first
+ * sound to the last, whatever steps the engine takes inside. Stay quiet is said once, for the speakers' clicks.
+ */
+function OnePass({ progress, kind }: { progress: number; kind: 'loopback' | 'play-along' }) {
+  const pct = Math.round(progress * 100);
+  return (
+    <div className="cal-pass" data-testid="cal-pass">
+      <p className="cal-pass-line">{text(kind === 'loopback' ? 'onboarding.timing.measuring' : 'onboarding.timing.measuringPlayAlong')}</p>
+      <span className="cal-pass-bar" role="progressbar" aria-label={text('onboarding.timing.progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+        <span className="cal-pass-fill" style={{ inlineSize: `${pct}%` }} />
+      </span>
+    </div>
+  );
+}
+
 /** "Step 1, Measuring, didn't pass." for the failed step, or where a run that threw stopped. */
 function failedStageText(state: CalState): string | null {
   const plan = state.plan;
@@ -421,7 +438,8 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
   const showSkip = allowSkip && !mandatory && !running && state.step !== 'finished';
   const failed = state.step === 'loopback-failed' || state.step === 'playalong-failed';
   // The one polite live region: the step line, which changes only when a step starts (never per click).
-  const live = running ? (state.stage ? stageLine(plan, state.stage, sound) : text('calibrate.getReady')) : '';
+  // The wizard's pass is one thing to the player: one line, said once, not "3 of 6" (the six steps are the engine's, not theirs).
+  const live = running ? (wizard ? text('onboarding.timing.measuring') : state.stage ? stageLine(plan, state.stage, sound) : text('calibrate.getReady')) : '';
   const preview = kind === 'loopback' ? text('calibrate.preview.loopback', { seconds: plan.seconds }) : text('calibrate.preview.playAlong', { seconds: plan.seconds, clicks: plan.stages.find((st) => st.id === 'play-along')?.sounds ?? 0 });
   const failStage = failed ? failedStageText(state) : null;
   const loopbackFail = state.failure && LOOPBACK_FAIL[state.failure] ? (LOOPBACK_FAIL[state.failure] as TextKey) : 'calibrate.fail.loopback.few';
@@ -461,7 +479,14 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
         {ios ? <span className="cal-beta">{` ${text('app.beta')}`}</span> : null}
       </h2>
       <p className="ob-text">{text('onboarding.timing.body')}</p>
+      {wizard ? (
+        <p className="ob-note" data-testid="cal-once">
+          <Glyph id="info" size={16} />
+          <span>{text('onboarding.timing.once')}</span>
+        </p>
+      ) : null}
       {mandatory ? <p className="ob-hint">{text('onboarding.calibration.iosNote')}</p> : null}
+      {wizard ? null : (
       <dl className="cal-io" data-testid="cal-io">
         <div className="cal-io-row">
           <dt className="cal-label">{text('onboarding.timing.output')}</dt>
@@ -476,7 +501,8 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
           </dd>
         </div>
       </dl>
-      {running || mic.busy ? <p id={LOCKED_ID} className="cal-locked">{text(running ? 'calibrate.devicesLocked' : 'audio.input.changing')}</p> : null}
+      )}
+      {(running ? !wizard : mic.busy) ? <p id={LOCKED_ID} className="cal-locked">{text(running ? 'calibrate.devicesLocked' : 'audio.input.changing')}</p> : null}
       {state.step === 'idle' ? (
         <p className="cal-step-text" data-testid="cal-instruction">
           {preview}
@@ -485,14 +511,15 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
       <p className="cal-now ui-visually-hidden" role="status" aria-live="polite" data-testid="cal-now">
         {live}
       </p>
-      {running && kind === 'loopback' ? <p className="cal-stay">{text('calibrate.stayQuiet')}</p> : null}
-      {state.plan ? <Stages state={state} plan={plan} sound={sound} kind={kind} /> : null}
+      {wizard && running ? <OnePass progress={passProgress(state)} kind={kind} /> : null}
+      {!wizard && running && kind === 'loopback' ? <p className="cal-stay">{text('calibrate.stayQuiet')}</p> : null}
+      {!wizard && state.plan ? <Stages state={state} plan={plan} sound={sound} kind={kind} /> : null}
       {state.step === 'loopback-failed' ? (
         <p className="cal-wizard-fail" role="alert" data-testid="cal-fail">
           {state.errored ? text('calibrate.fail.error') : state.failure === 'too-few-clicks' || !state.failure ? text('onboarding.timing.failFew', { found: state.clicksFound ?? heard, total }) : text(loopbackFail, { found: state.clicksFound ?? 0, total })}
         </p>
       ) : null}
-      {failStage ? <p className="cal-fail-stage">{failStage}</p> : null}
+      {failStage && !wizard ? <p className="cal-fail-stage">{failStage}</p> : null}
       {state.step === 'playalong-running' && state.stage === 'play-along' ? <p className="cal-pulse">{text('calibrate.playAlong.playNow')}</p> : null}
       {showMeasured && state.rtlMs !== null ? (
         <div className="cal-result" data-testid="cal-result">
@@ -501,7 +528,7 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
             <span>{text('onboarding.timing.pass', { ms: Math.round(state.rtlMs) })}</span>
           </p>
           {warningBanners}
-          {!running && !state.estimate ? <Button label={text('action.recalibrate')} variant="quiet" size="compact" onClick={() => run(kind)} /> : null}
+          {!wizard && !running && !state.estimate ? <Button label={text('action.recalibrate')} variant="quiet" size="compact" onClick={() => run(kind)} /> : null}
         </div>
       ) : null}
       {state.step === 'loopback-failed' && !state.errored ? (
@@ -553,7 +580,7 @@ export function CalibrationCard({ services, onDone, allowSkip = false, variant =
         <details className="ob-details" data-testid="cal-details">
           <summary>{text('onboarding.details')}</summary>
           <div className="ob-details-body">
-            <Checks checks={state.checks} plan={plan} />
+            <Checks checks={state.checks} plan={wizard ? { ...plan, stages: [] } : plan} />
             <Button label={text('action.exportDiagnostics')} variant="tertiary" size="compact" onClick={() => services.exportDiagnostics(diagnosticsWithResult((state.checks as SelfTestOutcome).diagnosticsJson, state))} />
           </div>
         </details>
