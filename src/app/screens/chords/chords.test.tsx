@@ -1141,7 +1141,7 @@ describe('Reharmonize', () => {
     expect(tones()).toEqual(['D-7', 'D♭7', 'CΔ']);
     const added = q('[data-testid=tones-chord][data-new=true]');
     expect(added.querySelector('[data-testid=tones-new]')!.textContent).toBe('New: Tritone substitution');
-    expect([...added.querySelectorAll('.ch-tone-name')].map((e) => e.textContent)).toEqual(['D♭', 'F', 'A♭', 'B']);
+    expect([...added.querySelectorAll('.ch-tone-name')].map((e) => e.textContent)).toEqual(['D♭', 'F', 'A♭', 'C♭']);
     // The panel lists it as kept, shows it in the new line and no longer suggests it.
     expect(q('[data-testid=reharm-kept-item]').textContent).toContain('Bar 2: G7 for 4 beats becomes D♭7 for 4 beats.');
     expect(strip('reharm-new')).toEqual(['D-7 4 beats', 'D♭7 4 beats', 'CΔ 4 beats']);

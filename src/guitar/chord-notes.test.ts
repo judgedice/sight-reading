@@ -115,25 +115,25 @@ describe('written for an instrument', () => {
     expect(names('F7', ALTO)).toEqual(['D', 'F#', 'A', 'C']);
     expect(names('Ab7', ALTO)).toEqual(['F', 'A', 'C', 'Eb']);
   });
-  it('never writes B sharp, E sharp, C flat, F flat or a double accidental', () => {
+  it('never writes a double accidental or anything but a letter with at most one sharp or flat', () => {
     const symbols = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B', 'C#', 'D#', 'G#', 'A#'];
     const suffixes = ['', 'maj7', 'm7', '7', 'm7b5', 'dim7', 'aug', '7alt', '13', '7b9', '7#9', '7#11', 'm11', '6/9', 'maj7#11'];
     for (const iv of [CONCERT, ALTO, TRUMPET_BB, TENOR_BB, HORN_F]) {
       for (const r of symbols) {
         for (const s of suffixes) {
-          const tones = names(r + s, iv);
-          for (const name of tones) expect(name, `${r}${s}`).toMatch(/^[A-G][#b]?$/);
-          // E sharp, B sharp, C flat and F flat appear only where the plain neighbour would repeat a letter.
-          if (tones.some((n) => ['E#', 'B#', 'Cb', 'Fb'].includes(n))) {
-            const plain = tones.map((n) => (['E#', 'B#', 'Cb', 'Fb'].includes(n) ? { 'E#': 'F', 'B#': 'C', Cb: 'B', Fb: 'E' }[n]! : n));
-            expect(new Set(plain.map((n) => n[0])).size, `${r}${s}`).toBeLessThan(plain.length);
-          }
+          for (const name of names(r + s, iv)) expect(name, `${r}${s}`).toMatch(/^[A-G][#b]?$/);
         }
       }
     }
   });
+  it('keeps a flat-root chord on its own letters: the seventh of D flat 7 and D flat 7 sus is C flat, not B', () => {
+    expect(names('Db7')).toEqual(['Db', 'F', 'Ab', 'Cb']);
+    expect(names('Db7sus')).toEqual(['Db', 'Gb', 'Ab', 'Cb']);
+    expect(names('Cb7')).toEqual(['Cb', 'Eb', 'Gb', 'A']);
+    expect(names('F#maj7')).toEqual(['F#', 'A#', 'C#', 'E#']);
+  });
   it('writes a diminished seventh with a natural sixth, not a double flat seventh', () => {
-    expect(names('Bbdim7')).toEqual(['Bb', 'Db', 'E', 'G']);
+    expect(names('Bbdim7')).toEqual(['Bb', 'Db', 'Fb', 'G']);
   });
   it('writes the E sharp root of G sharp minor as F, and spells the rest from F', () => {
     expect(names('G#m7', ALTO)).toEqual(['F', 'Ab', 'C', 'Eb']);
@@ -255,11 +255,11 @@ describe('the written root does not depend on the extensions', () => {
     }
   });
 
-  it('spells the chord tones from the chosen root, with the chart convention (C flat is written B)', () => {
-    // Concert B7 on alto is A flat 7: A flat, C, E flat, G flat. Concert E7 is C sharp 7: C sharp, F, G sharp, B.
+  it('spells the chord tones from the chosen root, with the chord own letters (a single flat or sharp is kept)', () => {
+    // Concert B7 on alto is A flat 7: A flat, C, E flat, G flat. Concert E7 is C sharp 7: C sharp, E sharp, G sharp, B.
     expect(names('B7', ALTO)).toEqual(['Ab', 'C', 'Eb', 'Gb']);
-    expect(names('E7', ALTO)).toEqual(['C#', 'F', 'G#', 'B']);
-    expect(names('E7b9', ALTO)).toEqual(['C#', 'F', 'G#', 'B', 'D']);
+    expect(names('E7', ALTO)).toEqual(['C#', 'E#', 'G#', 'B']);
+    expect(names('E7b9', ALTO)).toEqual(['C#', 'E#', 'G#', 'B', 'D']);
   });
 });
 
@@ -274,7 +274,7 @@ describe('a chord put in by a reharmonization is spelled from its target', () =>
     expect(chordNotes(chord('Am7'), ALTO, 'plain').symbol).toBe('F#m7');
     const v = chordNotes(chord('E7'), ALTO, 'plain', lead('Am7', FIFTH));
     expect(v.symbol).toBe('C#7');
-    expect(v.tones.map((t) => t.name)).toEqual(['C#', 'F', 'G#', 'B']);
+    expect(v.tones.map((t) => t.name)).toEqual(['C#', 'E#', 'G#', 'B']);
     expect(chordNotes(chord('E7b9'), ALTO, 'plain', lead('Am7', FIFTH)).symbol).toBe('C#7b9');
   });
 
