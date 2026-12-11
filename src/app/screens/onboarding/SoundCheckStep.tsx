@@ -106,7 +106,7 @@ export function SoundCheckStep({ services, cfg, state, dispatch, instrument, pho
         </h2>
         <p className="ob-text">{copy(services.capabilities.platform === 'web' ? 'onboarding.mic.body' : 'onboarding.mic.body.kept', { act: actWord(voice).toLowerCase() })}</p>
         <p className="ob-text">{copy('onboarding.mic.devices')}</p>
-        <DevicePickers calibration={services.calibration} />
+        <DevicePickers calibration={services.calibration} outputs={services.outputs} />
         {problem ? (
           <MicProblemBlock problem={problem} browser={services.micBrowser} />
         ) : (

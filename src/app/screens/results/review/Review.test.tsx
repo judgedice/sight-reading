@@ -57,7 +57,7 @@ const flush = async (): Promise<void> => {
   });
 };
 
-async function render(opts: { showNumbers?: boolean; bus?: ReturnType<typeof createReviewBus>; keyboardShortcuts?: boolean; clean?: boolean; highlightBar?: number | null; onBarTap?: (i: number) => void; toolbarEnd?: React.ReactNode } = {}) {
+async function render(opts: { record?: ReturnType<typeof reviewFixture>['record']; showNumbers?: boolean; bus?: ReturnType<typeof createReviewBus>; keyboardShortcuts?: boolean; clean?: boolean; highlightBar?: number | null; onBarTap?: (i: number) => void; toolbarEnd?: React.ReactNode } = {}) {
   const fx = reviewFixture();
   const m = mount(
     <Review
@@ -86,7 +86,7 @@ const inspector = () => document.body.querySelector<HTMLElement>('[data-testid="
 const inspectorLines = () => [...(inspector()?.querySelectorAll('p') ?? [])].map((p) => p.textContent);
 
 describe('<Review> rendering', () => {
-  it('draws the final alignment in review mode: note states, every ghost, heat strip, bracket and tails', async () => {
+  it('draws the final alignment in review mode: note states, every ghost, bracket and tails', async () => {
     const { root, model } = await render();
     expect(noteEl(root, MISSED).getAttribute('data-phase')).toBe('missed');
     expect(noteEl(root, LATE).getAttribute('data-timing')).toBe('late');
@@ -97,18 +97,8 @@ describe('<Review> rendering', () => {
     expect(ghostIds).toContain(EXTRA_ID);
     for (const id of DISPLACED_IDS) expect(ghostIds).toContain(id);
 
-    const cells = [...root.querySelectorAll('g.rv-heat-cell')];
-    expect(cells.map((c) => Number(c.getAttribute('data-bar')))).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    const bar1 = cells[0]!;
-    expect(bar1.getAttribute('data-level')).toBe('2');
-    expect(bar1.getAttribute('aria-label')).toBe('Bar 1: 2 of 5 notes off (1 late, 1 sharp)');
-    expect(bar1.getAttribute('tabindex')).toBe('0');
-    expect(bar1.querySelector('.rv-heat-hatch')?.getAttribute('fill')).toMatch(/^url\(#rv[a-zA-Z0-9]*-hatch-2-\d+\)$/);
-    expect(cells[1]!.getAttribute('aria-hidden')).toBe('true');
-    expect(cells[5]!.querySelector('.rv-heat-solid')).not.toBeNull();
-    // Each heat cell sits above its own bar: increasing x within a system.
-    const xs = cells.slice(0, 2).map((c) => Number(c.querySelector('.rv-heat-track')!.getAttribute('x')));
-    expect(xs[1]).toBeGreaterThan(xs[0]!);
+    // The owner removed the strip of bars above each staff line: nothing heat-like is drawn at all.
+    expect(root.querySelectorAll('g.rv-heat, g.rv-heat-cell, .rv-heat-track, .rv-heat-hatch, .rv-heat-solid, pattern').length).toBe(0);
 
     const brackets = root.querySelectorAll('g.rv-bracket');
     expect(brackets.length).toBeGreaterThanOrEqual(1);
@@ -205,13 +195,38 @@ describe('<Review> interactions', () => {
     expect(inspectorLines()[0]).toBe('Bar 3, beat 2.5');
   });
 
+  it('draws a held-short note as a length mark at the note: held bar, dashed rest of its length, end mark', async () => {
+    const base = reviewFixture().record;
+    const record = { ...base, judgments: base.judgments.map((j) => (j.expectedIdx === 0 ? { ...j, status: 'matched' as const, timing: 'on-time' as const, pitch: 'in-tune' as const, duration: 'short' as const, heldRatio: 0.5, rejudged: false } : j)) };
+    const { root } = await render({ record });
+    const marks = root.querySelectorAll('g.rv-short');
+    expect(marks).toHaveLength(1);
+    const mark = marks[0]!;
+    expect(mark.getAttribute('data-expected-idx')).toBe('0');
+    const held = mark.querySelector('.rv-short-held')!;
+    const missing = mark.querySelector('.rv-short-missing')!;
+    expect(mark.querySelector('.rv-short-end')).not.toBeNull();
+    // Half held: the held bar and the dashed remainder are about as long as each other, the remainder starts where the held bar ends.
+    const hw = Number(held.getAttribute('width'));
+    const mw = Number(missing.getAttribute('width'));
+    expect(hw).toBeGreaterThan(0);
+    expect(mw / hw).toBeGreaterThan(0.6);
+    expect(mw / hw).toBeLessThan(1.6);
+    expect(Number(missing.getAttribute('x'))).toBeCloseTo(Number(held.getAttribute('x')) + hw, 1);
+    // The note head is in the slip class too, so it is not mistaken for a right note.
+    expect(noteEl(root, 0).classList.contains('n-error')).toBe(true);
+    // No mark on a try without a held-short note, and none on the clean score.
+    expect((await render()).root.querySelectorAll('g.rv-short')).toHaveLength(0);
+    key(document, 'c');
+    expect(root.querySelectorAll('g.rv-short')).toHaveLength(0);
+  });
+
   it('C and the toggle switch between My take and Clean score', async () => {
     const { root, model } = await render();
     expect(root.querySelectorAll('.sr-ghost').length).toBe(model.ghosts.length);
     key(document, 'c');
     expect(root.getAttribute('data-show')).toBe('clean');
     expect(root.querySelectorAll('.sr-ghost').length).toBe(0);
-    expect(root.querySelectorAll('g.rv-heat-cell').length).toBe(0);
     expect(noteEl(root, MISSED).getAttribute('data-phase')).toBeNull();
     // Notes stay navigable on the clean score.
     expect(root.querySelectorAll('[role="button"][data-rv-idx]').length).toBe(model.notes.length);

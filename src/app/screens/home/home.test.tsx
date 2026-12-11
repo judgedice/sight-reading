@@ -455,6 +455,24 @@ describe('Practice screen states', () => {
     expect(f.location.hash).toBe('#/calibrate?from=home');
   });
 
+  it('a stale measured calibration says "out of date" with "Calibrate again" on the chip and in the Keep my score row; never "Calibrate timing"', () => {
+    const f = fixture({ practice: { mode: 'ranked' } });
+    f.availability.set({ available: false, block: 'calibration' });
+    f.cal.set({ state: 'stale', output: 'speakers', oldOutput: null, when: 'yesterday', ms: 80, reason: null });
+    render(f);
+    const chip = $('[data-testid="timing-calibrate"]');
+    expect(chip.getAttribute('data-state')).toBe('stale');
+    expect(chip.textContent).toBe(`${copy('home.timing.stale')}${copy('action.recalibrate')}`);
+    expect(chip.textContent).not.toContain(copy('home.timing.calibrate'));
+    const box = $<HTMLInputElement>('[data-setup-row="keep"] input[type="checkbox"]');
+    expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent).toBe(copy('home.keep.blocked.stale'));
+    expect(document.body.textContent).not.toContain('Calibrate timing first.');
+    // A device never calibrated keeps the older words.
+    act(() => f.cal.set(NOT_CALIBRATED));
+    expect($('[data-testid="timing-calibrate"]').textContent).toBe(copy('home.timing.calibrate'));
+    expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent).toBe(copy('home.keep.blocked.calibration'));
+  });
+
   it('the last-try line: grade, score and title, then All tries opens History; absent before the first try', () => {
     const f = fixture();
     render(f);

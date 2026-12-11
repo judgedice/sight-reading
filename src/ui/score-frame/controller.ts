@@ -509,21 +509,21 @@ export class ScoreFrameController implements Omit<ScoreView<HTMLElement>, 'rende
   // ---- highlights, count-in band, clean score (06 sections 6.12, 7; 05 sections 8.8, 8.11) ----
 
   /**
-   * Wash one bar (0-based measure index) for Listen and for a tapped bar; null clears it. Drawn behind the ink with the
-   * playhead wash's geometry and colour. Independent of the playhead.
+   * Mark one bar (0-based measure index) for Listen, Hear bars and a tapped bar with a thin bracket beneath its staff
+   * (never a filled box over the music); null clears it. Independent of the playhead.
    */
   highlightBar(index: number | null): void {
     this.decor.bar = index;
     this.redrawDecor();
   }
 
-  /** Brass wash behind the first system's key signature while the key chord plays; false clears it. */
+  /** A brass underline beneath the first system's key signature while the key chord plays; false clears it. */
   highlightKeySignature(on: boolean): void {
     this.decor.key = on;
     this.redrawDecor();
   }
 
-  /** The first notehead in brass-ink on a brass disc with its name above (a copy or theory string); null clears it. */
+  /** The first notehead in brass-ink inside a brass ring with its name above (a copy or theory string); null clears it. */
   highlightFirstNote(name: string | null): void {
     this.decor.firstNote = name;
     this.redrawDecor();
@@ -667,7 +667,7 @@ export class ScoreFrameController implements Omit<ScoreView<HTMLElement>, 'rende
     if (!l) return;
     const lay = l.info.layout;
     const n = (v: number): string => String(Math.round(v * 100) / 100);
-    const [above, inset] = score['playhead-pad-staff-spaces'];
+    const [, inset] = score['playhead-pad-staff-spaces'];
     const laneBelow = 4 + score['lane-offset-staff-spaces'] + score['lane-glyph-size-staff-spaces'].live;
 
     if (this.decor.bar !== null) {
@@ -675,19 +675,22 @@ export class ScoreFrameController implements Omit<ScoreView<HTMLElement>, 'rende
       const sys = b ? lay.systems.find((s) => s.index === b.system) : undefined;
       const u = b ? this.underlay(b.system) : null;
       if (b && sys && u) {
+        // A thin bracket beneath the staff and its lane; nothing is filled, so the music is never covered.
         const sp = sys.lineSpacing;
-        const top = sys.staffTopY - above! * sp;
+        const x0 = b.x0 + inset! * sp;
+        const x1 = Math.max(x0, b.x1 - inset! * sp);
+        const y = sys.staffTopY + laneBelow * sp;
+        const tick = 0.5 * sp;
         u.appendChild(
-          this.svgEl('rect', {
+          this.svgEl('path', {
             class: 'sf-hl sf-hl-bar',
             'data-bar-index': b.index,
-            x: n(b.x0 + inset! * sp),
-            y: n(top),
-            width: n(Math.max(0, b.x1 - b.x0 - 2 * inset! * sp)),
-            height: n(sys.staffTopY + laneBelow * sp - top),
-            rx: n(0.5 * sp),
-            fill: 'var(--playhead-bar)',
-            stroke: 'none',
+            d: `M${n(x0)} ${n(y - tick)}V${n(y)}H${n(x1)}V${n(y - tick)}`,
+            fill: 'none',
+            stroke: 'var(--brass)',
+            'stroke-width': n(0.2 * sp),
+            'stroke-linecap': 'round',
+            'stroke-linejoin': 'round',
             'pointer-events': 'none',
           }),
         );
@@ -706,16 +709,16 @@ export class ScoreFrameController implements Omit<ScoreView<HTMLElement>, 'rende
         const k = w / sr.width;
         const sp = sys0.lineSpacing;
         const x = (r.left - sr.left) * k - 0.4 * sp;
+        // An underline beneath the key signature, not a tinted box over it.
+        const y = sys0.staffTopY + 5.4 * sp;
         u.appendChild(
-          this.svgEl('rect', {
+          this.svgEl('path', {
             class: 'sf-hl sf-hl-key',
-            x: n(x),
-            y: n(sys0.staffTopY - 1.2 * sp),
-            width: n(r.width * k + 0.8 * sp),
-            height: n(6.4 * sp),
-            rx: n(0.5 * sp),
-            fill: 'var(--brass-wash)',
-            stroke: 'none',
+            d: `M${n(x)} ${n(y - 0.5 * sp)}V${n(y)}H${n(x + r.width * k + 0.8 * sp)}V${n(y - 0.5 * sp)}`,
+            fill: 'none',
+            stroke: 'var(--brass)',
+            'stroke-width': n(0.2 * sp),
+            'stroke-linecap': 'round',
             'pointer-events': 'none',
           }),
         );
@@ -732,7 +735,7 @@ export class ScoreFrameController implements Omit<ScoreView<HTMLElement>, 'rende
         const cx = box.x + box.w / 2;
         const cy = box.y + box.h / 2;
         const r = 1.6 * sp;
-        u.appendChild(this.svgEl('circle', { class: 'sf-hl sf-hl-disc', cx: n(cx), cy: n(cy), r: n(r), fill: 'var(--brass-wash)', stroke: 'var(--brass)', 'stroke-width': n(0.14 * sp), 'pointer-events': 'none' }));
+        u.appendChild(this.svgEl('circle', { class: 'sf-hl sf-hl-disc', cx: n(cx), cy: n(cy), r: n(r), fill: 'none', stroke: 'var(--brass)', 'stroke-width': n(0.14 * sp), 'pointer-events': 'none' }));
         const stemUp = cy > sys.staffTopY + 2 * sp;
         const bottom = Math.min(cy - r - 0.3 * sp, stemUp ? cy - 3.8 * sp : Infinity);
         // An empty name keeps the ring alone (the beat before the count-in: "the ring stays so the note is easy to find").

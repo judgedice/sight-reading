@@ -5,7 +5,7 @@ import './diagnostics.css';
 
 export interface SureLineProps {
   level: SureLevel;
-  /** Marks that may be wrong (the `mostly` text). */
+  /** Marks that may be wrong (the `mostly` text); zero says nothing is in doubt instead of a count. */
   n?: number;
   /** Notes that were steady and clear, and all notes (the `clear` text, when both are known). */
   steady?: number;
@@ -23,7 +23,9 @@ export function SureLine({ level, n = 0, steady, total, className }: SureLinePro
         ? copy('sure.clear', { steady, total })
         : copy('sure.clear.plain')
       : level === 'mostly'
-        ? copy('sure.mostly', { n })
+        ? n > 0
+          ? copy('sure.mostly', { n })
+          : copy('sure.mostly.none')
         : copy('sure.unsure');
   return (
     <div className={cls('dg-sure', className)} data-level={level} data-testid="sure-line">

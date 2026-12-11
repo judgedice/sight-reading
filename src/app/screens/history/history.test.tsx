@@ -550,4 +550,24 @@ describe('scale tries in History (PLAN ruling 68)', () => {
     expect(document.querySelector('.hist-credit')).toBeNull();
     expect(document.querySelector('[data-testid="attempt-summary"]')?.textContent).toContain(copy('results.scale.practice'));
   });
+
+  it('a scale try kept at difficulty 1 (ranked) never says it is practice with no XP; a practice one never says Score kept', async () => {
+    const keptTry = (): Partial<AttemptRecord> => ({ ...scaleTry(), score: makeScore(84, true) });
+    for (const [make, kept] of [[keptTry, true], [scaleTry, false]] as const) {
+      const repos = await seed(1, () => make());
+      const services: HistoryServices = { configs: cfg, repos, localDay: () => '2026-02-01' };
+      m?.unmount();
+      const id = (await repos.attempts.all())[0]!.id;
+      await renderAt(`#/progress/history/${id}`, services);
+      const summary = document.querySelector('[data-testid="attempt-summary"]')!.textContent!;
+      const pill = document.querySelector('[data-testid="attempt-mode"]')?.textContent ?? '';
+      if (kept) {
+        expect(summary).not.toContain(copy('results.scale.practice'));
+        expect(pill).toContain(copy('mode.ranked'));
+      } else {
+        expect(summary).toContain(copy('results.scale.practice'));
+        expect(pill).not.toContain(copy('mode.ranked'));
+      }
+    }
+  });
 });

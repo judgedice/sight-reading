@@ -1,6 +1,6 @@
 /**
  * Review interactions on the results screen (04 §5.5.1, §6.5, §6.6, §8.3; work package D8b): the annotated score in
- * review rendering with heat strip, replay brackets and ghost tails; the "My take / Clean score" switch (C); the slip
+ * review rendering with replay brackets and ghost tails; the "My take / Clean score" switch (C); the slip
  * stepper (Shift+← / Shift+→) with the counts-line filters; the note inspector (click or Enter); a roving tabindex over
  * the notes (← / →, ↑ / ↓ by system).
  */
@@ -98,7 +98,6 @@ export function Review(props: ReviewProps) {
   const record = useMemo(() => visibleRejudges(props.record), [props.record]);
   const forcedClean = props.clean === true;
   const instrument = configs.instrumentById[record.instrumentId];
-  const uid = `rv${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef<ScoreFrameController | null>(null);
   const layoutRef = useRef<ScoreLayout | null>(null);
@@ -174,13 +173,13 @@ export function Review(props: ReviewProps) {
       if (s === 'take' && !frame.isClean) {
         for (const n of m.notes) frame.setNoteState(n.idx, n.state);
         for (const g of m.ghosts) frame.showGhost(g);
-        drawExtras({ host, layout, model: m, clef: prepared.clef, uid });
+        drawExtras({ host, layout, model: m, clef: prepared.clef });
       } else clearExtras(host);
       notesRef.current = decorateNotes(host, m, sel?.kind === 'note' ? sel.idx : null);
       drawSelection(host, layout, m, eventIdOf, sel, prepared.clef);
       drawPitchTrace(systemSvgs(host), layout, prepared.clef, tr);
     },
-    [prepared.clef, uid, eventIdOf],
+    [prepared.clef, eventIdOf],
   );
 
   const onLayout = useCallback(

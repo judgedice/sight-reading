@@ -192,6 +192,12 @@ export function MetronomeWindow(props: MetronomeWindowProps) {
 
 /** The window is a docked strip on a phone, so it is only dragged where it floats. */
 const PHONE = '(max-width: 40rem)';
+const subscribePhone = (onChange: () => void): (() => void) => {
+  const m = window.matchMedia?.(PHONE);
+  m?.addEventListener('change', onChange);
+  return () => m?.removeEventListener('change', onChange);
+};
+const isPhone = (): boolean => window.matchMedia?.(PHONE).matches ?? false;
 
 function WindowInner({ c, onClose, id, returnFocus, kv }: MetronomeWindowProps & { c: MetronomeController; kv?: MetronomeServices['kv'] | undefined }) {
   const titleId = useId();
@@ -201,6 +207,32 @@ function WindowInner({ c, onClose, id, returnFocus, kv }: MetronomeWindowProps &
   const drag = useRef<{ pointer: number; dx: number; dy: number } | null>(null);
   const [pos, setPos] = useState<WindowPosition | null>(null);
   const [dragging, setDragging] = useState(false);
+
+  // A phone has no room to float over: the window is a strip in the page's own flow, above the bar, so it pushes the
+  // bar and the screen down and nothing is ever covered. The screen's sticky bar and floating icons step down by the
+  // strip's height (`--mtr-dock-h`, set on the root while the strip is there).
+  const phone = useSyncExternalStore(subscribePhone, isPhone, () => false);
+  const [dock, setDock] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!phone) return undefined;
+    const el = document.createElement('div');
+    el.className = 'mtr-dock';
+    document.body.prepend(el);
+    setDock(el);
+    const root = document.documentElement;
+    root.setAttribute('data-mtr-docked', 'true');
+    const measure = (): void => root.style.setProperty('--mtr-dock-h', `${el.getBoundingClientRect().height}px`);
+    measure();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      root.removeAttribute('data-mtr-docked');
+      root.style.removeProperty('--mtr-dock-h');
+      el.remove();
+      setDock(null);
+    };
+  }, [phone]);
 
   // The click belongs to the window: however it closes (close button, Escape, the icon, a screen without the tools, a
   // count-in), it stops. The settings are already saved, so the window opens again stopped with the last of them.
@@ -240,7 +272,7 @@ function WindowInner({ c, onClose, id, returnFocus, kv }: MetronomeWindowProps &
     return () => window.removeEventListener('resize', fix);
   }, [placed, keepInside]);
 
-  if (busy) return null;
+  if (busy || (phone && !dock)) return null;
   const close = (): void => {
     onClose();
     returnFocus?.current?.focus();
@@ -301,6 +333,6 @@ function WindowInner({ c, onClose, id, returnFocus, kv }: MetronomeWindowProps &
       </div>
       <MetronomePanel controller={c} />
     </div>,
-    document.body,
+    phone && dock ? dock : document.body,
   );
 }

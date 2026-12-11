@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import type { KeyValue } from '../../core/platform.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { copy } from '../../ui/copy/copy.ts';
@@ -703,6 +705,39 @@ describe('Metronome button and panel', () => {
     t.m.unmount();
     delete (el as unknown as Record<string, unknown>).clientWidth;
     delete (el as unknown as Record<string, unknown>).clientHeight;
+  });
+  it('on a phone the window is a strip at the top of the page flow, never floating over the screen; it moves the bar down and leaves when closed', async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width: 40rem'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia;
+    try {
+      const t = setup();
+      await t.click(t.button());
+      await act(async () => Promise.resolve());
+      const win = t.q('metronome-window')!;
+      const dock = document.querySelector('.mtr-dock')!;
+      expect(dock).not.toBeNull();
+      // In the page's flow, first in the body, before the app: not a body-level floating window.
+      expect(win.parentElement).toBe(dock);
+      expect(document.body.firstElementChild).toBe(dock);
+      expect(document.documentElement.getAttribute('data-mtr-docked')).toBe('true');
+      expect(document.documentElement.style.getPropertyValue('--mtr-dock-h')).toMatch(/px$/);
+      // Escape closes it, and the page is as it was.
+      await t.key('Escape', win);
+      expect(document.querySelector('.mtr-dock')).toBeNull();
+      expect(document.documentElement.hasAttribute('data-mtr-docked')).toBe(false);
+      expect(document.documentElement.style.getPropertyValue('--mtr-dock-h')).toBe('');
+      t.m.unmount();
+    } finally {
+      window.matchMedia = real;
+    }
+    // The stylesheet docks it in flow (sticky, not fixed) on a phone and steps the bar and floating icons down by its height.
+    const css = readFileSync(join(__dirname, 'metronome.css'), 'utf8');
+    const phone = css.slice(css.indexOf('@media (max-width: 40rem)'));
+    expect(phone).toMatch(/\.mtr-dock \{[^}]*position: sticky;/);
+    expect(phone).toMatch(/\.mtr-dock \.mtr-window,[^{]*\{[^}]*position: relative;[^}]*box-shadow: none;/);
+    expect(phone).toMatch(/html\[data-mtr-docked\] \.app-bar \{[^}]*inset-block-start: var\(--mtr-dock-h, 0rem\);/);
+    expect(phone).toMatch(/html\[data-mtr-docked\] \.app-shell \.app-tools-float \{[^}]*var\(--mtr-dock-h, 0rem\)/);
+    expect(phone).not.toMatch(/position: fixed/);
   });
   it('taps a tempo: two quick taps give the fastest tempo allowed', async () => {
     const t = setup();

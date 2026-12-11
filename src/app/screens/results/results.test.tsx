@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ghostVisual, noteVisual } from '../../../notation/visual-states.ts';
+import { noteVisual } from '../../../notation/visual-states.ts';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AppSettings, AttemptRecord, PlayerProfile, ProgressEvent, Tip } from '../../../core/types.ts';
 import { idleSoundView, type ListenOptions, type SoundView } from '../../../session/index.ts';
@@ -32,6 +32,7 @@ import {
   xpView,
 } from './model.ts';
 import { ResultsPanel } from './ResultsPanel.tsx';
+import { LEGEND_ORDER } from './marks.ts';
 import { createResultsScreen } from './index.ts';
 import type { ResultsServices } from './services.ts';
 import type { ResultsSetupServices } from './ResultsScreen.tsx';
@@ -160,11 +161,15 @@ describe('model over fixtures/grade', () => {
   it('badges: ranked, practice with the first reason, incomplete, timing offset, beta', () => {
     const ranked = attemptFrom('case01-perfect-flute-l4');
     expect(badgesFor(ranked, cfg).map((b) => b.kind)).toEqual(['ranked']);
-    const practice = { ...ranked, beta: true, score: { ...ranked.score!, ranked: false, rankedReasons: ['calibration', 'familiar'] as const } } as unknown as AttemptRecord;
+    // A device never calibrated (no measured method) keeps "Calibrate timing to keep your score ...".
+    const practice = { ...ranked, beta: true, calibration: { ...ranked.calibration, method: 'reported' as const }, score: { ...ranked.score!, ranked: false, rankedReasons: ['calibration', 'familiar'] as const } } as unknown as AttemptRecord;
     const b = badgesFor(practice, cfg);
-    expect(b.map((x) => x.kind)).toEqual(['practice', 'beta']);
+    expect(b.map((x) => x.kind)).toEqual(['practice', 'timing-offset', 'beta']);
     expect(b[0]!.detail).toBe(copy('ranked.reason.calibration'));
     expect(b[0]!.tooltip).toBe(copy('ranked.reason.familiar'));
+    // A measured calibration that was marked out of date reads "out of date" in the badge, never "Calibrate timing".
+    const stale = { ...practice, calibration: { ...ranked.calibration, method: 'loopback' as const } } as unknown as AttemptRecord;
+    expect(badgesFor(stale, cfg)[0]!.detail).toBe(copy('results.reason.calibrationStale'));
     const clock = { ...ranked, score: { ...ranked.score!, ranked: false, rankedReasons: ['clock-rate'] as const } } as unknown as AttemptRecord;
     expect(badgesFor(clock, cfg)[0]!.detail).toBe(copy('ranked.reason.clockRate'));
     const incomplete = attemptFrom('case10-incomplete');
@@ -278,7 +283,7 @@ describe('ResultsPanel', () => {
     expect(q('[data-testid="res-reason"]')).toBeNull();
   });
 
-  it('shows three component bars with numbers; the weakest is hatched and named in a sentence', () => {
+  it('shows three component bars with numbers; the weakest is named in a sentence and is not hatched', () => {
     const base = attemptFrom('case07-voice-30c-flat');
     // The sentence needs a component below 90 (round 2), so one is lowered here.
     const rec = { ...base, score: { ...base.score!, components: { ...base.score!.components, I: 70 } } };
@@ -293,6 +298,8 @@ describe('ResultsPanel', () => {
     expect(id).toBe(focusComponent(rec.score!));
     const label = weakest[0]!.querySelector('.res-comp-label')!.textContent!;
     expect($('.res-how-focus').textContent).toBe(copy('component.focus', { component: label }));
+    // The owner removed the hatched bar treatment: no stylesheet of the results or review screens draws one.
+    for (const f of ['results.css', 'review/review.css']) expect(readFileSync(new URL(f, import.meta.url), 'utf8'), f).not.toMatch(/repeating-linear-gradient|hatch/i);
     for (const r of rows) expect(r.querySelector('[role="meter"]')!.getAttribute('aria-valuenow')).toBe(r.querySelector('.res-comp-value')!.textContent);
   });
 
@@ -354,7 +361,9 @@ describe('ResultsPanel', () => {
     expect($('[data-testid="res-review-sub"]').textContent).toContain(rec.credit.work);
     expect(head.textContent).toContain(copy('review.explain'));
     const legend = [...$('[data-testid="res-legend"]').querySelectorAll('li')].map((li) => li.textContent);
-    expect(legend).toEqual([copy('review.legend.right'), copy('review.legend.early'), copy('review.legend.late'), copy('review.legend.sharp'), copy('review.legend.flat'), copy('review.legend.short'), copy('review.legend.wrong'), copy('review.legend.missed'), copy('review.legend.extra')]);
+    // A perfect try draws only the green dot, so the key lists only "Right" (it listed every mark before).
+    expect(legend).toEqual([copy('review.legend.right')]);
+    expect(q('.res-legend-ghost')).toBeNull();
     // The heading sits above the score, the key below it.
     const card = $('[data-testid="res-score"]');
     expect(head.compareDocumentPosition($('[data-testid="fake-score"]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -471,7 +480,10 @@ describe('ResultsPanel', () => {
     expect($('[data-testid="res-reason"]').textContent).toContain(copy('results.reason.calibrationStale'));
     expect($('[data-testid="res-score"]').textContent).toContain(copy('badge.timingStale'));
     expect($('[data-testid="results-panel"]').textContent).not.toContain('Not calibrated');
-    expect(button(copy('action.calibrate'))).toBeTruthy();
+    // The action is "Calibrate again" (it read "Calibrate timing" before: that is for a device never calibrated).
+    expect(button(copy('action.recalibrate'))).toBeTruthy();
+    expect(q('.res-reason')?.textContent ?? $('[data-testid="res-score"]').textContent).not.toContain(copy('ranked.reason.calibration'));
+    expect(document.body.textContent).not.toContain(copy('action.calibrate'));
   });
 
   it('personal best ribbon and the XP line', () => {
@@ -545,6 +557,27 @@ describe('ResultsPanel', () => {
     expect([...pinned.querySelectorAll('button')].map((b) => b.textContent)).toEqual([copy('action.nextExcerpt'), copy('action.tryAgainPractice')]);
     // One Next piece button on the page: the bar's.
     expect([...end.querySelectorAll('button')].map((b) => b.textContent)).toEqual([copy('action.tryAgainPractice'), copy('action.changeSetup')]);
+  });
+
+  it('phones: the page leaves the pinned bar\'s own height under its last line, so the score and the key scroll clear of it', () => {
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const r = real.call(this);
+      return this.classList.contains('res-pinned') ? ({ x: 0, y: 0, top: 0, left: 0, right: 0, width: 0, height: 96, bottom: 96 } as DOMRect) : r;
+    };
+    try {
+      render({ record: attemptFrom('case01-perfect-flute-l4'), wide: false, onNext: vi.fn(), onTryAgain: vi.fn(), onChangeSetup: vi.fn() });
+      expect($('[data-testid="results-panel"]').style.getPropertyValue('--res-pinned-h')).toBe('96px');
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = real;
+    }
+    // The stylesheet pads the narrow page by that height plus a gap, and never by a bare guess alone.
+    const css = readFileSync(join(__dirname, 'results.css'), 'utf8');
+    expect(css).toMatch(/\.res-page\[data-layout='narrow'\] \{\s*padding-block-end: calc\(var\(--res-pinned-h, [\d.]+rem\) \+ var\(--space-3\)\);/);
+    // No pinned bar (wide, or nothing to act on): no padding is requested.
+    m?.unmount();
+    render({ record: attemptFrom('case01-perfect-flute-l4'), wide: true });
+    expect($('[data-testid="results-panel"]').style.getPropertyValue('--res-pinned-h')).toBe('');
   });
 
   it('not graded (void): the heading, the void reason, the clean score with its line, and its own actions', () => {
@@ -1284,25 +1317,37 @@ describe('round 6 review screen: short notes, the key, XP, tooltips', () => {
     expect(onSelectVerdict).toHaveBeenCalledWith('short');
   });
 
-  it('the key lists only marks the score draws, each as drawn there: a right note is the dot, never a check', () => {
-    render({ record: attemptFrom('case01-perfect-flute-l4'), review: <div data-testid="fake-score" /> });
+  it('the key lists only the marks this try draws, each as drawn there: a right note is the dot, never a check', () => {
+    const base = attemptFrom('case01-perfect-flute-l4');
+    const keyOf = (rec: AttemptRecord): string[] => {
+      m?.unmount();
+      render({ record: rec, review: <div data-testid="fake-score" /> });
+      return [...$('[data-testid="res-legend"]').querySelectorAll('li')].map((li) => li.getAttribute('data-glyph')!);
+    };
+    // Right notes and one wrong note: exactly "Right" and "Wrong note".
+    const oneWrong: AttemptRecord = { ...base, judgments: base.judgments.map((j, i) => (i === 1 ? { ...j, pitch: 'wrong-pitch' as const } : j)) };
+    expect(keyOf(oneWrong)).toEqual(['dot', 'wrong']);
+    expect([...$('[data-testid="res-legend"]').querySelectorAll('li')].map((li) => li.textContent)).toEqual([copy('review.legend.right'), copy('review.legend.wrong')]);
+    // Right notes and one missed note: "Right" and "Missed", and no ghost line since nothing faint is drawn.
+    const oneMissed: AttemptRecord = { ...base, judgments: base.judgments.map((j, i) => (i === 1 ? { ...j, status: 'missed' as const, timing: null, pitch: null, detectedId: null } : j)) };
+    expect(keyOf(oneMissed)).toEqual(['dot', 'missed']);
+    expect(q('.res-legend-ghost')).toBeNull();
+    // Held short is its own entry, and only when a note was held short.
+    const oneShort: AttemptRecord = { ...base, judgments: base.judgments.map((j, i) => (i === 0 ? { ...j, duration: 'short' as const } : j)) };
+    expect(keyOf(oneShort)).toEqual(['dot', 'short']);
+    expect(keyOf(base)).toEqual(['dot']);
+    expect(keyOf(base)).not.toContain('check');
+    // Each glyph in the key is the sprite symbol the score uses.
+    expect($('[data-testid="res-legend"] li[data-glyph="dot"] use').getAttribute('href')).toBe('#dot');
+    // Every glyph the key can name is one the score can draw (the key never invents a mark).
     const drawn = new Set<string>();
     for (const mode of ['live', 'review'] as const)
       for (const phase of ['pending', 'active', 'judged', 'missed'] as const)
         for (const timing of [undefined, 'on-time', 'early', 'late'] as const)
           for (const pitch of [undefined, 'in-tune', 'sharp', 'flat', 'wrong-pitch', 'octave'] as const)
-            for (const short of [false, true]) {
-              const v = noteVisual({ phase, ...(timing ? { timing } : {}), ...(pitch ? { pitch } : {}), ...(short ? { short } : {}) }, mode, false);
-              v.laneGlyphs.forEach((g) => drawn.add(g));
-            }
-    for (const g of [ghostVisual({ detectedId: 1, scoreBeat: 0, writtenPitch: { step: 'C', alter: 0, octave: 4 }, kind: 'extra', centsError: null, targetExpectedIdx: null, displaced: false }, 'review', false).laneGlyph]) if (g) drawn.add(g);
-    const keyGlyphs = [...$('[data-testid="res-legend"]').querySelectorAll('li')].map((li) => li.getAttribute('data-glyph')!);
-    expect(keyGlyphs.length).toBeGreaterThan(5);
-    for (const g of keyGlyphs) expect(drawn.has(g), `${g} is in the key but the score never draws it`).toBe(true);
-    expect(keyGlyphs).toContain('dot');
-    expect(keyGlyphs).not.toContain('check');
-    // Each glyph in the key is the sprite symbol the score uses.
-    expect($('[data-testid="res-legend"] li[data-glyph="dot"] use').getAttribute('href')).toBe('#dot');
+            for (const short of [false, true]) noteVisual({ phase, ...(timing ? { timing } : {}), ...(pitch ? { pitch } : {}), ...(short ? { short } : {}) }, mode, false).laneGlyphs.forEach((g) => drawn.add(g));
+    drawn.add('extra');
+    for (const l of LEGEND_ORDER) expect(drawn.has(l.id), `${l.id} is in the key but the score never draws it`).toBe(true);
   });
 
   it('the key is compact and quiet: caption size, muted, one flex row, no rule or heading of its own', () => {

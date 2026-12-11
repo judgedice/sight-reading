@@ -6,6 +6,8 @@ import { act, mount, type Mounted } from '../../../ui/primitives/test-render.ts'
 import { RouterProvider, type LocationSource } from '../../router.tsx';
 import { createRouteTable } from '../../routes.tsx';
 import { fakePicker } from '../../input-picker-fake.ts';
+import type { OutputListing, OutputPicker } from '../../output-picker.tsx';
+import { setNativeValue } from '../../../ui/components/form/test-helpers.ts';
 import { fakeServices, playAlongOk } from '../calibration/test-services.ts';
 import {
   initialOnboarding,
@@ -22,6 +24,7 @@ import {
 } from './flow.ts';
 import { hearReducer, initialHear, type HearFrame } from './hear-model.ts';
 import { OnboardingScreen } from './OnboardingScreen.tsx';
+import { ReadyStep } from './ReadyStep.tsx';
 import { OnboardingServicesProvider, type MicOutcome, type OnboardingResult, type OnboardingServices } from './services.ts';
 import type { ScreenProps } from '../../route-types.ts';
 import type { MatchFrame } from '../../../session/index.ts';
@@ -532,6 +535,62 @@ describe('the Microphone step chooses the devices (owner request 2026-12-11)', (
     expect(cal.calls).not.toContain('unlock');
   });
 
+  describe('on the native app: the real output device', () => {
+    const listing = (over: Partial<OutputListing> = {}): OutputListing => ({
+      options: [
+        { id: 'spk', label: 'MacBook Pro Speakers' },
+        { id: 'buds', label: 'Earbuds' },
+      ],
+      selectedId: null,
+      defaultLabel: 'Earbuds',
+      inUse: { label: 'Earbuds', bluetooth: true },
+      gone: false,
+      ...over,
+    });
+    const picker = (chosen: (string | null)[] = []): OutputPicker => ({
+      list: () => Promise.resolve(listing()),
+      choose: (id) => (chosen.push(id), Promise.resolve(listing({ selectedId: id, inUse: { label: 'MacBook Pro Speakers', bluetooth: false } }))),
+      canChange: () => true,
+    });
+    const flush = async (): Promise<void> => {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+      });
+    };
+
+    it('names the system default, lists the devices, keeps the kind beside it and warns when Bluetooth is in use while the kind says speakers', async () => {
+      const { svc } = services({ caps: { output: 'speakers', inputs: fakePicker({ devices: [{ id: 'mic1', label: 'Built-in mic' }] }) } });
+      const chosen: (string | null)[] = [];
+      await toMic({ ...svc, outputs: picker(chosen) });
+      await flush();
+      const rows = [...document.querySelectorAll('[data-testid="ob-mic"] [data-testid="ob-devices"] dt')].map((n) => n.textContent);
+      expect(rows).toEqual(['Play sound through', 'Kind of output', 'Sound comes in from']);
+      const dev = $('[data-testid="ob-mic"] select[aria-label="Play sound through"]') as HTMLSelectElement;
+      expect([...dev.options].map((o) => o.textContent)).toEqual(['System default (Earbuds)', 'MacBook Pro Speakers', 'Earbuds']);
+      expect($('[data-testid="ob-output-inuse"]').textContent).toBe('Sound is going to Earbuds.');
+      expect(($('select[aria-label="Kind of output"]') as HTMLSelectElement).value).toBe('speakers');
+      expect($('[data-testid="ob-output-mismatch"]').textContent).toContain('Earbuds is a Bluetooth device');
+      // Choosing the speakers tells the picker, and the warning goes.
+      setNativeValue(dev, 'spk', 'change');
+      await flush();
+      expect(chosen).toEqual(['spk']);
+      expect($('[data-testid="ob-output-inuse"]').textContent).toBe('Sound is going to MacBook Pro Speakers.');
+      expect(document.querySelector('[data-testid="ob-output-mismatch"]')).toBeNull();
+    });
+
+    it('no warning when the kind is Bluetooth headphones, and in a browser (no picker) only the kind choice shows', async () => {
+      const { svc } = services({ caps: { output: 'bluetooth', inputs: fakePicker({ devices: [{ id: 'mic1', label: 'Built-in mic' }] }) } });
+      await toMic({ ...svc, outputs: picker() });
+      await flush();
+      expect(document.querySelector('[data-testid="ob-output-mismatch"]')).toBeNull();
+      current?.unmount();
+      const web = services({ caps: { output: 'speakers', inputs: fakePicker({ devices: [{ id: 'mic1', label: 'Built-in mic' }] }) } });
+      await toMic(web.svc);
+      expect(document.querySelector('[data-testid="ob-output-device"]')).toBeNull();
+      expect([...document.querySelectorAll('[data-testid="ob-devices"] dt')].map((n) => n.textContent)).toEqual(['Sound comes out of', 'Sound comes in from']);
+    });
+  });
+
   it('choosing the output saves the existing output setting; the next stages do not ask again', async () => {
     const { svc, cal } = services({ caps: { output: 'speakers' } });
     await toMic(svc);
@@ -604,6 +663,38 @@ describe('Ready is one check and one start (owner request 2026-12-11)', () => {
     const footer = [...$('[data-testid="wizard-footer"]').querySelectorAll('button')].map((b) => b.textContent);
     expect(footer).toEqual(['Back', 'Start my first piece']);
     expect(document.querySelector('[data-testid="mode-pill"]')).toBeNull();
+  });
+
+  describe('names what was skipped, and where to do it later', () => {
+    const ready = (hear: 'heard' | 'skipped', timing: 'calibrated' | 'skipped' | 'estimate'): string => {
+      current?.unmount();
+      const state = { ...initialOnboarding({ match: true }), step: 'ready', mic: 'granted', hear, timing } as OnboardingState;
+      current = mount(<ReadyStep headingRef={{ current: null }} state={state} saving={null} scale={false} onBack={() => undefined} onFinish={() => undefined} />);
+      return $('[data-testid="ob-ready"]').textContent ?? '';
+    };
+
+    it('nothing skipped: "Everything is set" and no extra line', () => {
+      const t = ready('heard', 'calibrated');
+      expect(t).toContain('Everything is set');
+      expect(document.querySelector('[data-testid="ob-ready-skipped"]')).toBeNull();
+    });
+
+    it('Hear you skipped, Timing skipped, or both: one plain line says which and where, and "Everything is set" goes', () => {
+      for (const [hear, timing, kind, where] of [
+        ['skipped', 'calibrated', 'hear', 'Match a note, on Learn'],
+        ['heard', 'skipped', 'timing', 'Calibrate timing, on Learn or in Settings > Sound'],
+        ['heard', 'estimate', 'timing', 'Calibrate timing, on Learn or in Settings > Sound'],
+        ['skipped', 'skipped', 'both', 'Match a note on Learn, and Calibrate timing on Learn or in Settings > Sound'],
+      ] as const) {
+        const t = ready(hear, timing);
+        expect(t, `${hear}/${timing}`).not.toContain('Everything is set');
+        expect($('[data-testid="ob-ready-skipped"]').getAttribute('data-skipped')).toBe(kind);
+        expect($('[data-testid="ob-ready-skipped"]').textContent).toContain(where);
+        expect(t).not.toMatch(/score|rank|graded|XP|points|practice/i);
+        expect($('[data-testid="ob-ready"]').querySelectorAll('p')).toHaveLength(2);
+        expect($('[data-testid="ob-ready"]').querySelectorAll('button')).toHaveLength(0);
+      }
+    });
   });
 
   it('with the microphone off the only addition is one plain line', async () => {

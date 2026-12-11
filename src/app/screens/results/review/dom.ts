@@ -1,21 +1,22 @@
 /**
- * Review extras drawn into each system SVG above P15's overlay (04 §6.2, §6.5): heat strip, replay brackets, ghost
+ * Review extras drawn into each system SVG above P15's overlay (04 §6.2, §6.5): replay brackets, ghost
  * duration tails and the selection ring; plus the roving-tabindex note buttons (04 §8.3). Framework-free: the React
  * component calls these after every layout. Geometry comes from the ScoreLayout only.
  */
 import type { Clef, ScoreLayout } from '../../../../core/types.ts';
-import type { HeatCell, ReviewModel, SlipTarget } from './model.ts';
+import type { ReviewModel, SlipTarget } from './model.ts';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-/** 04 §6.5: the heat strip is 6 px tall; hatch lines 1.5 px at 45°, 8 px (≤ 25%) or 4 px (≤ 50%) apart. */
-export const HEAT_H = 6;
-const HATCH_W = 1.5;
-const HATCH_GAP: Record<1 | 2, number> = { 1: 8, 2: 4 };
 /** 04 §6.2: duration tail is a 3 px bar. */
 export const TAIL_H = 3;
 /** Bravura noteheadBlack width in staff spaces (mirrors notation's overlay geometry). */
 const HEAD_W_SP = 1.18;
 const SHARP_FLAT_OFFSET = 1.1;
+/** Held-short mark: bar height and outline weight, in staff spaces. */
+const SHORT_H_SP = 0.55;
+const SHORT_STROKE_SP = 0.14;
+/** The mark sits this far below its note head, clear of the stem and the head itself. */
+const SHORT_DROP_SP = 1.15;
 
 type Attrs = Record<string, string | number>;
 const num = (n: number): string => String(Math.round(n * 100) / 100);
@@ -62,12 +63,10 @@ export interface DrawArgs {
   layout: ScoreLayout;
   model: ReviewModel;
   clef: Clef;
-  /** Unique per review instance, for the hatch pattern ids. */
-  uid: string;
 }
 
-/** Heat strip, brackets and tails, redrawn from scratch (after a layout, or when "My take" comes back). */
-export function drawExtras({ host, layout, model, clef, uid }: DrawArgs): void {
+/** Brackets and tails, redrawn from scratch (after a layout, or when "My take" comes back). */
+export function drawExtras({ host, layout, model, clef }: DrawArgs): void {
   const doc = host.ownerDocument;
   const svgs = systemSvgs(host);
   for (const sys of layout.systems) {
@@ -76,29 +75,9 @@ export function drawExtras({ host, layout, model, clef, uid }: DrawArgs): void {
     const g = layer(svg, 'rv-extras');
     g.setAttribute('data-system', String(sys.index));
     const sp = sys.lineSpacing;
-    const firstCell = model.heat.find((h) => h.bar === sys.firstBar);
+    const firstCell = model.bars.find((h) => h.bar === sys.firstBar);
     const sysStartX = firstCell ? layout.beatToPoint(firstCell.startBeat).x : 0;
     const w = svgWidth(svg, sysStartX);
-
-    const defs = el(doc, 'defs');
-    for (const level of [1, 2] as const) {
-      const gap = HATCH_GAP[level];
-      const pat = el(doc, 'pattern', { id: `${uid}-hatch-${level}-${sys.index}`, width: gap, height: gap, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' });
-      pat.appendChild(el(doc, 'line', { class: 'rv-hatch-line', x1: 0, y1: 0, x2: 0, y2: gap, 'stroke-width': HATCH_W }));
-      defs.appendChild(pat);
-    }
-    g.appendChild(defs);
-
-    // Heat strip: 6 px above each bar (04 §6.5), above the top ledger space.
-    const heatY = Math.max(0, sys.staffTopY - 3 * sp - HEAT_H);
-    const heat = el(doc, 'g', { class: 'rv-heat' });
-    for (const cell of model.heat) {
-      if (cell.bar < sys.firstBar || cell.bar > sys.lastBar) continue;
-      const span = spanOn(layout, sys.index, cell.startBeat, cell.endBeat, sysStartX, w);
-      if (!span) continue;
-      heat.appendChild(heatCell(doc, cell, span, heatY, `${uid}-hatch-${cell.level}-${sys.index}`));
-    }
-    g.appendChild(heat);
 
     // Replay brackets: above the staff over the replayed ghosts, "bars 5–6 replayed" (04 §6.5).
     const by = sys.staffTopY - 1.5 * sp;
@@ -120,6 +99,26 @@ export function drawExtras({ host, layout, model, clef, uid }: DrawArgs): void {
       g.appendChild(grp);
     }
 
+    // Held short: just under the note head, a solid bar for the part that was held, a dashed outline for the part of
+    // its written length that was not, and a tall end mark where the note should have ended. Reads as "cut short".
+    for (const m of model.shorts) {
+      const pt = layout.beatToPoint(m.beat);
+      if (pt.system !== sys.index) continue;
+      const end = layout.beatToPoint(m.beat + m.writtenBeats);
+      const x0 = pt.x;
+      const xEnd = end.system === sys.index ? end.x : w;
+      const xHeld = x0 + (xEnd - x0) * (m.heldBeats / m.writtenBeats);
+      if (xEnd - x0 < 0.6 * sp) continue;
+      const y = layout.staffY(sys.index, m.pitch, clef) + SHORT_DROP_SP * sp;
+      const h = SHORT_H_SP * sp;
+      const grp = el(doc, 'g', { class: 'rv-short', 'data-expected-idx': m.idx });
+      const heldTo = Math.max(x0 + 0.3 * sp, xHeld);
+      grp.appendChild(el(doc, 'rect', { class: 'rv-short-held', x: x0, y: y - h / 2, width: Math.max(0, heldTo - x0), height: h, rx: h / 2 }));
+      if (xEnd > heldTo) grp.appendChild(el(doc, 'rect', { class: 'rv-short-missing', x: heldTo, y: y - h / 2, width: xEnd - heldTo, height: h, rx: h / 2, 'stroke-width': SHORT_STROKE_SP * sp, 'stroke-dasharray': `${num(0.4 * sp)} ${num(0.3 * sp)}`, fill: 'none' }));
+      grp.appendChild(el(doc, 'path', { class: 'rv-short-end', d: `M${num(xEnd)} ${num(y - 0.8 * sp)}V${num(y + 0.8 * sp)}`, fill: 'none', 'stroke-width': SHORT_STROKE_SP * sp * 1.4 }));
+      g.appendChild(grp);
+    }
+
     // Ghost duration tails (04 §6.2, review only): from the ghost's right edge to its played end.
     const headW = HEAD_W_SP * sp;
     for (const t of model.tails) {
@@ -135,23 +134,6 @@ export function drawExtras({ host, layout, model, clef, uid }: DrawArgs): void {
       g.appendChild(el(doc, 'rect', { class: t.replay ? 'rv-tail rv-tail-replay' : 'rv-tail', 'data-detected-id': t.detectedId, x, y: y - TAIL_H / 2, width: x1 - x, height: TAIL_H }));
     }
   }
-}
-
-function heatCell(doc: Document, cell: HeatCell, [x0, x1]: [number, number], y: number, patternId: string): SVGGElement {
-  const g = el(doc, 'g', { class: 'rv-heat-cell', 'data-bar': cell.bar, 'data-level': cell.level });
-  g.appendChild(el(doc, 'rect', { class: 'rv-heat-track', x: x0 + 1, y, width: Math.max(0, x1 - x0 - 2), height: HEAT_H }));
-  if (cell.level === 1 || cell.level === 2) g.appendChild(el(doc, 'rect', { class: 'rv-heat-hatch', x: x0 + 1, y, width: Math.max(0, x1 - x0 - 2), height: HEAT_H, fill: `url(#${patternId})` }));
-  else if (cell.level === 3) g.appendChild(el(doc, 'rect', { class: 'rv-heat-solid', x: x0 + 1, y, width: Math.max(0, x1 - x0 - 2), height: HEAT_H }));
-  if (cell.label) {
-    // Hover (title) or focus shows the bar's count (04 §6.5).
-    g.setAttribute('tabindex', '0');
-    g.setAttribute('role', 'img');
-    g.setAttribute('aria-label', cell.label);
-    const title = el(doc, 'title');
-    title.textContent = cell.label;
-    g.appendChild(title);
-  } else g.setAttribute('aria-hidden', 'true');
-  return g;
 }
 
 export function clearExtras(host: HTMLElement): void {

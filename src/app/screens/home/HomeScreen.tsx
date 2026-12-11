@@ -640,7 +640,7 @@ export function HomeScreen(_props: ScreenProps) {
   // "Keep my score" replaces the Practice and Ranked choice (R90): ticked is ranked. The timing status sits beside it, and
   // is the one Calibrate control on the screen.
   const timing = calStatus ? <TimingStatus status={calStatus} onCalibrate={calibrate} onSettings={() => navigate('/settings/audio')} /> : null;
-  const keepScore = <KeepScore checked={mode === 'ranked'} block={block} onChange={(on) => apply({ mode: on ? 'ranked' : 'practice' })} onTurnOnMic={() => fix('mic')} timing={timing} />;
+  const keepScore = <KeepScore checked={mode === 'ranked'} block={block} onChange={(on) => apply({ mode: on ? 'ranked' : 'practice' })} onTurnOnMic={() => fix('mic')} timing={timing} stale={calStatus?.state === 'stale'} />;
   const statement = scaleMaterial ? scalesStatement(shown, ctx) : undefined;
   // "Skip scales" (PLAN R91, the owner: "goes straight to the next difficulty"): shown on a scales rung, it moves to
   // the next difficulty at once, with no penalty and nothing to confirm. It raises the player's own difficulty when

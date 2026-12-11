@@ -157,7 +157,7 @@ export class SoundingNoteLayer {
       disc.setAttribute('cx', n2(box.x + box.w / 2));
       disc.setAttribute('cy', n2(box.y + box.h / 2));
       disc.setAttribute('r', n2(SOUNDING_DISC_SP * sp));
-      disc.setAttribute('fill', 'var(--brass-wash)');
+      disc.setAttribute('fill', 'none');
       disc.setAttribute('stroke', 'var(--brass)');
       disc.setAttribute('stroke-width', n2(SOUNDING_STROKE_SP * sp));
       disc.setAttribute('pointer-events', 'none');

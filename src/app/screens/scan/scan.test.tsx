@@ -96,6 +96,15 @@ describe('Cover', () => {
     expect($('[data-testid="scan-cover"]').textContent).not.toContain(copy('scan.ranked.notice', { seconds: 30 }));
   });
 
+  it('a stale measured calibration reads "calibration out of date" on the chip and in the announcement, never "timing not measured"', () => {
+    const h = harness();
+    h.services.calibrationStatus = readable({ state: 'stale', output: 'speakers', oldOutput: null, when: 'yesterday', ms: 80, reason: null } as never);
+    render(h);
+    act(() => h.view.setState({ mode: 'practice', practiceReason: 'calibration' }));
+    expect(chip()).toBe('Practice · calibration out of date');
+    expect(announced()).toBe('Now a practice try: calibration out of date.');
+  });
+
   it('loading: the frame with "Getting the music…", Show the music held', () => {
     const h = harness();
     act(() => h.view.setState({ state: 'loading', prepared: null }));

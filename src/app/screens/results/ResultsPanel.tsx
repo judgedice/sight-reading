@@ -5,7 +5,7 @@
  * scrolled away.
  */
 import { calibrationOutOfDate } from './model.ts';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AttemptRecord, Configs, PlayerProfile, ProgressEvent, Tip } from '../../../core/types.ts';
 import { copy } from '../../../ui/copy/copy.ts';
 import { Button } from '../../../ui/components/form/index.ts';
@@ -35,6 +35,7 @@ import {
   type HeaderState,
   type LevelCard,
 } from './model.ts';
+import { legendFor } from './marks.ts';
 import { visibleRejudges } from './rejudge.ts';
 import { TipsSection } from './TipsSection.tsx';
 import { text } from './text.ts';
@@ -186,30 +187,20 @@ function Sure({ record, configs, diagnostics }: { record: AttemptRecord; configs
  * What the marks on the review's score mean: only marks the score draws, each as it is drawn there (a right note is the
  * green dot under it, not a check), then a few words about the faint notes. One quiet line where it fits.
  */
-const LEGEND = [
-  { id: 'dot', label: 'review.legend.right' },
-  { id: 'early', label: 'review.legend.early' },
-  { id: 'late', label: 'review.legend.late' },
-  { id: 'sharp', label: 'review.legend.sharp' },
-  { id: 'flat', label: 'review.legend.flat' },
-  { id: 'short', label: 'review.legend.short' },
-  { id: 'wrong', label: 'review.legend.wrong' },
-  { id: 'missed', label: 'review.legend.missed' },
-  { id: 'extra', label: 'review.legend.extra' },
-] as const;
-
-function MarksLegend() {
+function MarksLegend({ record }: { record: AttemptRecord }) {
+  const { entries, ghosts } = useMemo(() => legendFor(record), [record]);
+  if (entries.length === 0) return null;
   return (
     <div className="res-legend" data-testid="res-legend">
       <ul className="res-legend-list" aria-label={text('review.legend.label')}>
-        {LEGEND.map((l) => (
+        {entries.map((l) => (
           <li key={l.id} className="res-legend-item" data-glyph={l.id}>
             <Glyph id={l.id} size={14} />
             <span>{text(l.label)}</span>
           </li>
         ))}
       </ul>
-      <p className="res-legend-ghost">{text('review.legend.ghost')}</p>
+      {ghosts ? <p className="res-legend-ghost">{text('review.legend.ghost')}</p> : null}
     </div>
   );
 }
@@ -377,6 +368,28 @@ export function ResultsPanel(props: ResultsPanelProps) {
   const pinned = !wide && state.kind !== 'void' && Boolean(props.onNext || props.onTryAgain);
   const gradeName = s ? text('a11y.grade.heading', { grade: s.grade, score: s.score, stars: s.stars }) : '';
 
+  // The pinned bar covers the foot of the page, so the page leaves exactly its height (and the safe area) under the last line.
+  const pageRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const page = pageRef.current;
+    const bar = barRef.current;
+    if (!page) return;
+    if (!bar) {
+      page.style.removeProperty('--res-pinned-h');
+      return;
+    }
+    const sync = (): void => {
+      const h = bar.getBoundingClientRect().height;
+      if (h > 0) page.style.setProperty('--res-pinned-h', `${h}px`);
+    };
+    sync();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(sync);
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, [pinned]);
+
   const left = graded && s ? (
     <section className="res-grade" aria-label={gradeName}>
       <span className="res-grade-letter" aria-hidden="true">
@@ -406,7 +419,7 @@ export function ResultsPanel(props: ResultsPanelProps) {
   const reasonLine = state.reason && (!scale || state.kind === 'void') ? (
     <p className="res-reason" data-testid={state.kind === 'void' && record.voidReason ? `void-${record.voidReason}` : 'res-reason'}>
       <span>{state.reason}</span>
-      {state.calibrateNow && calibrateNow ? <Button label={text('action.calibrate')} variant="quiet" size="compact" onClick={calibrateNow} /> : null}
+      {state.calibrateNow && calibrateNow ? <Button label={text(calibrationOutOfDate(record) ? 'action.recalibrate' : 'action.calibrate')} variant="quiet" size="compact" onClick={calibrateNow} /> : null}
     </p>
   ) : null;
 
@@ -415,7 +428,7 @@ export function ResultsPanel(props: ResultsPanelProps) {
   const offers = <LevelCards cards={cards} h={props} dismissed={dismissed} dismiss={dismiss} />;
 
   return (
-    <div className="res-page" data-testid="results-panel" data-state={dataState} data-header={state.kind} data-layout={wide ? 'wide' : 'narrow'}>
+    <div className="res-page" ref={pageRef} data-testid="results-panel" data-state={dataState} data-header={state.kind} data-layout={wide ? 'wide' : 'narrow'}>
       <header className="res-head">
         <div className="res-head-left">
           {left}
@@ -481,7 +494,7 @@ export function ResultsPanel(props: ResultsPanelProps) {
             </header>
           )}
           {props.review ?? <p className="res-clean-line">{text('results.void.cleanScore')}</p>}
-          {!state.clean && props.review ? <MarksLegend /> : null}
+          {!state.clean && props.review ? <MarksLegend record={record} /> : null}
           {timingNote && graded ? <p className="res-timing-note">{text(calibrationOutOfDate(record) ? 'badge.timingStale' : 'badge.timingOffset')}</p> : null}
         </section>
       ) : null}
@@ -504,7 +517,7 @@ export function ResultsPanel(props: ResultsPanelProps) {
       {props.children}
 
       {pinned ? (
-        <div className="res-pinned" data-testid="res-pinned">
+        <div className="res-pinned" ref={barRef} data-testid="res-pinned">
           {props.onNext ? <NextButton onClick={props.onNext} scale={isScale} chart={isChanges(record)} /> : null}
           {props.onTryAgain ? <Button label={text(isChanges(record) ? 'action.sameDrillAgain' : isScale ? (scale ? 'action.sameScaleAgain' : 'action.sameScaleAgainPractice') : 'action.tryAgainPractice')} onClick={props.onTryAgain} /> : null}
         </div>

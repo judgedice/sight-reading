@@ -16,7 +16,7 @@ import { Link, useNavigate } from '../../router.tsx';
 import type { ScreenProps } from '../../route-types.ts';
 import { SourceSheet } from '../about/SourceSheet.tsx';
 import { text as aboutText } from '../about/text.ts';
-import { creditLine } from '../results/model.ts';
+import { calibrationOutOfDate, creditLine } from '../results/model.ts';
 import type { HeardTraceSource, ReviewExtras } from '../results/review/index.ts';
 import { reachedBarOne } from '../../compose/tries.ts';
 import { Summary } from './Summary.tsx';
@@ -284,7 +284,7 @@ export function AttemptScreen({ route }: ScreenProps) {
         <p className="hist-attempt-when">
           {status === 'not-graded' ? <GradeBadge kind={status} /> : <ModePill mode={status} size="compact" testId="attempt-mode" />}
           <time dateTime={record.createdAt}>{when}</time>
-          {record.score && !measured ? <span className="hist-timing-note">{copy('badge.timingOffset')}</span> : null}
+          {record.score && (!measured || calibrationOutOfDate(record)) ? <span className="hist-timing-note">{copy(calibrationOutOfDate(record) ? 'badge.timingStale' : 'badge.timingOffset')}</span> : null}
         </p>
       </div>
       {position && position.total > 1 ? (

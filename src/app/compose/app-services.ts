@@ -811,6 +811,7 @@ export function composeApp(rt: AppRuntime): ComposedApp {
     micBrowser: rt.micBrowser,
     requestMic,
     calibration,
+    ...(outputPicker ? { outputs: outputPicker } : {}),
     openMatch,
     match: { service: matchService, cfg, micAllowed: () => platform.audio.permissionState().then((p) => p === 'granted'), requestMic },
     pickerSound,
