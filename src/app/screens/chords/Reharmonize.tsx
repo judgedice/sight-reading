@@ -4,6 +4,7 @@ import type { ChartDoc, ChartReharm } from '../../../store/charts.ts';
 import { chordsCopy, type ChordsKey } from '../../../ui/copy/chords.ts';
 import { Button } from '../../../ui/components/form/Button.tsx';
 import { Select } from '../../../ui/components/form/Select.tsx';
+import { BarRange } from './BarRange.tsx';
 import { TempoControl, useChartTempo, useFocusOnOpen } from './TempoControl.tsx';
 import { useReadable } from '../scan/hooks.ts';
 import { timedRows, type TimedRow } from './changes.ts';
@@ -81,7 +82,7 @@ export function Reharmonize({
 
   const [range, setRange] = useState<{ from: number; to: number } | null>(null);
   // One tempo per chart, the same one Play the changes uses. Null until it has been read; nothing is heard before that.
-  const tempo = useChartTempo(doc.id);
+  const tempo = useChartTempo(doc.id, doc.tempo);
   const bpm = tempo.bpm;
   const heading = useFocusOnOpen();
   const [tryingId, setTryingId] = useState<string | null>(null);
@@ -180,7 +181,6 @@ export function Reharmonize({
   };
 
   const keptList = [...kept.applied.entries()].sort((a, b) => a[0] - b[0]);
-  const barOptions = bars.map((b) => ({ value: String(b), label: chordsCopy('chords.reharm.bar', { n: b }) }));
   const keyValue = keyInfo.source === 'player' && keyInfo.key ? keyId(keyInfo.key) : AUTO;
 
   return (
@@ -208,13 +208,9 @@ export function Reharmonize({
                 options={[{ value: AUTO, label: chordsCopy('chords.reharm.key.auto') }, ...ALL_KEYS.map((k) => ({ value: keyId(k), label: keyName(k) }))]}
               />
             </div>
-            <div className="ch-control">
-              <span className="ch-control-label">{chordsCopy('chords.reharm.from')}</span>
-              <Select ariaLabel={chordsCopy('chords.reharm.from')} value={String(from)} onChange={(v) => change(() => setRange({ from: Number(v), to: Math.max(Number(v), to) }))} options={barOptions} />
-            </div>
-            <div className="ch-control">
-              <span className="ch-control-label">{chordsCopy('chords.reharm.to')}</span>
-              <Select ariaLabel={chordsCopy('chords.reharm.to')} value={String(to)} onChange={(v) => change(() => setRange({ from: Math.min(from, Number(v)), to: Number(v) }))} options={barOptions} />
+            <div className="ch-control ch-control-range">
+              <span className="ch-control-label">{chordsCopy('chords.range.label')}</span>
+              <BarRange bars={bars} from={from} to={to} onChange={(r) => change(() => setRange(r))} testId="reharm-range" />
             </div>
             <TempoControl tempo={tempo} testId="reharm" labelId="ch-reharm-tempo" />
           </div>

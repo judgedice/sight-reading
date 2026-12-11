@@ -213,9 +213,6 @@ export function AddPanel() {
           <Button label={chordsCopy('chords.add.choose')} variant="primary" loading={busy} onClick={() => input.current?.click()} />
           <Button label={chordsCopy('chords.add.type')} variant="secondary" onClick={() => void typeInstead()} />
         </div>
-        <p className="ch-privacy" data-testid="chords-privacy">
-          {chordsCopy('chords.add.privacy')}
-        </p>
         {busy ? (
           <p className="ch-note" role="status">
             {chordsCopy('chords.add.opening')}

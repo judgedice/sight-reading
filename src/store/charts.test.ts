@@ -11,6 +11,13 @@ describe('chart documents', () => {
     expect(parseChartDoc(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
   });
 
+  it('keeps a tempo marking and drops one that is not a positive number', () => {
+    const doc = { ...sampleChart('c1'), tempo: 88 };
+    expect(parseChartDoc(doc)!.tempo).toBe(88);
+    expect(parseChartDoc({ ...doc, tempo: -3 })).not.toHaveProperty('tempo');
+    expect(parseChartDoc({ ...doc, tempo: 'fast' })).not.toHaveProperty('tempo');
+  });
+
   it('rejects what is not a chart this version can read', () => {
     const doc = sampleChart('c1');
     expect(parseChartDoc(null)).toBeNull();

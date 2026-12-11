@@ -13,10 +13,12 @@ export interface ChartTempo {
 }
 
 /**
- * One tempo per chart, shared by Play the changes and Reharmonize: kept under the chart's id, and `DRILL_BPM` for a chart
- * that has none. `bpm` is null until the saved value is read, so nothing starts at a tempo the player did not choose.
+ * One tempo per chart, shared by Play the changes and Reharmonize: the one the player kept for the chart; else the tempo
+ * marking read from the page (`marked`); else `DRILL_BPM`. `bpm` is null until the saved value is read, so nothing starts at
+ * a tempo the player did not choose.
  */
-export function useChartTempo(chartId: string): ChartTempo {
+export function useChartTempo(chartId: string, marked?: number | null): ChartTempo {
+  const fallback = (marked !== undefined && marked !== null ? clampDrillBpm(marked) : null) ?? DRILL_BPM;
   const kv = useChordsServices().videos.kv;
   const [state, setState] = useState<{ id: string; bpm: number } | null>(null);
   useEffect(() => {
@@ -24,16 +26,16 @@ export function useChartTempo(chartId: string): ChartTempo {
     kv.get(KV_CHART_TEMPO_PREFIX + chartId).then(
       (v) => {
         const n = typeof v === 'number' ? clampDrillBpm(v) : null;
-        if (live) setState({ id: chartId, bpm: n ?? DRILL_BPM });
+        if (live) setState({ id: chartId, bpm: n ?? fallback });
       },
       () => {
-        if (live) setState({ id: chartId, bpm: DRILL_BPM });
+        if (live) setState({ id: chartId, bpm: fallback });
       },
     );
     return () => {
       live = false;
     };
-  }, [kv, chartId]);
+  }, [kv, chartId, fallback]);
   const choose = useCallback(
     (v: number): void => {
       const n = clampDrillBpm(v);

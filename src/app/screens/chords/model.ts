@@ -133,7 +133,8 @@ export function applyReading(doc: ChartDoc, reading: ReadResult): ChartDoc {
       };
     });
   const systems: ChartSystem[] = reading.systems.map((s) => ({ index: s.index, band: { ...s.band }, barlines: [...s.barlines], firstBar: s.firstBar }));
-  return { ...doc, chords, systems, style: inferStyle(reading), reading: chords.length === 0 ? 'empty' : 'done', pins: {} };
+  const marked = reading.tempo ?? null;
+  return { ...doc, chords, systems, style: inferStyle(reading), reading: chords.length === 0 ? 'empty' : 'done', pins: {}, ...(marked !== null && Number.isFinite(marked) && marked > 0 ? { tempo: Math.round(marked) } : {}) };
 }
 
 export function isUnsure(c: ChartChord): boolean {
@@ -228,9 +229,12 @@ export function rowName(row: Row, t: (key: 'box' | 'boxNoBar' | 'boxEmpty', vars
   return t('box', { n: row.number, name: row.spoken, bar: row.barNumber });
 }
 
+/** A slot with no chord in it (the reader found a place for one and committed to nothing). It is not a chord to show, play or drill. */
+export const isEmptySlot = (row: Row): boolean => row.chord.symbol.trim() === '';
+
 /** What stands where a chord box would be: "No chord is played." for N.C., else the reason there is no shape. */
 export function noShapeText(row: Row): string {
-  if (!row.parsed) return chordsCopy('chords.row.unset');
+  if (!row.parsed) return isEmptySlot(row) ? chordsCopy('chords.row.emptyNote') : chordsCopy('chords.tones.unreadable');
   return row.parsed.kind === 'no-chord' ? chordsCopy('chords.diagram.noChord') : chordsCopy('chords.chart.noShape');
 }
 
