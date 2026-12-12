@@ -78,6 +78,8 @@ Daily report, 2026-12-11 at 3:44 PM Eastern: in the last 24 hours, 1,825 on budg
 
 Budget day 2026-12-12 so far: 1,514 in agents against 2,000,000, plus the main session's own use (not visible).
 
+Daily report, 2026-12-12 at 3:44 PM Eastern: 558 in agents in the last 24 hours (QA round 4 and its fixes). Budget day 2026-12-12 closes at 1,514 against 2,000,000. No agent has run since the fixes merged; work is waiting on the owner's Mac test and choice of the next round. The allowance did not run out.
+
 ## Run-outs
 
 No run-out (tokens never ran out).
