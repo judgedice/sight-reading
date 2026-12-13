@@ -83,6 +83,8 @@ Daily report, 2026-12-12 at 3:44 PM Eastern: 558 in agents in the last 24 hours 
 
 Budget day 2026-12-13 so far: 316 in agents against 2,000,000, plus the main session's own use (not visible). The hardening round ran 16 over its high estimate and inside its 320 cap; it stopped before judging ten weak rows.
 
+Daily report, 2026-12-13 at 3:44 PM Eastern: 316 in agents in the last 24 hours, all on budget day 2026-12-13 (the hardening round, 150 to 300 estimated, cap 320). Every agent run is in the ledger. The allowance did not run out. Work is waiting on the owner's rulings on the Metronome window and review note tap targets, and on the go-ahead for the guitar chord shapes tool.
+
 ## Run-outs
 
 No run-out (tokens never ran out).
