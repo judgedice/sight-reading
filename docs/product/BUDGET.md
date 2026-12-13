@@ -59,6 +59,7 @@ Day total for 2026-12-07: 885 in agents, plus the main session's own use (not vi
 | 2026-12-12 | Product owner: rulings D-089 to D-108, owner-requests ledger brought up to date, review | 181 | 150 |
 | 2026-12-12 | QA round 4: structure change and fixes | 215 | 250 |
 | 2026-12-12 | Fixes from QA round 4: Stop strip on results, floating icons, note details, kept scales, held-short placement | 343 | 250 to 330 |
+| 2026-12-13 | Hardening: overlap and reachability suite at four widths, tests for weak ledger rows, loop rig fix | 316 | 150 to 300 (cap 320) |
 
 Day total for 2026-12-08 (one working stretch, afternoon through overnight): at least 3,291 in agents (2,503 overnight, then 788 on the owner's Mac feedback, started at the owner's request with the budget already spent), plus the main session's own use (not visible). Over the 2,000,000 budget by at least 1,291. The four planned pieces cost 636 against 960 to 2,120 estimated; the overrun is the owner's changes (583), QA (438), and QA fixes (846), none of which had an estimate.
 
@@ -79,6 +80,8 @@ Daily report, 2026-12-11 at 3:44 PM Eastern: in the last 24 hours, 1,825 on budg
 Budget day 2026-12-12 so far: 1,514 in agents against 2,000,000, plus the main session's own use (not visible).
 
 Daily report, 2026-12-12 at 3:44 PM Eastern: 558 in agents in the last 24 hours (QA round 4 and its fixes). Budget day 2026-12-12 closes at 1,514 against 2,000,000. No agent has run since the fixes merged; work is waiting on the owner's Mac test and choice of the next round. The allowance did not run out.
+
+Budget day 2026-12-13 so far: 316 in agents against 2,000,000, plus the main session's own use (not visible). The hardening round ran 16 over its high estimate and inside its 320 cap; it stopped before judging ten weak rows.
 
 ## Run-outs
 
