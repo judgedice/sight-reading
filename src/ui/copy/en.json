@@ -1235,7 +1235,7 @@
   "onboarding.timing.once": "You only do this once for this microphone and speaker setup. It isn't repeated each session.",
   "onboarding.timing.measuring": "Measuring. Stay quiet until it ends.",
   "onboarding.timing.measuringPlayAlong": "Measuring. Play or sing one short note on each click.",
-  "onboarding.timing.progress": "Timing check progress",
+  "onboarding.timing.progress": "Timing calibration progress",
   "onboarding.timing.start": "Start calibration",
   "onboarding.timing.output": "Sound comes out of",
   "onboarding.output.kind": "Kind of output",
