@@ -277,8 +277,9 @@ function main(): void {
   }
   // shell=1: the real shell around the screen (tools cluster, Metronome window and strip), with a Metronome that keeps time by the page clock.
   const kv = new Map<string, unknown>();
+  let clock = 10;
   const metronome = new MetronomeController({
-    now: () => Date.now() / 1000,
+    now: () => clock,
     unlock: () => Promise.resolve(),
     play: () => Promise.resolve(),
     cancel: () => undefined,
@@ -289,7 +290,10 @@ function main(): void {
     range: metronomeRange(cfg),
     defaultAccent: () => true,
     every: (fn, ms) => {
-      const id = setInterval(fn, ms);
+      const id = setInterval(() => {
+        clock += ms / 1000;
+        fn();
+      }, ms);
       return () => clearInterval(id);
     },
   });

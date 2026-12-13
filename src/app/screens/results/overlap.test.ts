@@ -111,3 +111,35 @@ describe('results never overlap (R-A, R-B), four widths', () => {
     }, 120_000);
   }
 });
+
+// Held short is drawn large enough to see (owner, D-097; ledger OR-189): the held bar, the dashed rest and the end mark are
+// measured against a note head in the same score, in screen pixels, at a phone and a desktop window. The owner's point was
+// that the earlier mark was too faint to notice at a glance; a regression to a hairline fails here.
+describe('Held short is large enough to see', () => {
+  for (const { w, h } of [WIDTHS[1], WIDTHS[3]]) {
+    it(`${w}x${h}: the held bar is at least half a note head tall and the end mark one and a half heads tall, with a line at least 1.5 px thick`, async () => {
+      const page = await open(w, h, 'state=practice&short=1');
+      const m = await page.evaluate(() => {
+        // A note head is one staff space tall; a staff is four spaces from its top line to its bottom line.
+        const heads = [...document.querySelectorAll<SVGGraphicsElement>('.vf-stave')].map((e) => ({ height: e.getBoundingClientRect().height / 4 })).filter((r) => r.height > 0);
+        const marks = [...document.querySelectorAll('.rv-short')].map((g) => {
+          const held = g.querySelector('.rv-short-held')!.getBoundingClientRect();
+          const end = g.querySelector('.rv-short-end') as SVGGraphicsElement;
+          const rest = g.querySelector('.rv-short-missing') as SVGGraphicsElement | null;
+          return { heldH: held.height, heldW: held.width, endH: end.getBoundingClientRect().height, endStroke: Number.parseFloat(getComputedStyle(end).strokeWidth) * (end.getScreenCTM()?.a ?? 1), restStroke: rest ? Number.parseFloat(getComputedStyle(rest).strokeWidth) * (rest.getScreenCTM()?.a ?? 1) : null };
+        });
+        const headH = heads.map((r) => r.height).sort((a, b) => a - b)[Math.floor(heads.length / 2)] ?? 0;
+        return { headH, marks };
+      });
+      await page.context().close();
+      expect(m.marks.length, 'three notes held short').toBeGreaterThanOrEqual(3);
+      expect(m.headH).toBeGreaterThan(4);
+      for (const k of m.marks) {
+        expect(k.heldH, `held bar ${k.heldH} px against a head of ${m.headH}`).toBeGreaterThanOrEqual(m.headH * 0.5);
+        expect(k.endH, `end mark ${k.endH} px against a head of ${m.headH}`).toBeGreaterThanOrEqual(m.headH * 1.5);
+        expect(k.endStroke, 'end mark line').toBeGreaterThanOrEqual(1.5);
+        if (k.restStroke !== null) expect(k.restStroke, 'dashed rest line').toBeGreaterThanOrEqual(1);
+      }
+    }, 120_000);
+  }
+});

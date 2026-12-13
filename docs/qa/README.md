@@ -37,7 +37,7 @@ The owner's two standing rules (2026-12-11, D-055 and D-056). Look at each scree
 1. **Controls never scroll away.** Anything the player needs while the content moves stays in view: **Stop** while chords sound, the try toolbar, the pinned bar on phone results, the Metronome strip. Scroll the page to the bottom and to a sounding chord, and check the control is still there and still works.
 2. **Controls and content never overlap.** Nothing sits on top of text, the score, a button or the last row: the app bar and its chip and tabs, the floating Metronome and Tuner, the **Stop** bar, the pinned bar and the count-in band. The content must have room (padding or a flow strip), not just sit clear at one size.
 
-A fix needs a test that fails when the overlap comes back. Until a general overlap test exists (D-056), cite the screen's own check in the ledger (OR-194).
+A fix needs a test that fails when the overlap comes back. The general overlap test exists (D-056, OR-194): one checker, `src/testkit/overlap.ts`, run over the app at 320 x 640, 390 x 844, 1024 x 768 and 1280 x 800 by `e2e/overlap.spec.ts` (`pnpm test:e2e`, about 1.5 min with 4 workers) and over results by `src/app/screens/results/overlap.test.ts` (`pnpm test`, about 35 s). A new screen or panel is added to the state list in those two files. The checker's header lists the layering it allows (a modal dialog over the page, a pop-over over its own trigger, a docked bar over content that is scrolling away behind it) and the one listed exception, the pinned bar on phone results. A known larger defect stays as an expected failure (`test.fail`, `it.fails`) whose title says `KNOWN DEFECT`; when one is fixed its test starts to fail, and the marker is removed.
 
 ## Rules
 

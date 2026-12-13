@@ -140,6 +140,32 @@ describe('rule 2: the stale guard', () => {
     expect(await staleNow(other, k2)).toBe(true);
   });
 
+  it('revival: the mark the guard made is lifted when the reported latency comes back within 2 ms of the measured one, by a report and by the next launch, and not before', async () => {
+    // Measured with 25 ms predicted; the route reports 33 ms, so the calibration is marked out of date.
+    const s = nativeSide();
+    const key = await stored(s, record());
+    s.ipc.changeRoute({}, { outputSec: 0.033 });
+    await settle();
+    expect(await staleNow(s, key)).toBe(true);
+    // Still 3 ms off: it stays out of date (the rule is 2 ms, not a vague "close").
+    s.ipc.changeRoute({}, { outputSec: 0.028 });
+    await settle();
+    expect(await staleNow(s, key), 'still 3 ms off').toBe(true);
+    // Back to 1.9 ms off: it comes back.
+    s.ipc.changeRoute({}, { outputSec: 0.0269 });
+    await settle();
+    expect(await staleNow(s, key), 'within 2 ms').toBe(false);
+
+    // A launch that finds the route reporting 33 ms marks it; a later launch that finds 25 ms lifts it.
+    const first = nativeSide({ latency: { outputSec: 0.033 } });
+    const k2 = await stored(first, record());
+    await first.guarded.unlock();
+    expect(await staleNow(first, k2)).toBe(true);
+    const back = nativeSide({ latency: { outputSec: 0.025 } }, first);
+    await back.guarded.unlock();
+    expect(await staleNow(back, k2), 'the next launch reports the measured latency again').toBe(false);
+  });
+
   it('runs on every unlock too: a restart that reports another latency finds the calibration stale', async () => {
     const first = nativeSide();
     const key = await stored(first, record());

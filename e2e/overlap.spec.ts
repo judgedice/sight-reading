@@ -292,15 +292,22 @@ test('the checker itself: a planted fixed box over text, a 10 px button and a wi
 
 // The Metronome strip on a phone is a bar in the page flow (D-106): its height is limited to 30 percent of the window so the
 // screen under it keeps room (OR-166). Measured open and running, on Learn.
-for (const [w, h] of [[320, 640], [390, 844]] as const) {
-  test(`the Metronome strip takes at most 30 percent of the window height at ${w}x${h}`, async ({ page }) => {
-    await page.setViewportSize({ width: w, height: h });
-    await seedBaritone(page, { instrumentId: 'sax-alto' });
-    await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: 'Metronome' }).click();
-    await page.getByTestId('metronome-toggle').click();
-    await expect(page.getByTestId('metronome-panel')).toHaveAttribute('data-running', 'true');
-    const strip = await page.evaluate(() => document.querySelector('.mtr-dock')!.getBoundingClientRect().height);
-    expect(strip, `strip ${strip} px of ${h}`).toBeLessThanOrEqual(h * 0.3);
-  });
+/** Opens the Metronome and starts it, then returns the strip's height as a share of the window height. */
+async function stripShare(page: Page, w: number, h: number): Promise<number> {
+  await page.setViewportSize({ width: w, height: h });
+  await seedBaritone(page, { instrumentId: 'sax-alto' });
+  await expect(page.getByTestId('screen-home')).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Metronome' }).click();
+  await page.getByTestId('metronome-toggle').click();
+  await expect(page.getByTestId('metronome-panel')).toHaveAttribute('data-running', 'true');
+  return page.evaluate(() => document.querySelector('.mtr-dock')!.getBoundingClientRect().height / window.innerHeight);
 }
+
+// Literal titles, so the ledger can cite them (OR-166).
+test('the Metronome strip takes at most 30 percent of the window height at 320x640', async ({ page }) => {
+  expect(await stripShare(page, 320, 640)).toBeLessThanOrEqual(0.3);
+});
+
+test('the Metronome strip takes at most 30 percent of the window height at 390x844', async ({ page }) => {
+  expect(await stripShare(page, 390, 844)).toBeLessThanOrEqual(0.3);
+});

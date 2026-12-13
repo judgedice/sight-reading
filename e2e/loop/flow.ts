@@ -177,10 +177,13 @@ export async function pagePlan(page: Page): Promise<PagePlan> {
  */
 export async function storeCalibration(page: Page, roundTripMs = 95, outputMode: 'speakers' | 'wired' | 'bluetooth' = 'speakers'): Promise<void> {
   await page.evaluate(async ([ms, mode]) => {
-    const sr = (window as unknown as { __sr: { audio: { setOutputMode?(m: string): void }; session: { ensureAudio(): Promise<{ routeKey: string; outputMode: string }> } } }).__sr;
+    const sr = (window as unknown as { __sr: { audio: { setOutputMode?(m: string): void; unlock?(): Promise<{ routeKey: string; outputMode: string }> }; session: { ensureAudio(): Promise<{ routeKey: string; outputMode: string }> } } }).__sr;
     // The route's key includes the output mode, and the backend learns it from the practice setup: say it here.
     sr.audio.setOutputMode?.(mode);
-    const route = await sr.session.ensureAudio();
+    // The route is read from the backend, which has just been told the mode. `session.ensureAudio()` answers with the route the
+    // session opened first (the default output, speakers) and so stored the record under another key than the one Home looks up
+    // after the reload; that was why Home never showed the timing as measured (found 2026-12-13, D-108).
+    const route = await (sr.audio.unlock ? sr.audio.unlock() : sr.session.ensureAudio());
     await new Promise<void>((resolve, reject) => {
       const req = indexedDB.open('srt');
       req.onsuccess = () => {
