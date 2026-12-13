@@ -32,6 +32,9 @@
 }
 
 .scan-summary-bar {
+  /* A containing block for the hidden label inside it: without one the label (position: absolute) escapes the clip below and
+     widens the page, so a phone scrolled sideways. */
+  position: relative;
   flex: 1 1 auto;
   min-inline-size: 0;
   text-align: center;

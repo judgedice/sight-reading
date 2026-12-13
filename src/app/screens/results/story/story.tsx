@@ -4,7 +4,7 @@
  * `results-states-*` and `tips-*` mockup state can be shown and screenshotted. Not shipped; literals are dev data.
  *
  * Query: state=ranked|practice|listened|uncal|void|incomplete|notlistening, playing=<bar>, tapped=<bar>, tips=open,
- * toast=1, setup=1, tries=<n tries stored at the piece>, support, dark, hc, short=1 (three right notes held short),
+ * toast=1, setup=1, shell=1 (inside the real app shell: floating Tuner and Metronome icons and the Metronome window, for the overlap test), tries=<n tries stored at the piece>, support, dark, hc, short=1 (three right notes held short),
  * scale=1 (a scale try), rejudged=1 (every judgment flagged re-judged, no live view stored).
  */
 import { StrictMode, useSyncExternalStore } from 'react';
@@ -27,6 +27,9 @@ import { appConfigs } from '../../../compose/configs.ts';
 import shardL03 from '../../../../../fixtures/corpus/shard-L03-01.a5c80d091c.json';
 import { RouterProvider, useRoute, type LocationSource } from '../../../router.tsx';
 import { createRouteTable } from '../../../routes.tsx';
+import { App } from '../../../App.tsx';
+import { MetronomeController } from '../../../metronome/index.ts';
+import { metronomeRange } from '../../../metronome/model.ts';
 import { createReviewRenderer, type ReviewExtras } from '../review/index.ts';
 import { resultsScreenOverrides } from '../index.ts';
 import type { ResultsSetupServices } from '../ResultsScreen.tsx';
@@ -272,6 +275,31 @@ function main(): void {
     const { Screen } = route.def;
     return <Screen route={route} />;
   }
+  // shell=1: the real shell around the screen (tools cluster, Metronome window and strip), with a Metronome that keeps time by the page clock.
+  const kv = new Map<string, unknown>();
+  const metronome = new MetronomeController({
+    now: () => Date.now() / 1000,
+    unlock: () => Promise.resolve(),
+    play: () => Promise.resolve(),
+    cancel: () => undefined,
+    busy: () => false,
+    onBusyChange: () => () => undefined,
+    kv: { get: (k) => Promise.resolve(kv.get(k) as never), set: (k, v) => (kv.set(k, v), Promise.resolve()) },
+    kvKey: 'metronome',
+    range: metronomeRange(cfg),
+    defaultAccent: () => true,
+    every: (fn, ms) => {
+      const id = setInterval(fn, ms);
+      return () => clearInterval(id);
+    },
+  });
+  if (q.has('shell')) {
+    createRoot(document.getElementById('root')!).render(
+      <StrictMode>
+        <App table={table} location={loc} dev={false} metronome={{ controller: metronome }} />
+      </StrictMode>,
+    );
+  } else
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <GlyphSprite />

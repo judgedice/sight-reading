@@ -1,6 +1,8 @@
 /* Onboarding: the setup wizard (round 3, 01-ux-review §3, R74; mockups wizard-*). Tokens only; rem, never px. */
 
 .ob {
+  /* What the fixed footer takes at the foot of the window: its padding and buttons, and a gap above it. */
+  --ob-footer-room: calc(4.5rem + var(--space-4) + var(--sai-bottom, 0rem));
   box-sizing: border-box;
   inline-size: 100%;
   max-inline-size: 51rem;
@@ -439,6 +441,9 @@
     position: sticky;
     inset-block-start: var(--space-4);
     padding: var(--space-5);
+    /* The panel never runs under the fixed footer: it stops short of it and scrolls inside itself (controls and content never overlap). */
+    max-block-size: calc(100dvh - var(--space-4) - var(--ob-footer-room));
+    overflow-y: auto;
   }
 }
 

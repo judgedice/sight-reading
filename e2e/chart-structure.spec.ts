@@ -17,8 +17,9 @@ async function chart(page: Page): Promise<void> {
   await page.getByRole('radio', { name: 'Chord tones' }).check({ force: true });
 }
 
-for (const [w, h] of [[1280, 800], [390, 844]] as const) {
-  test(`at ${w}x${h} the Stop strip has room below the last tile, and tile text stays inside its tile`, async ({ page }) => {
+/** The Stop strip's room under the last tile, and tile text inside its tile, at one window size. */
+async function stopRoomAndTileText(page: Page, w: number, h: number): Promise<void> {
+  {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: w, height: h });
     await chart(page);
@@ -47,5 +48,14 @@ for (const [w, h] of [[1280, 800], [390, 844]] as const) {
       return { reserve: Number.parseFloat(getComputedStyle(ch).paddingBottom), strip: bar.height };
     });
     expect(room.reserve, 'room below the last tile').toBeGreaterThanOrEqual(room.strip + 16);
-  });
+  }
 }
+
+// Literal titles, so the ledger can cite them (OR-177).
+test('at 1280x800 the Stop strip has room below the last tile, and tile text stays inside its tile', async ({ page }) => {
+  await stopRoomAndTileText(page, 1280, 800);
+});
+
+test('at 390x844 the Stop strip has room below the last tile, and tile text stays inside its tile', async ({ page }) => {
+  await stopRoomAndTileText(page, 390, 844);
+});
