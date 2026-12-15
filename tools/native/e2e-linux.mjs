@@ -157,7 +157,7 @@ const watchSteps = () =>
       if (bar && seen.bar[seen.bar.length - 1] !== v) seen.bar.push(v);
       const line = document.querySelector('[data-testid="cal-pass"] p');
       if (line && !seen.lines.includes(line.textContent)) seen.lines.push(line.textContent);
-      if (document.querySelector('[data-testid="cal-stages"], .cal-stage-row, [data-stage]')) seen.stepList = true;
+      if (document.querySelector('[data-testid="cal-stages"], .cal-stage-row')) seen.stepList = true;
     };
     if (window.__calObs) window.__calObs.disconnect();
     window.__calObs = new MutationObserver(note);
