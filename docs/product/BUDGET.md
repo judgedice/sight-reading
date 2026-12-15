@@ -60,6 +60,7 @@ Day total for 2026-12-07: 885 in agents, plus the main session's own use (not vi
 | 2026-12-12 | QA round 4: structure change and fixes | 215 | 250 |
 | 2026-12-12 | Fixes from QA round 4: Stop strip on results, floating icons, note details, kept scales, held-short placement | 343 | 250 to 330 |
 | 2026-12-13 | Hardening: overlap and reachability suite at four widths, tests for weak ledger rows, loop rig fix | 316 | 150 to 300 (cap 320) |
+| 2026-12-15 | Calibration cut to a single measuring burst (owner's request) | 288 | 200 to 400 with QA (build cap 260) |
 
 Day total for 2026-12-08 (one working stretch, afternoon through overnight): at least 3,291 in agents (2,503 overnight, then 788 on the owner's Mac feedback, started at the owner's request with the budget already spent), plus the main session's own use (not visible). Over the 2,000,000 budget by at least 1,291. The four planned pieces cost 636 against 960 to 2,120 estimated; the overrun is the owner's changes (583), QA (438), and QA fixes (846), none of which had an estimate.
 
@@ -88,6 +89,8 @@ Daily report, 2026-12-13 at 3:44 PM Eastern: 316 in agents in the last 24 hours,
 Daily report, 2026-12-14 at 3:44 PM Eastern: no agent ran in the last 24 hours, so spend is 0 against 2,000,000. Work is waiting on the owner's rulings on the Metronome window and review note tap targets, and on the go-ahead for the guitar chord shapes tool.
 
 Daily report, 2026-12-15 at 3:44 PM Eastern: no agent ran in the last 24 hours, so spend is 0 against 2,000,000. The allowance did not run out. It resets today at 4 PM. Work is still waiting on the owner's rulings on the Metronome window and review note tap targets, and on the go-ahead for the guitar chord shapes tool.
+
+Budget day 2026-12-15 (from the Tuesday 4 PM reset) so far: 288 in agents against 2,000,000, plus the main session's own use (not visible). The calibration build ran 28 over its 260 cap; no separate QA run yet.
 
 ## Run-outs
 
