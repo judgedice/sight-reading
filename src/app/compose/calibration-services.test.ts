@@ -42,7 +42,7 @@ function harness(opts: { loopback: boolean; kv?: MemoryKv | null }) {
     appBuild: 'test',
     ...(kv ? { kv } : {}),
   });
-  const noop = { onStage: () => undefined, onSound: () => undefined, onClick: () => undefined };
+  const noop = { onSound: () => undefined, onBurst: () => undefined };
   return { fb, kv, repos, services, noop };
 }
 

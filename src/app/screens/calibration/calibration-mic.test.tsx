@@ -119,8 +119,7 @@ describe('the microphone row of the calibration screen', () => {
     svc.runLoopback = (x) =>
       new Promise((r) => {
         release = r;
-        x.onStage('timing');
-        x.onSound('timing', 0);
+        x.onSound(0);
       });
     current = mount(
       <RouterProvider table={createRouteTable()} source={source}>

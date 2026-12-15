@@ -255,7 +255,7 @@ function harness(o: { native: boolean; answers?: (Partial<LoopbackEstimate> | Er
     kv,
     ...(native ? { native } : {}),
   });
-  const noop = { onStage: () => undefined, onSound: () => undefined, onClick: () => undefined };
+  const noop = { onSound: () => undefined, onBurst: () => undefined };
   const gaps = (): number[] => {
     const t = fb.log.calibrationClicks.flatMap((c) => c.times).map(Number);
     return t.slice(1).map((x, i) => x - (t[i] as number));
@@ -265,65 +265,58 @@ function harness(o: { native: boolean; answers?: (Partial<LoopbackEstimate> | Er
 }
 
 /** Runs a speaker calibration and saves it as the card does; the stored calibration and the kv record come back. */
-async function runAndSave(h: ReturnType<typeof harness>) {
-  const out = await h.services.runLoopback(h.noop);
+async function runAndSave(h: ReturnType<typeof harness>, progress: Parameters<ReturnType<typeof harness>['services']['runLoopback']>[0] = h.noop) {
+  const out = await h.services.runLoopback(progress);
   expect(out.accepted).toBe(true);
   const cal = out.calibration as Calibration;
   await h.services.save(cal);
   return { out, cal, rec: await h.latencyOf(cal.routeKey) };
 }
 
-describe('rule 3: the short profile', () => {
-  it('a passing pre-check runs the click gaps at 0.2 to 0.35 s and records native-short', async () => {
+
+describe('PLAN R95: a native run is one burst; the engine plays no pre-check and no cross-check', () => {
+  it('speakers: the engine loopback is never asked for, one burst of 13 clicks sounds at 0.2 to 0.35 s gaps, and the record says single-burst', async () => {
     const h = harness({ native: true, answers: [{}] });
-    const { cal, rec } = await runAndSave(h);
-    expect(h.gaps().length).toBeGreaterThan(10);
+    const bursts: number[] = [];
+    const { rec } = await runAndSave(h, { onSound: () => undefined, onBurst: (n) => bursts.push(n) });
+    expect(h.fb.loopbackCalls).toBe(0);
+    expect(h.fb.log.calibrationClicks.reduce((n, c) => n + c.times.length, 0)).toBe(13);
+    expect(h.fb.log.tones).toHaveLength(0);
+    expect(h.fb.log.scheduledTakes).toHaveLength(0);
     for (const g of h.gaps()) {
       expect(g).toBeGreaterThanOrEqual(0.2 - 1e-6);
       expect(g).toBeLessThanOrEqual(0.35 + 1e-6);
     }
-    expect(rec).toMatchObject({ profile: 'native-short', trust: 'A', at: cal.measuredAt, measuredMs: cal.roundTripMs });
-    expect(rec?.predictedMs).toBeCloseTo(35, 6);
-    expect(Math.abs(cal.roundTripMs - 37)).toBeLessThanOrEqual(1);
-    expect(cal.method).toBe('loopback');
+    expect(bursts).toEqual([]);
+    expect(rec?.profile).toBe('single-burst');
+    expect(rec && 'crossCheckMs' in rec).toBe(false);
   });
 
-  for (const [why, answer] of [
-    ['too few clicks (6 of 8)', { found: 6 }],
-    ['MAD above 0.5 ms', { madMs: 0.6 }],
-    ['a round trip of 100 ms', { roundTripMs: 100 }],
-    ['nothing measured', { found: 0, roundTripMs: null, madMs: null }],
-    ['the engine throwing', new Error('busy')],
-  ] as const) {
-    it(`a failing pre-check (${why}) plays the standard schedule, 0.4 to 0.7 s, and records standard`, async () => {
-      const h = harness({ native: true, answers: [answer, {}] });
-      const { rec } = await runAndSave(h);
-      for (const g of h.gaps()) {
-        expect(g).toBeGreaterThanOrEqual(0.4 - 1e-6);
-        expect(g).toBeLessThanOrEqual(0.7 + 1e-6);
-      }
-      expect(rec?.profile).toBe('standard');
-    });
-  }
-
-  it('trust does not gate it: a trust C route (no predicted latency) passes on the pre-check alone', async () => {
-    const h = harness({ native: true, answers: [{}], report: { outputSec: null, inputSec: null, trust: 'C', parts: { outBuffer: 0.003, outDevice: null, outSafety: null, outStream: null, inBuffer: null, inDevice: null, inSafety: null, inStream: null } } });
-    const { rec } = await runAndSave(h);
-    expect(rec).toMatchObject({ profile: 'native-short', trust: 'C', predictedMs: null });
-    expect(Math.max(...h.gaps())).toBeLessThanOrEqual(0.35 + 1e-6);
+  it('a burst whose clicks do not agree is played once more by itself, then the run fails: two bursts, one restart, never a third', async () => {
+    // A 500 ms round trip is outside what the burst accepts, so both bursts fail.
+    const h = harness({ native: true, answers: [{}], rtlSec: 0.5 });
+    const bursts: number[] = [];
+    const out = await h.services.runLoopback({ onSound: () => undefined, onBurst: (n) => bursts.push(n) });
+    expect(out.accepted).toBe(false);
+    expect(bursts).toEqual([2]);
+    expect(h.fb.log.calibrationClicks.reduce((n, c) => n + c.times.length, 0)).toBe(26);
+    expect(h.fb.loopbackCalls).toBe(0);
+    expect(h.fb.log.tones).toHaveLength(0);
+    expect(h.fb.log.scheduledTakes).toHaveLength(0);
   });
 
-  it('the pre-check can be switched off for the end-to-end test: the standard profile plays on a route that would pass', async () => {
-    const kv = new MemoryKv();
-    const f = new NativeFake({ sampleRate: 48000 });
-    const n = new NativeCalibration({ audio: f, kv, repos: memoryRepos(kv) });
-    expect((await n.chooseProfile()).profile).toBe('native-short');
-    n.precheckDisabled = true;
-    expect(await n.chooseProfile()).toEqual({ profile: 'standard' });
+  it('a record written before R95 (native-short, with crossCheckMs) is still read by the stale guard', async () => {
+    const h = harness({ native: true, answers: [{}] });
+    const { cal, rec } = await runAndSave(h);
+    await h.kv.set(nativeLatencyKey(cal.routeKey), { ...(rec as NativeLatencyRecord), profile: 'native-short', crossCheckMs: 2.5 } as never);
+    expect(((await h.latencyOf(cal.routeKey)) as NativeLatencyRecord).profile).toBe('native-short');
+    const n = new NativeCalibration({ audio: h.fb, kv: h.kv, repos: h.repos });
+    expect(await n.guard(cal.routeKey)).toBe(false);
+    expect((await h.repos.calibrations.get(cal.routeKey))?.stale).toBe(false);
   });
 });
 
-describe('rule 1 and rule 5: the record and the cross-check', () => {
+describe('rule 1: the record', () => {
   it('is written only when the calibration is saved, under native:latency:<routeKey>, with exactly its five fields', async () => {
     const h = harness({ native: true, answers: [{}] });
     const out = await h.services.runLoopback(h.noop);
@@ -334,25 +327,7 @@ describe('rule 1 and rule 5: the record and the cross-check', () => {
     expect([...h.kv.map.keys()].filter((k) => k.startsWith('native:latency:'))).toEqual([nativeLatencyKey(key)]);
   });
 
-  it('a different engine measurement by more than 1.5 ms is kept as crossCheckMs; the calibration is the app\'s own, untouched', async () => {
-    const h = harness({ native: true, answers: [{}, { roundTripMs: 40.5 }] });
-    const { out, cal, rec } = await runAndSave(h);
-    expect(h.fb.loopbackCalls).toBe(2);
-    expect(rec?.crossCheckMs).toBeCloseTo(40.5 - cal.roundTripMs, 9);
-    expect(Math.abs(rec?.crossCheckMs ?? 0)).toBeGreaterThan(1.5);
-    expect(cal.roundTripMs).toBe(out.rtlMs);
-    expect((await h.repos.calibrations.get(cal.routeKey))?.roundTripMs).toBe(cal.roundTripMs);
-    expect(out.accepted).toBe(true);
-    expect(JSON.stringify(out)).not.toMatch(/crossCheck/);
-  });
 
-  it('no crossCheckMs when the two agree within 1.5 ms, or when the second measurement fails or finds nothing', async () => {
-    for (const second of [{ roundTripMs: 37.9 }, { roundTripMs: null, found: 0 }, new Error('busy')] as const) {
-      const h = harness({ native: true, answers: [{}, second] });
-      const { rec } = await runAndSave(h);
-      expect(rec && 'crossCheckMs' in rec, JSON.stringify(second)).toBe(false);
-    }
-  });
 
   it('play-along (headphones) has no pre-check and no cross-check, and a failed run records nothing', async () => {
     const h = harness({ native: true, answers: [{}] });
@@ -363,11 +338,11 @@ describe('rule 1 and rule 5: the record and the cross-check', () => {
     expect([...h.kv.map.keys()].some((k) => k.startsWith('native:latency:'))).toBe(false);
   });
 
-  it('an accepted play-along calibration is described as standard, measured once, with no engine loopback', async () => {
+  it('an accepted play-along calibration is described from the latency report alone, with no engine loopback', async () => {
     const f = new NativeFake({ sampleRate: 48000 });
     const n = new NativeCalibration({ audio: f, kv: new MemoryKv(), repos: memoryRepos() });
-    const p = await n.describe({ ...makeCalibration('r-pa'), method: 'play-along', roundTripMs: 52 }, 'standard');
-    expect(p.record).toEqual({ predictedMs: 35, measuredMs: 52, trust: 'A', at: '2026-01-01T00:00:00.000Z', profile: 'standard' });
+    const p = n.describe({ ...makeCalibration('r-pa'), method: 'play-along', roundTripMs: 52 });
+    expect(p.record).toEqual({ predictedMs: 35, measuredMs: 52, trust: 'A', at: '2026-01-01T00:00:00.000Z', profile: 'single-burst' });
     expect(f.loopbackCalls).toBe(0);
   });
 
@@ -381,15 +356,15 @@ describe('rule 1 and rule 5: the record and the cross-check', () => {
 });
 
 describe('the web path is unchanged', () => {
-  it('without the native service: no pre-check, no cross-check, the 0.4 to 0.7 s gaps, no kv record', async () => {
+  it('without the native service: the same one burst (0.2 to 0.35 s gaps), no engine loopback, no kv record', async () => {
     const h = harness({ native: false, answers: [{}] });
     const out = await h.services.runLoopback(h.noop);
     expect(out.accepted).toBe(true);
     await h.services.save(out.calibration as Calibration);
     expect(h.fb.loopbackCalls).toBe(0);
     for (const g of h.gaps()) {
-      expect(g).toBeGreaterThanOrEqual(0.4 - 1e-6);
-      expect(g).toBeLessThanOrEqual(0.7 + 1e-6);
+      expect(g).toBeGreaterThanOrEqual(0.2 - 1e-6);
+      expect(g).toBeLessThanOrEqual(0.35 + 1e-6);
     }
     expect([...h.kv.map.keys()].some((k) => k.startsWith('native:latency:'))).toBe(false);
   });

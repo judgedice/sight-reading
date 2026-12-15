@@ -3,8 +3,9 @@
  * P14). `app/` may not import `calibration/`; this composition helper adapts `runLoopbackCalibration`,
  * `runPlayAlongCalibration`, `runSelfTest` and `calibrationPlan` to the screen's shapes (01 §4.2 composition root).
  *
- * A run is one flow: the clock-rate check (silent), the calibration, then the audio self-test on the same route,
- * reusing the calibration's loopback and clock-rate result so nothing is played or measured twice.
+ * A run is one flow (PLAN R95): the clock-rate check (silent), one measuring burst (repeated once, by itself, when its
+ * own clicks do not agree), then the audio self-test on the same route, which reads the burst and the clock-rate
+ * result and plays nothing.
  */
 import type { AudioBackend, KeyValue, PlatformCapabilities, StoreRepos } from '../../core/platform.ts';
 import type { AppSettings, Calibration, Configs, JsonValue, Rng } from '../../core/types.ts';
@@ -21,8 +22,8 @@ import {
   type LoopbackRun,
   type SelfTestResult,
 } from '../../calibration/index.ts';
-import type { NativeCalibration, NativePhaseProgress, PendingLatency } from '../../platform/native/calibration.ts';
-import type { CalibrationServices, CalPlan, SelfTestItemId, SelfTestOutcome } from '../screens/calibration/services.ts';
+import type { NativeCalibration, PendingLatency } from '../../platform/native/calibration.ts';
+import type { CalibrationServices, SelfTestItemId, SelfTestOutcome } from '../screens/calibration/services.ts';
 import type { Readable } from '../screens/home/services.ts';
 import type { InputPicker } from '../input-picker.tsx';
 import { KV_CAL_LAST_FAILURE, type CalFailure } from './calibration-status.ts';
@@ -52,30 +53,14 @@ export interface CalibrationServicesDeps {
   /** Where `cal:lastFailure` is kept (write on a failed run, clear on a stored one). Absent: nothing is recorded. */
   kv?: KeyValue;
   /**
-   * The native calibration service (AUDIO-DESIGN section 5), on the native path only: a speaker run picks its profile from
-   * the engine's loopback pre-check, and a stored run leaves the `native:latency:<routeKey>` record. Absent on the web,
-   * where nothing here changes.
+   * The native calibration service (AUDIO-DESIGN section 5), on the native path only: a stored run leaves the
+   * `native:latency:<routeKey>` record. Absent on the web, where nothing here changes.
    */
   native?: NativeCalibration | null;
 }
 
-/**
- * Clicks and about how long the engine's loopback plays (`NATIVE_LOOPBACK_CLICKS` in platform/native/calibration.ts,
- * which this file imports only as a type so the web chunk does not carry it; a test pins the two together).
- */
-export const NATIVE_PHASE_CLICKS = 8;
-const NATIVE_PHASE_SEC = 2;
-
-/**
- * The plan the screen lists. On the web it is `calibrationPlan` as is. On native a speaker run adds the engine's two
- * loopback phases, each a named step, so every sound the run makes has a step on screen: the pre-check before the
- * timing clicks and the cross-check after the count-in (PLAN R86; `NativeCalibration`).
- */
-export function withNativePhases(plan: CalPlan, mode: AppSettings['practice']['outputMode'], native: boolean): CalPlan {
-  if (!native || mode !== 'speakers') return plan;
-  const phase = (id: 'quick' | 'confirm'): CalPlan['stages'][number] => ({ id, sounds: NATIVE_PHASE_CLICKS, accented: 0 });
-  return { ...plan, stages: [phase('quick'), ...plan.stages, phase('confirm')], seconds: plan.seconds + 2 * NATIVE_PHASE_SEC };
-}
+/** A measuring burst whose own clicks do not agree is played this many times in all before the run fails (PLAN R95). */
+export const BURST_ATTEMPTS = 2;
 
 /** Copy key (and its placeholder values) that explains a failed run; the status popover shows it. */
 function failureReason(method: CalFailure['method'], failure: string | null, found: number, total: number): Pick<CalFailure, 'reason' | 'vars'> {
@@ -182,7 +167,6 @@ export function createCalibrationServices(d: CalibrationServicesDeps): Calibrati
         route: r,
         capabilities: d.capabilities,
         timbre: d.settings.get().practice.clickTimbre,
-        recheckAgreeMs: d.configs.grading.ranked.recheckAgreeMs,
         appBuild: d.appBuild,
         progress,
         ...(clock ? { clock } : {}),
@@ -201,21 +185,20 @@ export function createCalibrationServices(d: CalibrationServicesDeps): Calibrati
     // points it already holds), so the short profile needs nothing else here.
     const clock = await clockRate();
     pendingLatency = null;
-    const progress: CalibrationProgress = { onStage: o.onStage, onSound: o.onSound };
-    const phases: NativePhaseProgress = { onPhase: (phase) => o.onStage(phase) };
-    const profile = d.native ? await d.native.chooseProfile(phases) : null;
-    const run = await runLoopbackCalibration(deps, {
-      route: r,
-      timbre: d.settings.get().practice.clickTimbre,
-      clockRateError: clock?.error ?? null,
-      onClick: o.onClick,
-      progress,
-      ...(profile?.gapSec ? { gapSec: profile.gapSec } : {}),
-    });
+    const progress: CalibrationProgress = { onSound: (_stage, index) => o.onSound(index) };
+    const burst = (): Promise<LoopbackRun> =>
+      runLoopbackCalibration(deps, { route: r, timbre: d.settings.get().practice.clickTimbre, clockRateError: clock?.error ?? null, progress });
+    // Stability is judged from the burst's own clicks (found of scheduled, spread, range: `analyzeLoopback`). One that
+    // fails is played once more; the screen restarts its bar and says nothing new.
+    let run = await burst();
+    for (let attempt = 2; attempt <= BURST_ATTEMPTS && !run.loopback.accepted; attempt++) {
+      o.onBurst(attempt);
+      run = await burst();
+    }
     const lb = run.loopback;
     if (!lb.accepted || !run.calibration) await failed('loopback', lb.failure, lb.clicksFound, lb.clicksScheduled);
     const checked = await checks(r, clock, run, progress);
-    if (d.native && run.calibration) pendingLatency = await d.native.describe(run.calibration, profile?.profile ?? 'standard', phases);
+    if (d.native && run.calibration) pendingLatency = d.native.describe(run.calibration);
     return {
       accepted: lb.accepted,
       failure: lb.failure,
@@ -231,14 +214,14 @@ export function createCalibrationServices(d: CalibrationServicesDeps): Calibrati
   const runPlayAlongInner = async (o: Parameters<CalibrationServices['runPlayAlong']>[0]) => {
     const r = await route();
     const clock = await clockRate();
-    const progress: CalibrationProgress = { onStage: o.onStage, onSound: o.onSound };
+    const progress: CalibrationProgress = { onSound: (_stage, index) => o.onSound(index) };
     const run = await runPlayAlongCalibration(deps, { route: r, timbre: d.settings.get().practice.clickTimbre, clockRateError: clock?.error ?? null, progress });
     run.playAlong.offsetsMs.forEach((ms, i) => o.onNote(i, ms));
     const pa = run.playAlong;
     if (!pa.accepted || !run.calibration) await failed('play-along', pa.failure, pa.notesFound, pa.clicks);
     pendingLatency = null;
     const checked = await checks(r, clock, null, progress);
-    if (d.native && run.calibration) pendingLatency = await d.native.describe(run.calibration, 'standard');
+    if (d.native && run.calibration) pendingLatency = d.native.describe(run.calibration);
     return {
       accepted: pa.accepted,
       failure: pa.failure,
@@ -254,8 +237,7 @@ export function createCalibrationServices(d: CalibrationServicesDeps): Calibrati
   return {
     capabilities: d.capabilities,
     maxRtlMs: d.configs.grading.ranked.maxRtlMs,
-    plan: (mode) => withNativePhases(calibrationPlan(budget, mode), mode, Boolean(d.native)),
-    clickSound: () => d.settings.get().practice.clickTimbre,
+    plan: (mode) => calibrationPlan(budget, mode),
     prefs: () => ({ outputMode: d.settings.get().practice.outputMode }),
     async setPrefs(p) {
       const s = d.settings.get();

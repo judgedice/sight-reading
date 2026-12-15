@@ -270,7 +270,7 @@
       "maxMadMs": 3,
       "minRtlMs": 15,
       "maxRtlMs": 400,
-      "templateClicks": 6
+      "templateClicks": 3
     },
     "playAlong": {
       "clicks": 8,

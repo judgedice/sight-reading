@@ -6,38 +6,23 @@
  * - the stale guard (rule 2): on every `unlock` and route event, a stored measured calibration whose route now reports a
  *   `predictedMs` more than 2 ms from the one stored with it is marked stale, through the app's own mechanism
  *   (`Calibration.stale` in the calibrations repo, which `isMeasuredFor` and `rankedAvailability` already read);
- * - the profile of a speaker run (rule 3): the engine's `measureLoopback()` first, and the shorter click gaps when it passes;
- * - the cross-check (rule 5): the engine's measurement against the stored round trip, kept in the record when they differ.
+ *
+ * PLAN R95: a run is one measuring burst, so the engine's loopback pre-check (rule 3) and cross-check (rule 5) no longer
+ * play. Records written before R95 still read: `profile` may be one of the older values and `crossCheckMs` may be set.
  *
  * Reported latency never ranks: nothing here writes a calibration, changes a gate or reads `predictedMs` for anything
  * but the staleness test.
  */
 import type { AudioBackend, KeyValue, StoreRepos } from '../../core/platform.ts';
 import type { AudioRouteInfo, Calibration, JsonValue } from '../../core/types.ts';
-import type { LatencyReport, LoopbackEstimate } from './audio/ipc.ts';
+import type { LatencyReport } from './audio/ipc.ts';
 
 /** Where the latency record of a route is kept (kv). */
 export const KV_NATIVE_LATENCY_PREFIX = 'native:latency:';
 export const nativeLatencyKey = (routeKey: string): string => `${KV_NATIVE_LATENCY_PREFIX}${routeKey}`;
 
-export type NativeCalProfile = 'native-short' | 'standard';
-
-/**
- * The two phases of the native service that make sound: `quick` is the pre-check (rule 3) before the run and `confirm`
- * the cross-check (rule 5) after it. Each plays `NATIVE_LOOPBACK_CLICKS` clicks through the engine's own loopback.
- */
-export type NativeCalPhase = 'quick' | 'confirm';
-/** Clicks the engine's loopback plays (`NativeAudioBackend.measureLoopback`). */
-export const NATIVE_LOOPBACK_CLICKS = 8;
-
-/**
- * What the screen shows while a native phase plays (presentation only; nothing here changes what is played or measured).
- * `onPhase` is called before the phase's first click is scheduled. The engine schedules and reports its clicks as a
- * whole, so there is no per-click time: the screen highlights the step for as long as the phase lasts.
- */
-export interface NativePhaseProgress {
-  onPhase?(phase: NativeCalPhase): void;
-}
+/** `single-burst`: every run since PLAN R95. The other two are in records written before it. */
+export type NativeCalProfile = 'single-burst' | 'native-short' | 'standard';
 
 /** What `native:latency:<routeKey>` holds (JSON). */
 export interface NativeLatencyRecord {
@@ -50,7 +35,7 @@ export interface NativeLatencyRecord {
   at: string;
   /** Which click schedule the run used. */
   profile: NativeCalProfile;
-  /** Only when the engine's own loopback measurement differed from `measuredMs` by more than `CROSS_CHECK_MS`: engine minus calibration, ms. */
+  /** Records written before PLAN R95 only: the engine's own loopback measurement minus `measuredMs` when they differed by more than 1.5 ms. */
   crossCheckMs?: number;
   /** Only while the stale guard itself marked this record's calibration stale: the guard lifts the mark when the report returns. */
   guardStale?: boolean;
@@ -58,13 +43,6 @@ export interface NativeLatencyRecord {
 
 /** A reported latency that moves more than this marks the stored calibration stale, ms (PLAN R86). */
 export const STALE_PREDICTED_MS = 2;
-/** The engine's loopback and the stored round trip may differ by this much before it is noted, ms. */
-export const CROSS_CHECK_MS = 1.5;
-/** The pre-check passes on at least this many found clicks, at most this MAD and under this round trip, ms. */
-export const PRECHECK = { minFound: 7, maxMadMs: 0.5, maxRoundTripMs: 100 } as const;
-/** Click gaps of the short profile, seconds (the standard run's are 0.4 to 0.7). */
-export const NATIVE_SHORT_GAP_SEC: [number, number] = [0.2, 0.35];
-
 /** `(outputSec + inputSec) * 1000`; null when either side is unknown. */
 export function predictedMsOf(l: Pick<LatencyReport, 'outputSec' | 'inputSec'> | null | undefined): number | null {
   if (!l || l.outputSec === null || l.inputSec === null) return null;
@@ -77,15 +55,9 @@ export function predictedMoved(stored: number | null, now: number | null): boole
   return stored !== null && now !== null && Math.abs(now - stored) > STALE_PREDICTED_MS;
 }
 
-/** Rule 3's pre-check, from the engine's loopback estimate. */
-export function precheckPasses(e: Pick<LoopbackEstimate, 'found' | 'roundTripMs' | 'madMs'>): boolean {
-  return e.roundTripMs !== null && e.madMs !== null && e.found >= PRECHECK.minFound && e.madMs <= PRECHECK.maxMadMs && e.roundTripMs < PRECHECK.maxRoundTripMs;
-}
-
 /** The members of `NativeAudioBackend` this module uses. */
 export interface NativeLatencySource {
   latencyReport(): LatencyReport | null;
-  measureLoopback(): Promise<LoopbackEstimate>;
   onLatency?(cb: (r: AudioRouteInfo) => void): () => void;
   onRouteChange?(cb: (r: AudioRouteInfo) => void): () => void;
 }
@@ -94,12 +66,6 @@ export interface NativeCalibrationDeps {
   audio: NativeLatencySource;
   kv: KeyValue;
   repos: Pick<StoreRepos, 'calibrations'>;
-}
-
-export interface ChosenProfile {
-  profile: NativeCalProfile;
-  /** Click gaps for `runLoopbackCalibration`; absent for the standard run. */
-  gapSec?: [number, number];
 }
 
 /** What a run leaves for `save` to write once the calibration is stored. */
@@ -114,52 +80,12 @@ export interface PendingLatency {
  * `bootNative`; absent on the web.
  */
 export class NativeCalibration {
-  /**
-   * End-to-end test hook (`window.__sr.native`, exposed only with `SR_E2E_HOOKS=1`): treats the pre-check as failed, so
-   * the standard profile runs on a device whose pre-check would pass.
-   */
-  precheckDisabled = false;
-
   constructor(private readonly d: NativeCalibrationDeps) {}
 
-  /**
-   * Every phase that made sound since the page loaded, in order (`window.__sr.native.phases`, for the end-to-end harness:
-   * each must have shown as a highlighted step on screen).
-   */
-  readonly phases: NativeCalPhase[] = [];
-
-  private enter(phase: NativeCalPhase, p: NativePhaseProgress | undefined): void {
-    this.phases.push(phase);
-    p?.onPhase?.(phase);
-  }
-
-  /** Rule 3: on speakers, the engine's loopback first; the short profile only when it passes. Never throws. */
-  async chooseProfile(progress?: NativePhaseProgress): Promise<ChosenProfile> {
-    if (this.precheckDisabled) return { profile: 'standard' };
-    try {
-      this.enter('quick', progress);
-      return precheckPasses(await this.d.audio.measureLoopback()) ? { profile: 'native-short', gapSec: NATIVE_SHORT_GAP_SEC } : { profile: 'standard' };
-    } catch {
-      return { profile: 'standard' };
-    }
-  }
-
-  /**
-   * The record for an accepted calibration. Loopback runs are cross-checked against the engine's own measurement
-   * (the calibration stays whatever it says); a failing cross-check measurement is ignored. Never throws.
-   */
-  async describe(c: Calibration, profile: NativeCalProfile, progress?: NativePhaseProgress): Promise<PendingLatency> {
+  /** The record for an accepted calibration, from the engine's latency report at that moment. Plays nothing. */
+  describe(c: Calibration): PendingLatency {
     const report = this.d.audio.latencyReport();
-    const record: NativeLatencyRecord = { predictedMs: predictedMsOf(report), measuredMs: c.roundTripMs, trust: report?.trust ?? 'C', at: c.measuredAt, profile };
-    if (c.method === 'loopback') {
-      try {
-        this.enter('confirm', progress);
-        const e = await this.d.audio.measureLoopback();
-        if (e.roundTripMs !== null && Math.abs(e.roundTripMs - c.roundTripMs) > CROSS_CHECK_MS) record.crossCheckMs = e.roundTripMs - c.roundTripMs;
-      } catch {
-        /* the cross-check is advice; the calibration stands */
-      }
-    }
+    const record: NativeLatencyRecord = { predictedMs: predictedMsOf(report), measuredMs: c.roundTripMs, trust: report?.trust ?? 'C', at: c.measuredAt, profile: 'single-burst' };
     return { routeKey: c.routeKey, measuredAt: c.measuredAt, record };
   }
 

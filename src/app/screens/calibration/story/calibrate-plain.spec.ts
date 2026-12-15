@@ -1,6 +1,6 @@
-// The calibration card on its story page: each step of the run frozen mid-way, on a desktop and a phone, light theme.
-// What the screenshots show is also asserted: the step playing is the highlighted one, a click is pulsing, the live
-// region holds one line, and under reduced motion the pulse is a static highlight. Skipped unless E2E_CALIBRATE_SHOTS=1.
+// The calibration card on its story page: idle, the measuring burst frozen mid-way (and playing a second time), the
+// failure and the result, on a desktop and a phone, light theme. What the screenshots show is also asserted: one line,
+// one bar, no list of steps, the live region holds one line. Skipped unless E2E_CALIBRATE_SHOTS=1.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -14,10 +14,10 @@ const LOOKS = [
   { name: 'desktop', width: 1280, height: 900 },
   { name: 'phone', width: 390, height: 844 },
 ] as const;
-const SCENES = ['idle', 'quick', 'timing', 'template', 'pitch', 'count-in', 'confirm', 'result'] as const;
+const SCENES = ['idle', 'measuring', 'repeat', 'failed', 'result'] as const;
 
 const open = async (page: Page, scene: string, extra = ''): Promise<void> => {
-  await page.goto(`${PAGE}?scene=${scene}&native=1&mic=${encodeURIComponent('MacBook Pro Microphone')}${extra}`);
+  await page.goto(`${PAGE}?scene=${scene}&mic=${encodeURIComponent('MacBook Pro Microphone')}${extra}`);
   await expect(page.getByTestId('calibration-card')).toBeVisible();
   await page.waitForTimeout(350);
 };
@@ -41,11 +41,18 @@ for (const look of LOOKS) {
           await expect(page.getByRole('button', { name: 'No, it gets drowned out' })).toBeVisible();
           // The click preview is gone from the result too (owner, 2026-12-03).
           await expect(page.getByRole('button', { name: /hear the click/i })).toHaveCount(0);
+        } else if (scene === 'failed') {
+          await expect(page.getByTestId('cal-fail')).toHaveText('We heard 2 of 10 clicks, not enough to time them.');
+          await expect(page.getByRole('button', { name: 'Play along' })).toBeVisible();
         } else {
-          await expect(page.locator('.cal-stage-row[aria-current="step"]')).toHaveAttribute('data-stage', scene);
-          await expect(page.getByTestId('cal-now')).toContainText(' · ');
+          // One line, one bar; the second burst shows the same line with the bar started again.
+          await expect(page.getByTestId('cal-pass').locator('p')).toHaveText('Measuring. Stay quiet until it ends.');
+          await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', scene === 'repeat' ? '23' : '38');
+          await expect(page.getByTestId('cal-now')).toHaveText('Measuring. Stay quiet until it ends.');
           await expect(page.locator('[role="status"]')).toHaveCount(1);
         }
+        await expect(page.locator('.cal-stages, .cal-stage-row, [data-stage]')).toHaveCount(0);
+        await expect(page.getByTestId('calibration-card')).not.toContainText(/ of \d+ ·|Test tone|Double-checking|Your click sound|Quick check|Final check/);
         await page.screenshot({ path: join(OUT, `${scene}-${look.name}-light.png`), fullPage: true });
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(overflow, 'no horizontal scroll').toBeLessThanOrEqual(0);
@@ -69,7 +76,8 @@ for (const look of LOOKS) {
 
     test('play along on headphones', async ({ page }) => {
       await page.goto(`${PAGE}?scene=play-along`);
-      await expect(page.locator('.cal-stage-row[aria-current="step"]')).toHaveAttribute('data-stage', 'play-along');
+      await expect(page.getByTestId('cal-pass').locator('p')).toHaveText('Measuring. Play or sing one short note on each click.');
+      await expect(page.getByTestId('cal-dots').locator('.cal-dot[data-state="sounding"]')).toHaveCount(1);
       await page.screenshot({ path: join(OUT, `play-along-${look.name}-light.png`), fullPage: true });
     });
   });
@@ -77,17 +85,9 @@ for (const look of LOOKS) {
 
 test.describe('reduced motion', () => {
   test.use({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
-  test('a click that is sounding is a static highlight, and the native step has no animation', async ({ page }) => {
-    await open(page, 'template');
-    const ring = await page.locator('.cal-stage-row[data-stage="template"] .cal-mark[data-state="sounding"]').first().evaluate((el) => {
-      const s = getComputedStyle(el, '::before');
-      return { duration: s.animationDuration, fill: getComputedStyle(el).backgroundColor };
-    });
-    expect(ring.duration).toBe('0s');
-    expect(ring.fill).not.toBe('rgba(0, 0, 0, 0)');
-    await open(page, 'quick');
-    const num = await page.locator('.cal-stage-row[data-stage="quick"] .cal-stage-num').evaluate((el) => getComputedStyle(el).animationDuration);
-    expect(num).toBe('0s');
-    await expect(page.locator('.cal-stage-row[data-stage="quick"]')).toHaveAttribute('data-status', 'now');
+  test('the bar does not animate', async ({ page }) => {
+    await open(page, 'measuring');
+    const fill = await page.locator('.cal-pass-fill').evaluate((el) => getComputedStyle(el).transitionDuration);
+    expect(fill).toBe('0s');
   });
 });

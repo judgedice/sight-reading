@@ -8,12 +8,12 @@
  */
 import type { AudioBackend, ClockSeconds, WorkerMessage } from '../core/platform.ts';
 import type { AudioRouteInfo, Calibration, ClickTimbre, Rng } from '../core/types.ts';
-import { clickShape, hiBandCandidates, hiNoiseFloorDb, lowNoiseFloorDb } from './arrivals.ts';
+import { lowNoiseFloorDb } from './arrivals.ts';
+import { aecSignature, type AecVerdict } from './aec.ts';
 import { analyzeLoopback, randomClickTimes, type CalibrationBudget, type LoopbackResult } from './loopback.ts';
 import { analyzePlayAlong, playAlongClickTimes, PlayAlongDetector, type PlayAlongDetection, type PlayAlongResult } from './play-along.ts';
 import { buildCalibration, NO_CLICK_DB } from './record.ts';
 import { CaptureRecording } from './recording.ts';
-import { aecSignature, analyzeSanityTone, lowLevelDb, SANITY_TONE_SEC, type AecVerdict, type OutputLevels, type SanityToneReading } from './tone.ts';
 
 export interface CalibrationDeps {
   audio: AudioBackend;
@@ -26,11 +26,10 @@ export interface CalibrationDeps {
 }
 
 /**
- * The named, audible stages of a calibration run, in the order they sound (presentation only: nothing here changes
- * what is played or measured). `timing`: the loopback Tick clicks; `template`: the selected sound's template clicks;
- * `pitch`: the sanity tone; `count-in`: the self-test's one-bar recheck; `play-along`: the play-along clicks.
+ * What a calibration run plays (presentation only: nothing here changes what is played or measured). `timing`: the one
+ * measuring burst on speakers (PLAN R95); `play-along`: the play-along clicks.
  */
-export type CalibrationStageId = 'timing' | 'template' | 'pitch' | 'count-in' | 'play-along';
+export type CalibrationStageId = 'timing' | 'play-along';
 
 /**
  * What the screen shows while a run plays. Every callback is timed from the audio clock: `onSound` fires when the
@@ -80,12 +79,8 @@ export function stageSteps(stage: CalibrationStageId, times: readonly number[], 
 
 /** Silence requested before the first loopback click, seconds (01 §7.5: 400 ms of floor). */
 export const SILENCE_SEC = 0.4;
-/** Gap between the last template click and the sanity tone, seconds. */
-export const TONE_GAP_SEC = 0.6;
 /** Lead before the first play-along click, so the player is ready, seconds. */
 export const PLAY_ALONG_LEAD_SEC = 1.0;
-/** Concert A4 for the sanity tone, Hz (01 §7.8: the check is of the sample rate, so it is not the A4 setting). */
-export const SANITY_TONE_HZ = 440;
 
 function captureInto(rec: CaptureRecording, also?: (m: WorkerMessage) => void): (m: WorkerMessage) => void {
   return (m) => {
@@ -102,31 +97,26 @@ export interface LoopbackRunOptions {
   timbre: ClickTimbre;
   /** Clock-rate error to store with the calibration (from `runClockRateCheck`), or null. */
   clockRateError?: number | null;
-  /** Output levels for the AEC prediction (tone.ts `DEFAULT_OUTPUT_LEVELS`). */
-  levels?: OutputLevels;
-  /** Live progress for the UI dots: click i of the Tick clicks heard or not (provisional; the final count is in the result). */
-  onClick?(index: number, heard: boolean): void;
   /** Stage and per-sound timing for the screen (presentation only). */
   progress?: CalibrationProgress;
-  /** Click gaps, seconds, uniform in [min, max]. Default `randomClickTimes`'s 0.4 to 0.7 (the native short profile passes 0.2 to 0.35). */
-  gapSec?: [number, number];
 }
 
 export interface LoopbackRun {
   loopback: LoopbackResult;
-  tone: SanityToneReading;
   aec: AecVerdict;
   /** The record to store, or null when loopback failed. */
   calibration: Calibration | null;
   /** What was played, clock seconds (diagnostics). */
-  schedule: { ticks: number[]; templateClicks: number[]; toneAt: number; silence: { t0: number; t1: number } };
+  schedule: { ticks: number[]; templateClicks: number[]; silence: { t0: number; t1: number } };
 }
 
-/** Loopback (speakers): silence, 10 Tick clicks, the selected timbre's template clicks, then the sanity tone. */
+/**
+ * Loopback (speakers): silence, then one burst (PLAN R95): the timed Tick clicks and, with no break, the selected
+ * timbre's template clicks. Nothing else sounds.
+ */
 export async function runLoopbackCalibration(deps: CalibrationDeps, o: LoopbackRunOptions): Promise<LoopbackRun> {
   const { audio, budget } = deps;
   const lb = budget.loopback;
-  const minLag = lb.minRtlMs / 1000;
   const maxLag = lb.maxRtlMs / 1000;
   const rec = new CaptureRecording(inputRateOf(audio, o.route));
   await audio.startCapture(captureInto(rec));
@@ -134,49 +124,20 @@ export async function runLoopbackCalibration(deps: CalibrationDeps, o: LoopbackR
     const now = audio.now() as number;
     const silence = { t0: now + 0.05, t1: now + 0.05 + SILENCE_SEC };
     const rnd = (): number => deps.rng.next();
-    const all = randomClickTimes(silence.t1 + 0.05, lb.clicks + lb.templateClicks, rnd, o.gapSec);
+    const all = randomClickTimes(silence.t1 + 0.05, lb.clicks + lb.templateClicks, rnd);
     const ticks = all.slice(0, lb.clicks);
     const templateClicks = all.slice(lb.clicks);
-    const toneAt = (all[all.length - 1] as number) + TONE_GAP_SEC;
-    const end = toneAt + SANITY_TONE_SEC + maxLag + 0.1;
+    const end = (all[all.length - 1] as number) + maxLag + 0.1;
     await audio.playCalibrationClicks(ticks as ClockSeconds[], 'tick');
     await audio.playCalibrationClicks(templateClicks as ClockSeconds[], o.timbre);
-    await audio.playTone(SANITY_TONE_HZ, SANITY_TONE_SEC, toneAt as ClockSeconds);
 
-    // The screen's timeline (04 §5.9 item 2): each mark lights when its click is audible (scheduled time plus the
-    // output latency), and settles to heard or missed once its arrival window has been captured (provisional; the
-    // final count is in the result). Stage lines come between stages, so no sound is unexplained.
-    const lag = outputLagSec(audio);
-    const floor = (): number => hiNoiseFloorDb(rec, silence);
-    const p = o.progress;
-    const lastOf = (xs: readonly number[]): number => (xs[xs.length - 1] as number) + lag;
-    const steps: TimelineStep[] = [
-      ...stageSteps('timing', ticks, lag, null, p),
-      ...ticks.map((t, i) => ({
-        t: Math.max(t + maxLag + 0.03, silence.t1),
-        act: () => {
-          const heard = hiBandCandidates(rec, floor(), clickShape('tick', true), { t0: t + minLag, t1: t + maxLag }).length > 0;
-          o.onClick?.(i, heard);
-        },
-      })),
-      ...stageSteps('template', templateClicks, lag, lastOf(ticks), p),
-      ...stageSteps('pitch', [toneAt], lag, templateClicks.length ? lastOf(templateClicks) : lastOf(ticks), p),
-    ];
-    await playTimeline(deps.waitUntil, steps);
+    // The screen's timeline: one `onSound` per click of the burst as it is audible (scheduled time plus the output latency).
+    await playTimeline(deps.waitUntil, stageSteps('timing', all, outputLagSec(audio), null, o.progress));
     await deps.waitUntil(end);
     audio.stopCapture();
 
     const loopback = analyzeLoopback(rec, { ticks, templateClicks, templateTimbre: o.timbre, silence }, budget);
-    const lagSec = loopback.accepted ? (loopback.rtlMs as number) / 1000 : null;
-    const tone = analyzeSanityTone(rec, { at: toneAt, durSec: SANITY_TONE_SEC, hz: SANITY_TONE_HZ, lagSec, maxLagSec: maxLag, limitCents: budget.sanityToneCents });
-    const toneLevel = tone.levelDb ?? lowLevelDb(rec, toneAt + minLag, toneAt + SANITY_TONE_SEC + maxLag);
-    const aec = aecSignature({
-      loopbackAccepted: loopback.accepted,
-      route: o.route,
-      clickPeakDb: loopback.clickPeakDb,
-      toneLevelDb: toneLevel,
-      ...(o.levels ? { levels: o.levels } : {}),
-    });
+    const aec = aecSignature({ loopbackAccepted: loopback.accepted, route: o.route, arrivals: loopback.arrivals });
     const calibration = loopback.accepted
       ? buildCalibration(
           o.route,
@@ -189,7 +150,7 @@ export async function runLoopbackCalibration(deps: CalibrationDeps, o: LoopbackR
             clickLeakDb: loopback.clickLeakDb ?? NO_CLICK_DB,
             noiseFloorDb: loopback.noiseFloorDb,
             templates: loopback.templates,
-            sanityToneCents: tone.cents,
+            sanityToneCents: null,
             aecSuspected: aec.suspected,
             clockRateError: o.clockRateError ?? null,
             ...(o.route.reportedLatencySec !== undefined ? { outputLatencyMs: o.route.reportedLatencySec * 1000 } : {}),
@@ -197,7 +158,7 @@ export async function runLoopbackCalibration(deps: CalibrationDeps, o: LoopbackR
           deps.clockWall(),
         )
       : null;
-    return { loopback, tone, aec, calibration, schedule: { ticks, templateClicks, toneAt, silence } };
+    return { loopback, aec, calibration, schedule: { ticks, templateClicks, silence } };
   } finally {
     audio.stopCapture();
   }

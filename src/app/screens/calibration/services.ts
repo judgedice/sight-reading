@@ -3,36 +3,25 @@
  * the composition root adapts `runLoopbackCalibration`, `runPlayAlongCalibration`, `runSelfTest` and
  * `calibrationPlan` to these shapes: each is a structural subset of the matching type in `src/calibration`.
  *
- * One flow (owner feedback on a real Mac): a run is calibration and the audio check together, as named stages with
- * one result. The check reuses the run's own loopback, so the timing clicks play once.
+ * One flow (owner feedback on a real Mac; PLAN R95): a run is one measuring burst and the audio check together, with
+ * one line, one bar and one result. The check reads the burst; it plays nothing.
  */
 import { createContext, useContext } from 'react';
 import type { PlatformCapabilities } from '../../../core/platform.ts';
-import type { AudioRouteInfo, Calibration, ClickTimbre, OutputMode } from '../../../core/types.ts';
+import type { AudioRouteInfo, Calibration, OutputMode } from '../../../core/types.ts';
 import type { InputPicker } from '../../input-picker.tsx';
-
-/**
- * `CalibrationStageId` plus the two native-only phases: the audible stages, in the order they can play. `quick` is the
- * native engine's 8-click loopback pre-check before the run and `confirm` its 8-click cross-check after it
- * (`src/platform/native/calibration.ts`); both play clicks, so both are named steps on screen. Absent from the plan on
- * the web.
- */
-export type CalStageId = 'quick' | 'timing' | 'template' | 'pitch' | 'count-in' | 'confirm' | 'play-along';
 
 /** `CalibrationPlan`: what a run on an output will play, from config. */
 export interface CalPlan {
-  stages: { id: CalStageId; sounds: number; accented: number }[];
-  skipped: CalStageId[];
+  /** Sounds the player hears: the clicks of the burst, or the play-along clicks. */
+  sounds: number;
+  /** About how long the whole run takes, seconds. */
   seconds: number;
 }
 
-/**
- * Live progress, timed from the audio clock: `onStage` before a stage's first sound, `onSound` when a sound is
- * audible (scheduled time plus output latency), `onClick` when a timing click's arrival window has been analysed.
- */
+/** Live progress, timed from the audio clock: `onSound` when sound `index` of the run is audible (scheduled time plus output latency). */
 export interface CalProgress {
-  onStage(stage: CalStageId): void;
-  onSound(stage: CalStageId, index: number): void;
+  onSound(index: number): void;
 }
 
 export interface LoopbackOutcome {
@@ -47,7 +36,7 @@ export interface LoopbackOutcome {
   aecSuspected: boolean;
   /** The record to store, or null when loopback failed. */
   calibration: Calibration | null;
-  /** The audio check run straight after, on the same loopback; null when it could not run. */
+  /** The audio check made straight after from the same burst (it plays nothing); null when it could not run. */
   checks: SelfTestOutcome | null;
 }
 
@@ -65,7 +54,7 @@ export interface PlayAlongOutcome {
   checks: SelfTestOutcome | null;
 }
 
-export type SelfTestItemId = 'sanity-tone' | 'clicks' | 'recheck' | 'clock-rate' | 'processing' | 'frame-rate';
+export type SelfTestItemId = 'clicks' | 'clock-rate' | 'processing' | 'frame-rate';
 
 export interface SelfTestOutcome {
   passed: boolean;
@@ -83,10 +72,8 @@ export interface CalibrationServices {
   capabilities: PlatformCapabilities;
   /** Round-trip latency above which takes are unranked and the card shows the neutral delay warning (`grading.ranked.maxRtlMs`). Never read as Bluetooth. */
   maxRtlMs: number;
-  /** The stages a run on this output plays, their counts (from `measurement-budget.json`) and about how long. */
+  /** What a run on this output plays (counts from `measurement-budget.json`) and about how long. */
   plan(outputMode: OutputMode): CalPlan;
-  /** The selected metronome sound: the template and count-in clicks play in it (the timing clicks are always Tick). */
-  clickSound(): ClickTimbre;
   prefs(): AudioPrefs;
   setPrefs(p: Partial<AudioPrefs>): Promise<void>;
   /**
@@ -96,8 +83,11 @@ export interface CalibrationServices {
   inputs?: InputPicker;
   /** Call synchronously from the Start click (01 section 7.1, 05 W1). Resolves with the route after the permission prompt. */
   unlock(): Promise<AudioRouteInfo>;
-  /** Speakers: timing clicks, template clicks, tone, then the audio check's one-bar count-in. */
-  runLoopback(o: CalProgress & { onClick(index: number, heard: boolean): void }): Promise<LoopbackOutcome>;
+  /**
+   * Speakers: one measuring burst. When its own clicks do not agree it plays once more, after `onBurst(2)` (the bar
+   * restarts); the outcome is the last burst's.
+   */
+  runLoopback(o: CalProgress & { onBurst(attempt: number): void }): Promise<LoopbackOutcome>;
   /** Headphones (or after loopback failed): play-along clicks, then the audio check's silent items. */
   runPlayAlong(o: CalProgress & { onNote(index: number, offsetMs: number | null): void }): Promise<PlayAlongOutcome>;
   save(c: Calibration): Promise<void>;

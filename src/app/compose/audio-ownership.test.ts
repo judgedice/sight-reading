@@ -461,7 +461,7 @@ describe.each(BENCHES)('one owner for the microphone (%s)', (_name, bench) => {
     await r.run(60);
     await unlocked;
     let settled = false;
-    const done = cal.runLoopback({ onStage: () => undefined, onSound: () => undefined, onClick: () => undefined } as never).then(
+    const done = cal.runLoopback({ onSound: () => undefined, onBurst: () => undefined } as never).then(
       () => (settled = true),
       () => (settled = true),
     );

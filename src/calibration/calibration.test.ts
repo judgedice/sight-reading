@@ -12,6 +12,8 @@ import type { AudioRouteInfo, ClickTimbre, MeasurementBudget } from '../core/typ
 import { FakeAudioBackend, type FakeBackendOptions } from '../testkit/fake-backend.ts';
 import { clickBurst, renderMin } from '../testkit/synth-min.ts';
 import {
+  aecSignature,
+  BURST_GAP_SEC,
   analyzePlayAlong,
   CountInRecheck,
   decideRecheck,
@@ -133,7 +135,7 @@ describe('loopback (01 §7.8)', () => {
       const fb = new RoomBackend({ sampleRate, loopback: { rtlSec: 0.037, gainDb: -12 } });
       const r = await runLoopbackCalibration(deps(fb), { route: route(fb), timbre: 'tick' });
       expect(r.loopback.accepted).toBe(true);
-      expect(r.loopback.clicksFound).toBe(10);
+      expect(r.loopback.clicksFound).toBe(budget.loopback.clicks);
       expect(Math.abs((r.loopback.rtlMs as number) - 37)).toBeLessThanOrEqual(1);
       expect(r.loopback.madMs as number).toBeLessThanOrEqual(budget.loopback.maxMadMs);
       const c = r.calibration;
@@ -143,7 +145,9 @@ describe('loopback (01 §7.8)', () => {
       expect(c?.stale).toBe(false);
       expect(c?.templates.tick?.samples.length).toBeGreaterThan(100);
       expect(Number.isFinite(c?.clickLeakDb)).toBe(true);
-      expect(c?.sanityToneCents).not.toBeNull();
+      // No test tone is played (PLAN R95): the record holds none.
+      expect(c?.sanityToneCents).toBeNull();
+      expect(fb.log.tones).toHaveLength(0);
       expect(c?.aecSuspected).toBe(false);
     });
   }
@@ -207,17 +211,11 @@ describe('loopback (01 §7.8)', () => {
     expect(r.loopback.accepted).toBe(false);
   });
 
-  it('reports per-click progress for the dots', async () => {
-    const fb = new RoomBackend({ sampleRate: 48000, loopback: { rtlSec: 0.04, gainDb: -12 } }, { keepClick: (i) => i !== 3 });
-    const heard: boolean[] = [];
-    await runLoopbackCalibration(deps(fb), { route: route(fb), timbre: 'tick', onClick: (i, h) => (heard[i] = h) });
-    expect(heard).toEqual([true, true, true, false, true, true, true, true, true, true]);
-  });
 });
 
 describe('what the player sees matches what they hear (owner feedback: marks and clicks did not line up)', () => {
   type Ev = { kind: 'stage' | 'sound' | 'verdict'; stage: CalibrationStageId | null; index: number; at: number };
-  const record = (fb: FakeAudioBackend): { events: Ev[]; progress: { onStage(s: CalibrationStageId): void; onSound(s: CalibrationStageId, i: number): void }; onClick(i: number, h: boolean): void } => {
+  const record = (fb: FakeAudioBackend): { events: Ev[]; progress: { onStage(s: CalibrationStageId): void; onSound(s: CalibrationStageId, i: number): void }; } => {
     const events: Ev[] = [];
     return {
       events,
@@ -225,40 +223,23 @@ describe('what the player sees matches what they hear (owner feedback: marks and
         onStage: (stage) => events.push({ kind: 'stage', stage, index: -1, at: fb.now() as number }),
         onSound: (stage, index) => events.push({ kind: 'sound', stage, index, at: fb.now() as number }),
       },
-      onClick: (index) => events.push({ kind: 'verdict', stage: 'timing', index, at: fb.now() as number }),
     };
   };
 
-  it('lights each mark when its click is audible (scheduled time plus output latency), before its verdict, for every stage', async () => {
+  it('reports each click of the burst when it is audible (scheduled time plus output latency), as one run of sounds with no stage in between', async () => {
     const latency = 0.03;
     const fb = new RoomBackend({ sampleRate: 48000, loopback: { rtlSec: 0.04, gainDb: -12 }, route: { reportedLatencySec: latency } });
     const r = record(fb);
-    const run = await runLoopbackCalibration(deps(fb), { route: route(fb), timbre: 'classic', onClick: r.onClick, progress: r.progress });
-    const { ticks, templateClicks, toneAt } = run.schedule;
-    const sounds = (stage: CalibrationStageId): Ev[] => r.events.filter((e) => e.kind === 'sound' && e.stage === stage);
-    // One sound event per click, each at exactly its audible time on the audio clock (not when it was scheduled,
-    // and not when the arrival window closed, which is up to maxRtlMs + 30 ms later).
-    expect(sounds('timing').map((e) => e.index)).toEqual(ticks.map((_, i) => i));
-    sounds('timing').forEach((e, i) => expect(e.at).toBeCloseTo((ticks[i] as number) + latency, 9));
-    sounds('template').forEach((e, i) => expect(e.at).toBeCloseTo((templateClicks[i] as number) + latency, 9));
-    expect(sounds('template')).toHaveLength(budget.loopback.templateClicks);
-    expect(sounds('pitch').map((e) => e.at)).toEqual([toneAt + latency]);
-    // Each verdict comes after its own mark lit, once its window is analysed.
-    for (let i = 0; i < ticks.length; i++) {
-      const lit = r.events.findIndex((e) => e.kind === 'sound' && e.stage === 'timing' && e.index === i);
-      const verdict = r.events.findIndex((e) => e.kind === 'verdict' && e.index === i);
-      expect(lit).toBeLessThan(verdict);
-      expect(r.events[verdict]?.at).toBeCloseTo((ticks[i] as number) + budget.loopback.maxRtlMs / 1000 + 0.03, 9);
-    }
-    // Stage lines come in order, each before its first sound and after the previous stage's last sound.
-    const stages = r.events.filter((e) => e.kind === 'stage');
-    expect(stages.map((e) => e.stage)).toEqual(['timing', 'template', 'pitch']);
-    const lastSound = (stage: CalibrationStageId): number => Math.max(...sounds(stage).map((e) => e.at));
-    const firstSound = (stage: CalibrationStageId): number => Math.min(...sounds(stage).map((e) => e.at));
-    expect(stages[1]?.at).toBeGreaterThan(lastSound('timing'));
-    expect(stages[1]?.at).toBeLessThan(firstSound('template'));
-    expect(stages[2]?.at).toBeGreaterThan(lastSound('template'));
-    expect(stages[2]?.at).toBeLessThan(firstSound('pitch'));
+    const run = await runLoopbackCalibration(deps(fb), { route: route(fb), timbre: 'classic', progress: r.progress });
+    const all = [...run.schedule.ticks, ...run.schedule.templateClicks];
+    const sounds = r.events.filter((e) => e.kind === 'sound');
+    // One sound event per click of the burst, each at exactly its audible time on the audio clock.
+    expect(all).toHaveLength(budget.loopback.clicks + budget.loopback.templateClicks);
+    expect(sounds.map((e) => [e.stage, e.index])).toEqual(all.map((_, i) => ['timing', i]));
+    sounds.forEach((e, i) => expect(e.at).toBeCloseTo((all[i] as number) + latency, 9));
+    // One stage line, before the first sound; nothing else is announced.
+    expect(r.events.filter((e) => e.kind === 'stage').map((e) => e.stage)).toEqual(['timing']);
+    expect(r.events[0]?.kind).toBe('stage');
     // Presentation only: the measurement is the same as without progress.
     expect(run.loopback.accepted).toBe(true);
     expect(run.loopback.rtlMs).toBeCloseTo(40, 0);
@@ -268,22 +249,22 @@ describe('what the player sees matches what they hear (owner feedback: marks and
     const fb = new RoomBackend({ sampleRate: 48000, loopback: { rtlSec: 0.04, gainDb: -12 }, route: { reportedLatencySec: 0 } });
     const r = record(fb);
     const run = await runLoopbackCalibration(deps(fb), { route: route(fb), timbre: 'tick', progress: r.progress });
-    expect(r.events.filter((e) => e.kind === 'sound' && e.stage === 'timing').map((e) => e.at)).toEqual(run.schedule.ticks);
+    expect(r.events.filter((e) => e.kind === 'sound' && e.stage === 'timing').map((e) => e.at)).toEqual([...run.schedule.ticks, ...run.schedule.templateClicks]);
   });
 
-  it('the self-test reuses the calibration run (no second set of timing clicks) and shows the count-in as its own stage', async () => {
+  it('the self-test reads the calibration burst and plays nothing: no clicks, no tone, no count-in', async () => {
     const fb = new RoomBackend({ sampleRate: 48000, loopback: { rtlSec: 0.04, gainDb: -12 } }, {}, 40);
     const r = record(fb);
     const run = await runLoopbackCalibration(deps(fb), { route: route(fb), timbre: 'tick', progress: r.progress });
     const clicksBefore = fb.log.calibrationClicks.length;
-    const tonesBefore = r.events.filter((e) => e.stage === 'pitch').length;
+    const eventsBefore = r.events.length;
     const self = await runSelfTest(deps(fb), { route: route(fb), capabilities: fb.capabilities, timbre: 'tick', loopback: run, clock: { ok: true, error: 0, recreated: false, state: 'ok' }, progress: r.progress });
     expect(fb.log.calibrationClicks).toHaveLength(clicksBefore);
-    expect(r.events.filter((e) => e.stage === 'pitch')).toHaveLength(tonesBefore);
-    const countIn = r.events.filter((e) => e.stage === 'count-in');
-    expect(countIn[0]?.kind).toBe('stage');
-    expect(countIn.filter((e) => e.kind === 'sound')).toHaveLength(calibrationPlan(budget, 'speakers').stages.find((s) => s.id === 'count-in')?.sounds ?? -1);
-    expect(Object.fromEntries(self.items.map((i) => [i.id, i.status]))).toMatchObject({ clicks: 'pass', 'sanity-tone': 'pass', recheck: 'pass' });
+    expect(fb.log.tones).toHaveLength(0);
+    expect(fb.log.scheduledTakes).toHaveLength(0);
+    expect(r.events).toHaveLength(eventsBefore);
+    expect(self.items.map((i) => i.id)).toEqual(['clicks', 'clock-rate', 'processing', 'frame-rate']);
+    expect(Object.fromEntries(self.items.map((i) => [i.id, i.status]))).toMatchObject({ clicks: 'pass' });
   });
 
   it('a clock that could not be measured reads as not run, with its reason, and fails nothing', async () => {
@@ -295,20 +276,15 @@ describe('what the player sees matches what they hear (owner feedback: marks and
     expect(r.passed).toBe(true);
   });
 
-  it('the plan lists the stages a route plays, with counts from config', () => {
+  it('the plan is one burst on speakers (13 clicks, about 3 seconds) and the play-along clicks on headphones, with counts from config', () => {
     const sp = calibrationPlan(budget, 'speakers');
-    expect(sp.stages.map((s) => [s.id, s.sounds, s.accented])).toEqual([
-      ['timing', budget.loopback.clicks, 0],
-      ['template', budget.loopback.templateClicks, 0],
-      ['pitch', 1, 0],
-      ['count-in', 4, 1],
-    ]);
-    expect(sp.skipped).toEqual([]);
-    expect(sp.seconds).toBe(15);
+    expect(sp.stage).toBe('timing');
+    expect(sp.sounds).toBe(budget.loopback.clicks + budget.loopback.templateClicks);
+    expect(sp.sounds).toBe(13);
+    expect(sp.soundSeconds).toBeCloseTo(3.3, 6);
+    expect(sp.seconds).toBe(6);
     const hp = calibrationPlan(budget, 'wired');
-    expect(hp.stages.map((s) => [s.id, s.sounds])).toEqual([['play-along', budget.playAlong.clicks]]);
-    expect(hp.skipped).toEqual(['timing', 'template', 'pitch', 'count-in']);
-    expect(calibrationPlan({ ...budget, loopback: { ...budget.loopback, templateClicks: 0 } }, 'speakers').stages.map((s) => s.id)).toEqual(['timing', 'pitch', 'count-in']);
+    expect([hp.stage, hp.sounds]).toEqual(['play-along', budget.playAlong.clicks]);
   });
 
   it('play-along lights each click when it is audible', async () => {
@@ -320,51 +296,36 @@ describe('what the player sees matches what they hear (owner feedback: marks and
   });
 });
 
-describe('sanity tone and AEC signature (01 §7.8, 05 W3, gate (c))', () => {
-  it('reads the A4 tone within ±8 cents on a correct chain', async () => {
-    for (const sampleRate of [48000, 44100]) {
-      const fb = new RoomBackend({ sampleRate, loopback: { rtlSec: 0.06, gainDb: -18 } });
-      const r = await runLoopbackCalibration(deps(fb), { route: route(fb), timbre: 'tick' });
-      expect(r.tone.withinLimit).toBe(true);
-      expect(Math.abs(r.tone.cents as number)).toBeLessThanOrEqual(budget.sanityToneCents);
-      expect(fb.log.tones).toHaveLength(1);
-      expect(fb.log.tones[0]?.hz).toBe(440);
-      expect(fb.log.tones[0]?.durSec).toBeCloseTo(0.3);
-    }
-  });
-
-  it('catches a 44.1/48 kHz mis-resample (+147 cents) and a 9 cent error', async () => {
-    const fb = new RoomBackend({ sampleRate: 48000, loopback: { rtlSec: 0.06, gainDb: -18 } }, { tonePitchRatio: 48000 / 44100 });
-    const r = await runLoopbackCalibration(deps(fb), { route: route(fb), timbre: 'tick' });
-    expect(r.tone.cents as number).toBeGreaterThan(140);
-    expect(r.tone.withinLimit).toBe(false);
-    const fb9 = new RoomBackend({ sampleRate: 48000, loopback: { rtlSec: 0.06, gainDb: -18 } }, { tonePitchRatio: 2 ** (9.5 / 1200) });
-    const r9 = await runLoopbackCalibration(deps(fb9), { route: route(fb9), timbre: 'tick' });
-    expect(r9.tone.withinLimit).toBe(false);
-  });
-
-  it('predicts the tone level from the clicks within a few dB on a flat path', async () => {
-    const fb = new RoomBackend({ sampleRate: 48000, loopback: { rtlSec: 0.05, gainDb: -18 } });
-    const r = await runLoopbackCalibration(deps(fb), { route: route(fb), timbre: 'tick' });
-    expect(Math.abs(r.aec.shortfallDb as number)).toBeLessThan(4);
-  });
-
-  it('flags AEC: loopback fails on the built-in speaker and the tone arrives > 20 dB below the prediction', async () => {
-    const aec: Room = { keepClick: (i) => i < 3, toneAttenDb: 35 };
+describe('AEC signature from the burst (01 §7.8, 05 W3, gate (c); PLAN R95)', () => {
+  it('flags AEC: loopback fails on the built-in speaker, the first clicks arrive and the later ones do not', async () => {
+    const aec: Room = { keepClick: (i) => i < 3 };
     const fb = new RoomBackend({ sampleRate: 48000, loopback: { rtlSec: 0.05, gainDb: -12 } }, aec, 30, 10 ** (-80 / 20));
     const r = await runLoopbackCalibration(deps(fb), { route: route(fb), timbre: 'tick' });
     expect(r.loopback.accepted).toBe(false);
     expect(r.aec.suspected).toBe(true);
-    expect(r.aec.shortfallDb as number).toBeGreaterThan(20);
+    expect([r.aec.earlyFound, r.aec.lateFound]).toEqual([3, 0]);
 
-    // Same failure with the tone intact: not AEC (a quiet or misbehaving output instead).
-    const ok = new RoomBackend({ sampleRate: 48000, loopback: { rtlSec: 0.05, gainDb: -12 } }, { keepClick: (i) => i < 3 });
-    expect((await runLoopbackCalibration(deps(ok), { route: route(ok), timbre: 'tick' })).aec.suspected).toBe(false);
+    // Nothing heard at all (the volume is off), or clicks lost here and there: not AEC.
+    const silent = new RoomBackend({ sampleRate: 48000 });
+    expect((await runLoopbackCalibration(deps(silent), { route: route(silent), timbre: 'tick' })).aec.suspected).toBe(false);
+    const patchy = new RoomBackend({ sampleRate: 48000, loopback: { rtlSec: 0.05, gainDb: -12 } }, { keepClick: (i) => i % 2 === 1 });
+    const rp = await runLoopbackCalibration(deps(patchy), { route: route(patchy), timbre: 'tick' });
+    expect(rp.loopback.accepted).toBe(false);
+    expect(rp.aec.suspected).toBe(false);
 
-    // An external interface is never flagged.
+    // An external interface is never flagged, and an accepted run never is.
     const usb = new RoomBackend({ sampleRate: 48000, loopback: { rtlSec: 0.05, gainDb: -12 } }, aec, 30, 10 ** (-80 / 20));
     const ru = await runLoopbackCalibration(deps(usb), { route: route(usb, { inputKind: 'usb-interface' }), timbre: 'tick' });
     expect(ru.aec.suspected).toBe(false);
+    const good = new RoomBackend({ sampleRate: 48000, loopback: { rtlSec: 0.05, gainDb: -12 } });
+    expect((await runLoopbackCalibration(deps(good), { route: route(good), timbre: 'tick' })).aec.suspected).toBe(false);
+  });
+
+  it('the fade alone is the signature: later clicks more than 20 dB below the first ones', () => {
+    const at = (db: (number | null)[]) => aecSignature({ loopbackAccepted: false, route: { outputMode: 'speakers', inputKind: 'built-in' }, arrivals: db.map((peakDb) => ({ peakDb })) });
+    expect(at([-30, -30, -31, -45, -52, -55, -56, -57]).suspected).toBe(true);
+    expect(at([-30, -30, -31, -33, -35, -36, -36, -37]).suspected).toBe(false);
+    expect(at([-30, -30, -31, -45, -52, -55, -56, -57]).fadeDb).toBeCloseTo(25.5, 6);
   });
 });
 
@@ -656,17 +617,16 @@ describe('audio self-test (01 §7.9, 04 §5.9 item 7)', () => {
       appBuild: 'test',
     });
     expect(r.items.map((i) => [i.id, i.status])).toEqual([
-      ['sanity-tone', 'pass'],
       ['clicks', 'pass'],
-      ['recheck', 'pass'],
       ['clock-rate', 'pass'],
       ['processing', 'pass'],
       ['frame-rate', 'pass'],
     ]);
     expect(r.passed).toBe(true);
     expect(r.calibration?.method).toBe('loopback');
-    expect(fb.log.scheduledTakes).toHaveLength(1);
-    expect(fb.log.cancelledTakes).toBe(1);
+    // No one-bar count-in and no tone (PLAN R95): the burst is the only sound.
+    expect(fb.log.scheduledTakes).toHaveLength(0);
+    expect(fb.log.tones).toHaveLength(0);
 
     const text = exportDiagnostics(r.diagnostics);
     const parsed = JSON.parse(text) as unknown;
@@ -696,59 +656,69 @@ describe('audio self-test (01 §7.9, 04 §5.9 item 7)', () => {
       timbre: 'wood',
     });
     const status = Object.fromEntries(r.items.map((i) => [i.id, i.status]));
-    expect(status).toEqual({ 'sanity-tone': 'skipped', clicks: 'skipped', recheck: 'skipped', 'clock-rate': 'pass', processing: 'fail', 'frame-rate': 'skipped' });
+    expect(status).toEqual({ clicks: 'skipped', 'clock-rate': 'pass', processing: 'fail', 'frame-rate': 'skipped' });
     expect(r.passed).toBe(false);
     expect(fb.log.calibrationClicks).toHaveLength(0);
   });
 
-  it('fails clicks, tone and recheck when nothing is heard', async () => {
+  it('fails clicks when nothing is heard', async () => {
     const fb = new RoomBackend({ sampleRate: 48000 }, {}, 40);
     const r = await runSelfTest(deps(fb), { route: route(fb), capabilities: caps(fb), timbre: 'tick' });
     const status = Object.fromEntries(r.items.map((i) => [i.id, i.status]));
     expect(status['clicks']).toBe('fail');
-    expect(status['sanity-tone']).toBe('fail');
-    expect(status['recheck']).toBe('fail');
     expect(r.calibration).toBeNull();
   });
 });
 
-describe('loopback click gaps (the native short profile passes gapSec; the default is unchanged)', () => {
-  it('randomClickTimes with no gap argument, or undefined, is the 0.4 to 0.7 s schedule exactly', () => {
+describe('the measuring burst (PLAN R95: one burst, no pre-check)', () => {
+  const gaps = (xs: number[]): number[] => xs.slice(1).map((t, i) => t - (xs[i] as number));
+
+  it('randomClickTimes with no gap argument is the burst schedule (0.2 to 0.35 s gaps) exactly', () => {
     const times = (gap?: [number, number]): number[] => {
       const r = createRng(7);
       return randomClickTimes(10.5, 6, () => r.next(), gap);
     };
-    const golden = [10.5, 10.903511425945908, 11.322098903218285, 12.015171193052083, 12.624879804765806, 13.181313385325485];
-    expect(times()).toEqual(golden);
-    expect(times(undefined)).toEqual(golden);
-    expect(times([0.4, 0.7])).toEqual(golden);
+    expect(times()).toEqual(times(BURST_GAP_SEC));
+    expect(BURST_GAP_SEC).toEqual([0.2, 0.35]);
+    for (const g of gaps(times())) {
+      expect(g).toBeGreaterThanOrEqual(0.2 - 1e-9);
+      expect(g).toBeLessThanOrEqual(0.35 + 1e-9);
+    }
+    // The 0.4 to 0.7 s schedule of the old run is still what the argument gives.
+    expect(times([0.4, 0.7])).toEqual([10.5, 10.903511425945908, 11.322098903218285, 12.015171193052083, 12.624879804765806, 13.181313385325485]);
   });
 
-  it('a run without the option plays the same schedule as before; with it the gaps are 0.2 to 0.35 s and the run still measures', async () => {
-    const run = async (o: { gapSec?: [number, number] } | null, rtl: number) => {
-      const fb = new RoomBackend({ sampleRate: 48000, loopback: { rtlSec: rtl, gainDb: -12 } });
-      // The native floor (PLAN R86) so that a 5 ms route measures too.
-      const d = { ...deps(fb, 4), budget: { ...budget, loopback: { ...budget.loopback, minRtlMs: 3 } } };
-      const r = await runLoopbackCalibration(d, { route: route(fb), timbre: 'tick', ...(o ?? {}) });
-      return { r, clicks: fb.log.calibrationClicks.flatMap((c) => c.times) };
-    };
-    const plain = await run(null, 0.037);
-    const explicitUndefined = await run({}, 0.037);
-    expect(explicitUndefined.clicks).toEqual(plain.clicks);
-    expect(explicitUndefined.r.loopback.rtlMs).toBe(plain.r.loopback.rtlMs);
-    const gaps = (xs: number[]): number[] => xs.slice(1).map((t, i) => t - (xs[i] as number));
-    for (const g of gaps(plain.r.schedule.ticks)) expect(g).toBeGreaterThanOrEqual(0.4 - 1e-9);
-    for (const g of gaps(plain.r.schedule.ticks)) expect(g).toBeLessThanOrEqual(0.7 + 1e-9);
-    for (const rtl of [0.005, 0.037, 0.095]) {
-      const short = await run({ gapSec: [0.2, 0.35] }, rtl);
-      const all = [...short.r.schedule.ticks, ...short.r.schedule.templateClicks];
+  it('is thirteen clicks in about three seconds, played as one burst: the timed Tick clicks, then the selected sound with no break', async () => {
+    for (const seed of [1, 4, 9]) {
+      const fb = new RoomBackend({ sampleRate: 48000, loopback: { rtlSec: 0.037, gainDb: -12 } });
+      const r = await runLoopbackCalibration(deps(fb, seed), { route: route(fb), timbre: 'classic' });
+      const all = [...r.schedule.ticks, ...r.schedule.templateClicks];
+      expect(all).toHaveLength(13);
+      expect(fb.log.calibrationClicks.flatMap((c) => c.times)).toEqual(all);
+      expect(fb.log.calibrationClicks.map((c) => c.timbre)).toEqual(['tick', 'classic']);
       for (const g of gaps(all)) {
         expect(g).toBeGreaterThanOrEqual(0.2 - 1e-9);
         expect(g).toBeLessThanOrEqual(0.35 + 1e-9);
       }
-      expect(short.r.loopback.accepted, `rtl ${rtl}`).toBe(true);
-      expect(short.r.loopback.clicksFound).toBe(budget.loopback.clicks);
-      expect(Math.abs((short.r.loopback.rtlMs as number) - rtl * 1000), `rtl ${rtl}`).toBeLessThanOrEqual(1);
+      const length = (all[12] as number) - (all[0] as number);
+      expect(length).toBeGreaterThanOrEqual(2.4);
+      expect(length).toBeLessThanOrEqual(4.2);
+      expect(r.calibration?.templates.classic?.samples.length).toBeGreaterThan(100);
     }
+  });
+
+  it('with no pre-check the one search finds every delay the app supports, 5 ms to a 380 ms Bluetooth route, though the gaps are shorter than the delay', async () => {
+    for (const rtl of [0.005, 0.037, 0.095, 0.18, 0.26, 0.38]) {
+      for (const seed of [2, 4]) {
+        const fb = new RoomBackend({ sampleRate: 48000, loopback: { rtlSec: rtl, gainDb: -12 } });
+        // The native floor (PLAN R86) so that a 5 ms route measures too.
+        const d = { ...deps(fb, seed), budget: { ...budget, loopback: { ...budget.loopback, minRtlMs: 3 } } };
+        const r = await runLoopbackCalibration(d, { route: route(fb), timbre: 'tick' });
+        expect(r.loopback.accepted, `rtl ${rtl} seed ${seed}`).toBe(true);
+        expect(r.loopback.clicksFound).toBe(budget.loopback.clicks);
+        expect(Math.abs((r.loopback.rtlMs as number) - rtl * 1000), `rtl ${rtl} seed ${seed}`).toBeLessThanOrEqual(1);
+      }
+    }
+    expect(budget.loopback.maxRtlMs).toBe(400);
   });
 });

@@ -5,12 +5,12 @@
 //   main    onboarding (instrument, sound check: microphone, hear you, timing), calibration, the page's own loopback check,
 //           one synthetic try to the results screen, Listen with a sampled instrument, the three metronome previews.
 //   timing  onboarding with the hear stage skipped and calibration at another loop delay, with the engine pre-check switched
-//           off through the end-to-end hook (`window.__sr.native.precheckDisabled`), so the standard profile plays.
+//           (since PLAN R95 the pre-check is gone; both scenarios play the same single burst).
 //   data    storage across relaunches, backup export through the native save command, delete all, import, links, keep-awake.
 //   chords  the Guitar chords section: typed chords, generated pages (PNG, JPEG, PDF with one image, PDF with text through
 //           pdf.js) read in the worker, kept across a relaunch, print, delete. Prints the read accuracy and timings.
 //
-// Both assert the kv latency record `native:latency:<routeKey>` after calibration (profile `native-short` in main,
+// Both assert the kv latency record `native:latency:<routeKey>` after calibration (profile `single-burst` since PLAN R95; before it `native-short` in main,
 // `standard` in timing) and report each calibration run's duration in seconds (R.measurements.calibrationSeconds).
 //
 // Usage: node tools/native/e2e-linux.mjs <binary> <artifact dir> <work dir> <scenario> <loop ms> [expected loop ms]
@@ -143,38 +143,35 @@ const stagesOf = () =>
   sync(`return [...document.querySelectorAll('[data-testid="ob-stages"] .ob-stage')].map((e) => ({ stage: e.dataset.stage, status: e.dataset.status }));`);
 
 /**
- * Every sound shown (no sound without a step on screen): starts recording, in the page, each step of the calibration's step
- * list as it becomes the highlighted one (`aria-current="step"`), and forgets the phases the native service has reported.
- * Install before pressing Start; `checkStepsShown` reads the result once the run has ended.
+ * One burst, one bar (PLAN R95): starts recording, in the page, every value the calibration's one progress bar takes, the
+ * measuring lines it shows, and whether a step list ever appears. Install before pressing Start; `checkOneBurstShown`
+ * reads the result once the run has ended.
  */
 const watchSteps = () =>
   sync(`
-    window.__calSeen = [];
+    window.__calSeen = { bar: [], lines: [], stepList: false };
     const note = () => {
-      const el = document.querySelector('[data-testid="cal-stages"] .cal-stage-row[aria-current="step"]');
-      const id = el && el.dataset.stage;
-      if (id && window.__calSeen[window.__calSeen.length - 1] !== id) window.__calSeen.push(id);
+      const bar = document.querySelector('[data-testid="cal-pass"] [role="progressbar"]');
+      const v = bar && Number(bar.getAttribute('aria-valuenow'));
+      const seen = window.__calSeen;
+      if (bar && seen.bar[seen.bar.length - 1] !== v) seen.bar.push(v);
+      const line = document.querySelector('[data-testid="cal-pass"] p');
+      if (line && !seen.lines.includes(line.textContent)) seen.lines.push(line.textContent);
+      if (document.querySelector('[data-testid="cal-stages"], .cal-stage-row, [data-stage]')) seen.stepList = true;
     };
     if (window.__calObs) window.__calObs.disconnect();
     window.__calObs = new MutationObserver(note);
-    window.__calObs.observe(document.body, { attributes: true, childList: true, subtree: true, attributeFilter: ['aria-current'] });
-    if (window.__sr && window.__sr.native) window.__sr.native.phases.length = 0;
+    window.__calObs.observe(document.body, { attributes: true, childList: true, subtree: true, characterData: true });
     return true;`);
 
-/**
- * After a run: every phase the native service reported (`sr.native.phases`: the engine's pre-check and cross-check, each
- * 8 clicks) was a highlighted step on screen, the highlighted steps came in the order of the plan, and every step has a row.
- * `expected` is the order the card must have highlighted; `phases` the native phases this run must have reported.
- */
-async function checkStepsShown(tag, expected, phases) {
-  const got = await sync(`return { seen: window.__calSeen || [], rows: [...document.querySelectorAll('[data-testid="cal-stages"] .cal-stage-row')].map((r) => ({ id: r.dataset.stage, name: (r.querySelector('.cal-stage-name b') || {}).textContent || '', status: r.dataset.status })) };`);
-  const reported = await page(`return sr.native ? [...sr.native.phases] : null;`);
-  R.measurements.stepsShown = { ...(R.measurements.stepsShown ?? {}), [tag]: { reported, ...got } };
-  log(`     steps (${tag}): reported by the native service ${JSON.stringify(reported)}; highlighted on screen ${JSON.stringify(got.seen)}; rows ${got.rows.map((x) => `${x.name} [${x.status}]`).join(', ')}`);
-  check(JSON.stringify(reported) === JSON.stringify(phases), `${tag}: the native service reported the phases ${JSON.stringify(phases)} (${JSON.stringify(reported)})`);
-  check((reported ?? []).every((ph) => got.seen.includes(ph)), `${tag}: every phase the native service reported was a highlighted step on screen (${JSON.stringify(reported)} in ${JSON.stringify(got.seen)})`);
-  check(JSON.stringify(got.seen) === JSON.stringify(expected), `${tag}: the highlighted steps came in the plan's order ${JSON.stringify(expected)} (${JSON.stringify(got.seen)})`);
-  check(expected.every((id) => got.rows.some((x) => x.id === id && x.name !== '')), `${tag}: every highlighted step has a named row in the list (${got.rows.map((x) => x.id).join(',')})`);
+/** After a run: one measuring line, one bar that filled, and never a list of steps. */
+async function checkOneBurstShown(tag) {
+  const got = await sync(`return window.__calSeen || { bar: [], lines: [], stepList: true }`);
+  R.measurements.burstShown = { ...(R.measurements.burstShown ?? {}), [tag]: got };
+  log(`     burst (${tag}): bar ${JSON.stringify(got.bar)}; lines ${JSON.stringify(got.lines)}; step list ${got.stepList}`);
+  check(got.stepList === false, `${tag}: no step list was on screen at any time`);
+  check(JSON.stringify(got.lines) === JSON.stringify(['Measuring. Stay quiet until it ends.']), `${tag}: one measuring line (${JSON.stringify(got.lines)})`);
+  check(got.bar.length >= 3 && Math.max(...got.bar) >= 90, `${tag}: the one bar filled with the burst (${JSON.stringify(got.bar)})`);
 }
 
 async function finish(failure) {
@@ -1005,15 +1002,9 @@ try {
 
   await waitFor(testid('calibration-card'), 'the timing stage');
   await shot('timing-idle');
-  const expectedProfile = scenario === 'main' ? 'native-short' : 'standard';
-  if (scenario !== 'main') {
-    // The pre-check would pass on the fake device; this hook makes it count as failed, so the normal schedule plays.
-    await page(`sr.native.precheckDisabled = true; return sr.native.precheckDisabled;`);
-  }
+  // PLAN R95: every run is one burst, in both scenarios; the engine plays no pre-check and no cross-check.
+  const expectedProfile = 'single-burst';
   const tCal = Date.now();
-  // The steps the card must highlight, in order: the engine's pre-check only when it runs, then the run's own steps and the cross-check.
-  const stepOrder = scenario === 'main' ? ['quick', 'timing', 'template', 'pitch', 'count-in', 'confirm'] : ['timing', 'template', 'pitch', 'count-in', 'confirm'];
-  const nativePhases = scenario === 'main' ? ['quick', 'confirm'] : ['confirm'];
   const idleRows = await sync(`return [...document.querySelectorAll('[data-testid="cal-io"] dt')].map((e) => e.textContent)`);
   check(JSON.stringify(idleRows) === JSON.stringify(['Sound comes out of', 'Sound comes in from']), `the first screen has the two plain rows (${JSON.stringify(idleRows)})`);
   check(!(await sync(`return [...document.querySelectorAll('button')].some((b) => /hear the click/i.test(b.textContent))`)), 'the first screen has no click preview');
@@ -1028,7 +1019,7 @@ try {
   R.stages.timing = { step: calStep, tookMs: firstRunMs, resultText: await sync(`return ${testid('cal-result')}?.innerText ?? ${testid('cal-fail')}?.innerText ?? null`) };
   await shot('timing-result');
   if (!check(calStep === 'measured', `speaker calibration measured (step ${calStep}: ${R.stages.timing.resultText})`)) throw new Error('calibration did not complete');
-  await checkStepsShown('first run', stepOrder, nativePhases);
+  await checkOneBurstShown('first run');
   // The card asks whether the clicks were audible; nothing on the fake device can hear, the answer is the player's.
   await click('Yes, I can hear it');
   await sleep(300);
@@ -1046,7 +1037,7 @@ try {
     runMs.push(Date.now() - tRun);
     const step = await sync(`return ${testid('calibration-card')}.dataset.step`);
     check(step === 'measured', `calibration run ${k + 1} measured (step ${step})`);
-    await checkStepsShown(`run ${k + 1}`, stepOrder, nativePhases);
+    await checkOneBurstShown(`run ${k + 1}`);
     await click('Yes, I can hear it').catch(() => undefined);
     await sleep(300);
     runs.push(await storedNow());

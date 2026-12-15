@@ -2,8 +2,8 @@
  * Dev-only story page for the calibration screen: `/src/app/screens/calibration/story/index.html` on the Vite dev
  * server. It renders the real `CalibrationCard` on scripted fake services and freezes the run at one moment, for the
  * screenshots in docs/screenshots/calibrate-plain/ (e2e/calibrate-plain-shots.spec.ts).
- * Query: scene=idle|quick|timing|template|pitch|count-in|confirm|result|play-along|play-along-result, native=1 adds the
- * native steps, theme=dark, mic=<name> (the one microphone listed; absent: none reported), mics=<a>|<b> (two microphones:
+ * Query: scene=idle|measuring|repeat|failed|result|play-along|play-along-result (`repeat`: the burst playing a second
+ * time), theme=dark, mic=<name> (the one microphone listed; absent: none reported), mics=<a>|<b> (two microphones:
  * the select), micGone=1 (the microphone chosen earlier is not there).
  * Its literals are dev labels, not product copy.
  */
@@ -14,25 +14,18 @@ import '../../../../ui/tokens.css';
 import '../../../../ui/primitives/primitives.css';
 import { GlyphSprite } from '../../../../ui/primitives/Glyph.tsx';
 import { copy } from '../../../../ui/copy/copy.ts';
-import { withNativePhases } from '../../../compose/calibration-services.ts';
 import { CalibrationCard } from '../CalibrationCard.tsx';
-import type { CalStageId } from '../services.ts';
 import { fakePicker } from '../../../input-picker-fake.ts';
-import { fakeServices, headphonePlan, loopbackOk, playAlongOk, speakerPlan } from '../test-services.ts';
+import { fakeServices, loopbackBad, loopbackOk, playAlongOk } from '../test-services.ts';
 import '../calibration.css';
 import './story.css';
 
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.theme = params.get('theme') ?? 'light';
 const scene = params.get('scene') ?? 'idle';
-const native = params.get('native') === '1';
 const mic = params.get('mic');
 
-const ORDER: CalStageId[] = ['quick', 'timing', 'template', 'pitch', 'count-in', 'confirm'];
-const COUNTS: Record<string, number> = { quick: 8, timing: 10, template: 6, pitch: 1, 'count-in': 4, confirm: 8 };
-
 const svc = fakeServices({ output: scene.startsWith('play-along') ? 'wired' : 'speakers' });
-svc.plan = (mode) => (mode === 'speakers' ? (native ? withNativePhases(speakerPlan(), 'speakers', true) : speakerPlan()) : headphonePlan());
 const mics = (params.get('mics') ?? '').split('|').filter((x) => x !== '');
 svc.inputs = fakePicker({
   devices: mics.length >= 2 ? mics.map((label, i) => ({ id: `mic${i + 1}`, label })) : mic ? [{ id: 'mic1', label: mic }] : [],
@@ -40,27 +33,19 @@ svc.inputs = fakePicker({
 });
 svc.runLoopback = (x) =>
   new Promise((resolve) => {
-    // Everything before the frozen step has played; the frozen step is mid-way, its first sounds lit.
-    const upto = scene === 'result' ? ORDER.length : ORDER.indexOf(scene as CalStageId);
-    ORDER.slice(0, Math.max(0, upto + (scene === 'result' ? 0 : 1)))
-      .filter((id) => native || (id !== 'quick' && id !== 'confirm'))
-      .forEach((id, i, all) => {
-        x.onStage(id);
-        const last = i === all.length - 1 && scene !== 'result';
-        const n = last ? Math.min(COUNTS[id] ?? 1, id === 'timing' ? 4 : id === 'template' ? 3 : id === 'count-in' ? 2 : 1) : (COUNTS[id] ?? 0);
-        if (id === 'quick' || id === 'confirm') return;
-        for (let k = 0; k < n; k++) {
-          x.onSound(id, k);
-          if (id === 'timing' && (!last || k < n - 1)) x.onClick(k, true);
-        }
-      });
+    // Frozen part-way through the burst: five of its thirteen clicks have sounded (the second burst: three).
+    if (scene === 'repeat') {
+      for (let k = 0; k < 13; k++) x.onSound(k);
+      x.onBurst(2);
+    }
+    for (let k = 0; k < (scene === 'repeat' ? 3 : scene === 'measuring' ? 5 : 13); k++) x.onSound(k);
     if (scene === 'result') resolve(loopbackOk({ rtlMs: 42 }));
+    if (scene === 'failed') resolve(loopbackBad());
   });
 svc.runPlayAlong = (x) =>
   new Promise((resolve) => {
-    x.onStage('play-along');
     for (let k = 0; k < (scene === 'play-along' ? 3 : 8); k++) {
-      x.onSound('play-along', k);
+      x.onSound(k);
       if (scene === 'play-along' && k < 2) x.onNote(k, 60 + k);
     }
     if (scene === 'play-along-result') {

@@ -1,7 +1,11 @@
 /**
- * Loopback analysis (01 §7.8, P14): speakers only. Ten accented Tick clicks at random 400 to 700 ms gaps after a
- * silence request; arrival per click from the hi band (arrivals.ts); then clicks of the selected timbre whose
- * received low band is averaged into its template (Tick's template always; the selected sound's when it is not Tick). Accept: at least `minFound` of `clicks` found, MAD at most
+ * Loopback analysis (01 §7.8, P14; PLAN R95): speakers only. One burst after a silence request: `clicks` accented Tick
+ * clicks at uneven gaps (`BURST_GAP_SEC`), timed per click from the hi band (arrivals.ts), then, in the same burst and
+ * at the same gaps, `templateClicks` clicks of the selected timbre whose received low band is averaged into its
+ * template (Tick's template always; the selected sound's when it is not Tick). The search covers every lag from
+ * `minRtlMs` to `maxRtlMs` (400 ms, Bluetooth routes included) at once: the gaps are shorter than the longest lag, and
+ * the consensus match (`matchArrivals`) tells the true lag from a one-click shift because the gaps are uneven.
+ * Accept: at least `minFound` of `clicks` found, MAD at most
  * `maxMadMs`, RTL in [minRtlMs, maxRtlMs]; RTL = median lag. Every threshold comes from
  * `config/measurement-budget.json` `calibration.loopback`. Pure.
  */
@@ -152,10 +156,13 @@ export function analyzeLoopback(rec: CaptureRecording, sched: LoopbackSchedule, 
 }
 
 /**
- * Loopback click times: `n` clicks starting at `start`, gaps uniform in [400, 700] ms (01 §7.8), from the
- * injected RNG.
+ * Gaps between the clicks of the measuring burst, seconds, uniform (PLAN R95): the thirteen clicks of the shipped budget last about
+ * three seconds (2.4 to 4.2, 3.3 on average). Uneven on purpose, so a lag longer than a gap cannot be mistaken for a shorter one.
  */
-export function randomClickTimes(start: number, n: number, next: () => number, gapSec: [number, number] = [0.4, 0.7]): number[] {
+export const BURST_GAP_SEC: [number, number] = [0.2, 0.35];
+
+/** Loopback click times: `n` clicks starting at `start`, gaps uniform in `gapSec`, from the injected RNG. */
+export function randomClickTimes(start: number, n: number, next: () => number, gapSec: [number, number] = BURST_GAP_SEC): number[] {
   const out: number[] = [];
   let t = start;
   for (let i = 0; i < n; i++) {

@@ -1,10 +1,9 @@
 /**
- * No sound without a step (owner feedback: "I'm hearing a bunch of clicks and sounds that aren't depicted on the
- * screen"). Every sound a calibration run asks of the backend must come back as a `CalibrationProgress` stage with one
- * `onSound` per sound, so the screen can name the step and pulse each click. This records what the run asks of a
- * FakeAudioBackend (the log of every sounding call) and compares it with what the run reported; a new sounding call
- * that reports nothing fails here. The native engine's own two loopbacks are covered the same way in
- * src/app/screens/calibration/calibration-phases.test.tsx. The run's default behaviour is unchanged by `progress`.
+ * One burst and nothing else (PLAN R95; before it, owner feedback: "I'm hearing a bunch of clicks and sounds that aren't
+ * depicted on the screen"). This records what a calibration run asks of a FakeAudioBackend (the log of every sounding
+ * call) and compares it with what the run reported: on speakers the clicks of one burst, each reported once so the bar
+ * can fill, and no tone, no count-in and no other sound; a new sounding call fails here. The run's default behaviour is
+ * unchanged by `progress`.
  */
 import { describe, expect, it } from 'vitest';
 import budgetJson from '../../config/measurement-budget.json';
@@ -38,44 +37,37 @@ const recorder = (): { shown: Shown; progress: { onStage(s: CalibrationStageId):
   };
 };
 
-/** What the backend was asked to sound, in call order, as [stage the screen must show, how many sounds]. */
-function sounded(fb: FakeAudioBackend): [CalibrationStageId, number][] {
-  const out: [CalibrationStageId, number][] = [];
+/**
+ * What the backend was asked to sound, as [what the screen shows, how many sounds]: the calibration clicks, which are
+ * one burst whatever sounds they are in. Any other sounding call throws: a tone, a count-in (a scheduled take), notes.
+ */
+function sounded(fb: FakeAudioBackend, stage: CalibrationStageId): [CalibrationStageId, number][] {
   let clicks = 0;
-  let takes = 0;
-  let tones = 0;
   for (const c of fb.log.calls) {
-    if (c.method === 'playCalibrationClicks') {
-      const call = fb.log.calibrationClicks[clicks++];
-      if (call) out.push([call.timbre === 'tick' ? 'timing' : 'template', call.times.length]);
-    } else if (c.method === 'playTone') {
-      tones++;
-      out.push(['pitch', 1]);
-    } else if (c.method === 'scheduleTake') {
-      const take = fb.log.scheduledTakes[takes++];
-      if (take) out.push(['count-in', take.clicks.filter((k) => k.countIn).length]);
-    } else if (c.method === 'playNotes' || c.method === 'playClicks') {
-      // Nothing else may sound during a calibration: a new kind of sound needs a stage and a place in this mapping.
-      throw new Error(`calibration played ${c.method}, which has no step on screen`);
+    if (c.method === 'playCalibrationClicks') continue;
+    if (c.method === 'playTone' || c.method === 'scheduleTake' || c.method === 'playNotes' || c.method === 'playClicks') {
+      throw new Error(`calibration played ${c.method}: only the one burst may sound`);
     }
   }
-  expect(tones).toBe(fb.log.tones.length);
-  return out;
+  for (const call of fb.log.calibrationClicks) clicks += call.times.length;
+  expect(fb.log.tones).toHaveLength(0);
+  expect(fb.log.scheduledTakes).toHaveLength(0);
+  return clicks ? [[stage, clicks]] : [];
 }
 
-describe('every sound of a calibration run is reported as a step', () => {
-  it('speakers: timing clicks, template clicks, test tone and count-in each report their stage and one sound per sound, in the order they play', async () => {
+describe('a calibration run sounds one burst and reports each of its clicks', () => {
+  it('speakers: the burst is the only sound (no tone, no count-in), and each of its clicks is reported once', async () => {
     const fb = new FakeAudioBackend({ sampleRate: 48000, loopback: { rtlSec: 0.04, gainDb: -12 }, route: { reportedLatencySec: 0.02 } });
     const r = recorder();
     const run = await runLoopbackCalibration(deps(fb), { route: route(fb), timbre: 'classic', progress: r.progress });
     await runSelfTest(deps(fb), { route: route(fb), capabilities: fb.capabilities, timbre: 'classic', loopback: run, clock: { ok: true, error: 0, recreated: false, state: 'ok' }, progress: r.progress });
-    const played = sounded(fb);
-    // Every sounding call has a stage on screen, with exactly its number of sounds...
-    for (const [stage, n] of played) expect(r.shown.sounds.get(stage), stage).toBe(n);
-    expect(r.shown.stages).toEqual(played.map(([stage]) => stage));
-    // ...and the screen's step list is the same list: nothing played that the plan does not name, nothing named that did not play.
-    expect(r.shown.stages).toEqual(calibrationPlan(budget, 'speakers').stages.map((s) => s.id));
-    expect([...r.shown.sounds.values()].reduce((a, b) => a + b, 0)).toBe(played.reduce((a, [, n]) => a + n, 0));
+    const played = sounded(fb, 'timing');
+    const plan = calibrationPlan(budget, 'speakers');
+    // The burst is everything that sounded, with exactly the plan's number of clicks, each reported once.
+    expect(played).toEqual([['timing', plan.sounds]]);
+    expect(r.shown.stages).toEqual(['timing']);
+    expect(r.shown.sounds.get('timing')).toBe(plan.sounds);
+    expect([...r.shown.sounds.values()].reduce((a, b) => a + b, 0)).toBe(plan.sounds);
   });
 
   it('headphones: the play-along clicks report their stage, and the self-test that follows makes no sound', async () => {
@@ -89,14 +81,15 @@ describe('every sound of a calibration run is reported as a step', () => {
     expect(fb.log.scheduledTakes).toHaveLength(0);
     expect(r.shown.stages).toEqual(['play-along']);
     expect(r.shown.sounds.get('play-along')).toBe(clicks);
-    expect(r.shown.stages).toEqual(calibrationPlan(budget, 'wired').stages.map((s) => s.id));
+    expect(calibrationPlan(budget, 'wired')).toMatchObject({ stage: 'play-along', sounds: clicks });
   });
 
-  it('the self-test alone (no loopback to reuse) reports the sounds it plays itself', async () => {
+  it('the self-test alone (no burst to reuse) plays one burst of its own and nothing else', async () => {
     const fb = new FakeAudioBackend({ sampleRate: 48000, loopback: { rtlSec: 0.04, gainDb: -12 } });
     const r = recorder();
     await runSelfTest(deps(fb), { route: route(fb), capabilities: fb.capabilities, timbre: 'classic', clock: { ok: true, error: 0, recreated: false, state: 'ok' }, progress: r.progress });
-    const played = sounded(fb);
+    const played = sounded(fb, 'timing');
+    expect(played).toEqual([['timing', calibrationPlan(budget, 'speakers').sounds]]);
     for (const [stage, n] of played) expect(r.shown.sounds.get(stage), stage).toBe(n);
     expect(r.shown.stages).toEqual(played.map(([stage]) => stage));
   });

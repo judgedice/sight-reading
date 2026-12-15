@@ -7,7 +7,7 @@ export * from './recording.ts';
 export * from './arrivals.ts';
 export * from './loopback.ts';
 export * from './play-along.ts';
-export * from './tone.ts';
+export * from './aec.ts';
 export * from './recheck.ts';
 export * from './clock-rate.ts';
 export * from './record.ts';

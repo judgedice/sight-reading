@@ -47,7 +47,7 @@ describe('pending copy', () => {
   });
   it('text() reads the catalogue for catalogue keys', () => {
     expect(text('action.tryAgain')).toBe('Try again');
-    expect(text('calibrate.dot.heard', { n: 2, total: 10 })).toBe('Click 2 of 10: heard');
+    expect(text('calibrate.dot.pending', { n: 2, total: 10 })).toBe('Click 2 of 10: waiting');
   });
 });
 

@@ -17,27 +17,16 @@ export const caps: PlatformCapabilities = { platform: 'web', outputLatencyReport
 
 export const cal = (over: Partial<Calibration> = {}): Calibration => ({
   routeKey: 'r1', platform: 'web', outputMode: 'speakers', method: 'loopback', roundTripMs: 42, spreadMs: 2, clicksDetected: 10, clickLeakDb: -30, noiseFloorDb: -70,
-  templates: {}, sanityToneCents: 1, aecSuspected: false, clockRateError: null, measuredAt: '2026-01-01T00:00:00Z', stale: false, ...over,
+  templates: {}, sanityToneCents: null, aecSuspected: false, clockRateError: null, measuredAt: '2026-01-01T00:00:00Z', stale: false, ...over,
 });
 
-/** The plans `calibrationPlan` gives for the shipped budget (10 + 6 clicks, tone, 4-beat count-in; 8 play-along clicks). */
-export const speakerPlan = (): CalPlan => ({
-  stages: [
-    { id: 'timing', sounds: 10, accented: 0 },
-    { id: 'template', sounds: 6, accented: 0 },
-    { id: 'pitch', sounds: 1, accented: 0 },
-    { id: 'count-in', sounds: 4, accented: 1 },
-  ],
-  skipped: [],
-  seconds: 15,
-});
-export const headphonePlan = (): CalPlan => ({ stages: [{ id: 'play-along', sounds: 8, accented: 0 }], skipped: ['timing', 'template', 'pitch', 'count-in'], seconds: 10 });
+/** The plans `calibrationPlan` gives for the shipped budget (one burst of 10 + 3 clicks; 8 play-along clicks). */
+export const speakerPlan = (): CalPlan => ({ sounds: 13, seconds: 6 });
+export const headphonePlan = (): CalPlan => ({ sounds: 8, seconds: 10 });
 
 export const checksSpeakers = (over: Partial<Record<SelfTestOutcome['items'][number]['id'], 'pass' | 'fail' | 'skipped'>> = {}): SelfTestOutcome => {
   const items: SelfTestOutcome['items'] = [
-    { id: 'sanity-tone', status: 'pass', reason: null },
     { id: 'clicks', status: 'pass', reason: null },
-    { id: 'recheck', status: 'pass', reason: null },
     { id: 'clock-rate', status: 'pass', reason: null },
     { id: 'processing', status: 'pass', reason: null },
     { id: 'frame-rate', status: 'skipped', reason: 'no-probe' },
@@ -47,9 +36,7 @@ export const checksSpeakers = (over: Partial<Record<SelfTestOutcome['items'][num
 export const checksHeadphones = (): SelfTestOutcome => ({
   passed: true,
   items: [
-    { id: 'sanity-tone', status: 'skipped', reason: 'headphones' },
     { id: 'clicks', status: 'skipped', reason: 'headphones' },
-    { id: 'recheck', status: 'skipped', reason: 'headphones' },
     { id: 'clock-rate', status: 'pass', reason: null },
     { id: 'processing', status: 'pass', reason: null },
     { id: 'frame-rate', status: 'skipped', reason: 'no-probe' },
@@ -58,7 +45,7 @@ export const checksHeadphones = (): SelfTestOutcome => ({
 });
 
 export const loopbackOk = (over: Partial<LoopbackOutcome> = {}): LoopbackOutcome => ({ accepted: true, failure: null, rtlMs: 42, madMs: 2, clicksFound: 10, clicksScheduled: 10, aecSuspected: false, calibration: cal(), checks: checksSpeakers(), ...over });
-export const loopbackBad = (): LoopbackOutcome => ({ accepted: false, failure: 'too-few-clicks', rtlMs: null, madMs: null, clicksFound: 2, clicksScheduled: 10, aecSuspected: false, calibration: null, checks: checksSpeakers({ clicks: 'fail', 'sanity-tone': 'fail', recheck: 'fail' }) });
+export const loopbackBad = (): LoopbackOutcome => ({ accepted: false, failure: 'too-few-clicks', rtlMs: null, madMs: null, clicksFound: 2, clicksScheduled: 10, aecSuspected: false, calibration: null, checks: checksSpeakers({ clicks: 'fail' }) });
 export const playAlongOk = (over: Partial<PlayAlongOutcome> = {}): PlayAlongOutcome => ({
   accepted: true, failure: null, rtlMs: 60, madMs: 8, notesFound: 8, clicks: 8, offsetsMs: [60, 70, 50, 60, 65, 55, 60, 60], calibration: cal({ method: 'play-along', outputMode: 'wired' }), checks: checksHeadphones(), ...over,
 });
@@ -81,7 +68,6 @@ export function fakeServices(o: { inputs?: InputPicker; caps?: Partial<PlatformC
     capabilities: { ...caps, ...o.caps },
     maxRtlMs: 120,
     plan: (mode) => (mode === 'speakers' ? speakerPlan() : headphonePlan()),
-    clickSound: () => 'classic',
     prefs: () => prefs,
     setPrefs: async (p) => {
       prefs = { ...prefs, ...p };
@@ -94,15 +80,13 @@ export function fakeServices(o: { inputs?: InputPicker; caps?: Partial<PlatformC
     },
     runLoopback: async (x) => {
       s.calls.push('loopback');
-      // The first stage and its first click, as the real run reports them.
-      x.onStage('timing');
-      x.onSound('timing', 0);
-      x.onClick(0, true);
+      // The first click of the burst, as the real run reports it.
+      x.onSound(0);
       return loopback.shift() ?? loopbackBad();
     },
     runPlayAlong: async (x) => {
       s.calls.push('playalong');
-      x.onStage('play-along');
+      x.onSound(0);
       return playAlong.shift() ?? playAlongBad();
     },
     save: async (c) => {
