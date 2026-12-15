@@ -87,6 +87,8 @@ Daily report, 2026-12-13 at 3:44 PM Eastern: 316 in agents in the last 24 hours,
 
 Daily report, 2026-12-14 at 3:44 PM Eastern: no agent ran in the last 24 hours, so spend is 0 against 2,000,000. Work is waiting on the owner's rulings on the Metronome window and review note tap targets, and on the go-ahead for the guitar chord shapes tool.
 
+Daily report, 2026-12-15 at 3:44 PM Eastern: no agent ran in the last 24 hours, so spend is 0 against 2,000,000. The allowance did not run out. It resets today at 4 PM. Work is still waiting on the owner's rulings on the Metronome window and review note tap targets, and on the go-ahead for the guitar chord shapes tool.
+
 ## Run-outs
 
 No run-out (tokens never ran out).
