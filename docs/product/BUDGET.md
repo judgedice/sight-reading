@@ -92,6 +92,8 @@ Daily report, 2026-12-15 at 3:44 PM Eastern: no agent ran in the last 24 hours, 
 
 Budget day 2026-12-15 (from the Tuesday 4 PM reset) so far: 288 in agents against 2,000,000, plus the main session's own use (not visible). The calibration build ran 28 over its 260 cap; no separate QA run yet.
 
+Daily report, 2026-12-16 at 3:44 PM Eastern: 288 in agents in the last 24 hours, all on budget day 2026-12-15 (single-burst calibration, 200 to 400 estimated with QA, build cap 260, 28 over the cap). No separate QA run. Every agent run is in the ledger. The allowance did not run out. Work is waiting on the owner's Mac test of calibration and four open rulings.
+
 ## Run-outs
 
 No run-out (tokens never ran out).
