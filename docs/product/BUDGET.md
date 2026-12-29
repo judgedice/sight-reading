@@ -118,6 +118,8 @@ Daily report, 2026-12-27 at 3:44 PM Eastern: no agent ran in the last 24 hours, 
 
 Daily report, 2026-12-28 at 3:44 PM Eastern: no agent ran in the last 24 hours, so spend is 0 against 2,000,000. The allowance did not run out. Work is waiting on the owner's Mac test of calibration and four open rulings.
 
+Daily report, 2026-12-29 at 3:44 PM Eastern: no agent ran in the last 24 hours, so spend is 0 against 2,000,000. The allowance did not run out. It resets today at 4 PM. Work is waiting on the owner's Mac test of calibration and four open rulings.
+
 ## Run-outs
 
 No run-out (tokens never ran out).
